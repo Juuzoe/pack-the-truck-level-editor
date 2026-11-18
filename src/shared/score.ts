@@ -1,3 +1,4 @@
+import { itemBasePoints } from './items.ts';
 import { BONUS_POINTS, JOBS, jobAt, piecesOf, totalPieces } from './levels.ts';
 
 /** How many of one kind of piece were lost or broken on a run. */
@@ -9,7 +10,7 @@ export type DeliveryResult = {
   delivered: number;
   broken: number;
   lost: number;
-  /** Sum of each delivered piece's condition (0-100), plus the bonus. */
+  /** Sum of delivered size-based values multiplied by condition, plus the bonus. */
   points: number;
   /** Points from the optional bonus crate, 0 when it was not delivered. */
   bonus: number;
@@ -20,12 +21,18 @@ export type DeliveryResult = {
 export const POINTS_PER_PIECE = 100;
 
 /** Points for one delivered piece in the given condition. */
-export const piecePoints = (health: number) => Math.round(Math.max(0, Math.min(POINTS_PER_PIECE, health)));
+export const piecePoints = (health: number, base = POINTS_PER_PIECE) => Math.round(Math.max(0, Math.min(100, Number.isFinite(health) ? health : 0)) / 100 * Math.max(0, Number.isFinite(base) ? base : 0));
 
 /** Points for the bonus crate in the given condition. */
 export const bonusPoints = (health: number) => Math.round((BONUS_POINTS * Math.max(0, Math.min(100, health))) / 100);
 
-export const maxPoints = (level: number) => totalPieces(jobAt(level)) * POINTS_PER_PIECE + BONUS_POINTS;
+export function pieceValues(level: number, losses: Loss[] = []): number[] {
+  return piecesOf(jobAt(level)).filter(d => !d.bonus).flatMap(d => {
+    const loss = losses.find(l => l.id === d.id);
+    return Array.from({ length: d.limit - (loss?.lost ?? 0) - (loss?.broken ?? 0) }, () => itemBasePoints(d));
+  }).sort((a, b) => b - a);
+}
+export const maxPoints = (level: number) => pieceValues(level).reduce((sum, value) => sum + value, 0) + BONUS_POINTS;
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
@@ -64,9 +71,9 @@ export function parseResult(input: unknown): { ok: true; value: DeliveryResult }
   const total = totalPieces(jobAt(level));
   if (delivered + broken + lost !== total) return { ok: false, error: `This delivery has ${total} pieces.` };
   if (bonus > BONUS_POINTS || bonus > points) return { ok: false, error: 'The bonus is too high.' };
-  if (points - bonus > delivered * POINTS_PER_PIECE) return { ok: false, error: 'Points exceed what was delivered.' };
   const losses = parseLosses(fields.losses, level, lost, broken);
   if (!losses) return { ok: false, error: 'The list of losses does not match the result.' };
+  if (points - bonus > pieceValues(level, losses).slice(0, delivered).reduce((sum, value) => sum + value, 0)) return { ok: false, error: 'Points exceed what was delivered.' };
   return { ok: true, value: { level, delivered, broken, lost, points, bonus, losses } };
 }
 

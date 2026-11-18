@@ -919,3 +919,11 @@ dialog .muted {
     font-size: 20px;
   }
 }
+
+.item-settings { width: min(620px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.item-settings::backdrop { background: #071415bb; }
+.item-settings select { width: 100%; min-height: 44px; margin: 12px 0 16px; }
+.item-fields { display: grid; gap: 10px; }
+.item-fields label { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.item-fields input { width: 120px; min-height: 44px; }
+.item-settings .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }

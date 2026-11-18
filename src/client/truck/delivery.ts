@@ -1,9 +1,11 @@
+import { itemBasePoints } from '../../shared/items';
+import { customItems, itemSettings, openItemSettings } from './item-settings';
 import type * as Phaser from 'phaser';
 import { showForm, showToast } from '@devvit/web/client';
 import type { Leaderboard } from '../../shared/api';
-import { BONUS_POINTS, JOBS, called, calledCap, describeJob, jobAt, passengersOf, piecesOf, totalPieces, type CargoDef } from '../../shared/levels';
+import { JOBS, called, calledCap, describeJob, jobAt, passengersOf, piecesOf, totalPieces, type CargoDef } from '../../shared/levels';
 import { MAX_REPLAY_FRAMES, REPLAY_STEP, type Replay } from '../../shared/replay';
-import { POINTS_PER_PIECE, bonusPoints, piecePoints, type DeliveryResult, type Loss } from '../../shared/score';
+import { piecePoints, type DeliveryResult, type Loss } from '../../shared/score';
 import { animateCargoAnimal, elephantPose, elephantTrunkPoints, heftOf, updateCargoBrains } from './animals';
 import { fetchReplay, postComment, submitScore, type Saved } from './api';
 import { C, M, clamp, dist, lerp, meta, type Body, type Pair, type Vec } from './core';
@@ -18,7 +20,7 @@ import { drawBody, drawCargo, drawHitFlash, drawOily, makeShape } from './shapes
 import { playFall, playGrumble } from './sound';
 import { localBest, recordLocalBest } from './storage';
 
-export type Phase = 'plan' | 'run' | 'result';
+export type Phase = 'plan' | 'run' | 'tally' | 'result';
 export type Placement = { id: string; p: Vec; a: number };
 /** A recorded ride to play back. `who` is null for the player's own ride. */
 export type Watch = { replay: Replay; who: string | null; back?: Placement[] };
@@ -84,7 +86,7 @@ const NOTES: Record<string, string> = {
 };
 
 function noteFor(d: CargoDef): string {
-  if (d.bonus) return `Optional, worth ${BONUS_POINTS} points`;
+  if (d.bonus) return 'Optional bonus crate';
   return NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
 }
 
@@ -166,29 +168,90 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const passengers = passengersOf(job);
   const total = totalPieces(job);
   const pieceDefs = piecesOf(job);
+  const settingsFor = (b: Body) => meta(b).tuning ?? itemSettings(meta(b).kind ?? 'carton');
+  const condition = (b: Body) => clamp((meta(b).health ?? 100) / settingsFor(b).maxHealth * 100, 0, 100);
+  const pointsFor = (b: Body) => piecePoints(condition(b), meta(b).basePoints ?? 100);
+  const requiredMaximum = pieceDefs.filter(d => !d.bonus).reduce((sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)), 0);
+  const maximum = pieceDefs.reduce((sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)), 0);
+  const customRun = customItems();
+  let scoring: { items: Body[]; start: number; index: number; total: number; itemStart: number; awarded: boolean } | null = null;
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scoringDuration = (b: Body) => reducedMotion() ? 100 : 650 + Math.min(1300, Math.sqrt(pointsFor(b) / 100) * 200);
+  const scoreColor = (b: Body) => condition(b) >= 85 ? '#84d977' : condition(b) >= 55 ? '#ffcb47' : condition(b) >= 25 ? '#ff995b' : '#f16b62';
+  function completeScoring(): void {
+    if (!scoring || st.phase !== 'tally') return;
+    for (const b of scoring.items) meta(b).redeemed = true;
+    finish(scoring.items);
+  }
+  function beginScoring(items: Body[]): void {
+    st.sim = false;
+    st.phase = 'tally';
+    record();
+    myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames };
+    const now = performance.now();
+    const dance = items.some(b => meta(b).animal) && !reducedMotion() ? DANCE_MS : 0;
+    items.filter(b => meta(b).animal).forEach((b, i) => { meta(b).dancing = now + i * 140; });
+    scoring = { items: [...items].sort((a, b) => pointsFor(a) - pointsFor(b)), start: now, index: 0, total: 0, itemStart: now + Math.max(dance, reducedMotion() ? 0 : 1200), awarded: false };
+    hud.setPacking(false);
+    hud.setControls([{ key: 'skip', label: 'Skip scoring', onClick: completeScoring }]);
+    hud.status('Score 0', 'Counted 0 of ' + items.length, ...(customRun ? ['Custom settings'] : []));
+    hud.say('Delivery complete. Counting the cargo.');
+  }
+  function drawScoring(P: Painter): void {
+    if (!scoring || st.phase !== 'tally') return;
+    const now = performance.now();
+    const b = scoring.items[scoring.index];
+    if (!b) { if (now >= scoring.itemStart) completeScoring(); return; }
+    const t = clamp((now - scoring.itemStart) / scoringDuration(b), 0, 1);
+    if (t >= 0.42 && !scoring.awarded) {
+      meta(b).redeemed = true;
+      scoring.total += pointsFor(b);
+      scoring.awarded = true;
+      hud.status('Score ' + scoring.total, 'Counted ' + (scoring.index + 1) + ' of ' + scoring.items.length, ...(customRun ? ['Custom settings'] : []));
+      hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
+    }
+    if (t > 0) {
+      const pop = reducedMotion() ? 0 : clamp((t - 0.4) / 0.6, 0, 1);
+      const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
+      P.text('+' + pointsFor(b), x, y, (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f, scoreColor(b), 'center');
+      P.text(Math.round(condition(b)) + '% condition', x, y + 22 * f, 12 * f, scoreColor(b), 'center');
+      if (pop > 0) for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 4, r = (15 + pop * 42) * f;
+        P.circle(x + Math.cos(angle) * r, b.position.y + Math.sin(angle) * r, (1 - pop) * 4 * f, scoreColor(b));
+      }
+    }
+    if (t >= 1) { scoring.index++; scoring.itemStart = now; scoring.awarded = false; }
+  }
   const defs: PartDef[] = pieceDefs.map((d) => ({
     id: d.id,
     name: d.pet ? calledCap(d) : d.name,
     single: d.single,
     shape: d.shape,
     limit: d.limit,
-    note: noteFor(d),
+    note: [noteFor(d), itemBasePoints(d, itemSettings(d.id)) + ' points before damage'].filter(Boolean).join('. '),
     ...(d.pet ? { pet: d.pet } : {}),
     ...(d.bonus ? { optional: true } : {}),
     make(x, y) {
-      const b = makeShape(d.shape, x, y, d.scale * f);
+      const tuning = itemSettings(d.id);
+      const b = makeShape(d.shape, x, y, d.scale * f * tuning.size);
       const m = meta(b);
       m.shape = d.shape;
-      m.health = 100;
+      m.health = tuning.maxHealth;
+      m.tuning = tuning;
+      m.basePoints = itemBasePoints(d, tuning);
+      m.fragile = tuning.fragile;
+      m.bomb = d.shape === 'bomb' && tuning.explosive;
       m.packScale = f;
-      M.Body.setMass(b, d.mass);
-      b.friction = 0.55;
-      b.frictionStatic = 0.8;
-      b.frictionAir = 0.002;
+      M.Body.setMass(b, tuning.weight);
+      b.friction = tuning.friction;
+      b.frictionStatic = tuning.staticFriction;
+      b.frictionAir = tuning.airDrag;
+      b.restitution = tuning.bounce;
+      for (const p of b.parts) { p.friction = tuning.friction; p.frictionStatic = tuning.staticFriction; p.restitution = tuning.bounce; }
       if (m.animal) {
         M.Body.setInertia(b, Infinity);
-        b.frictionAir = 0.04;
-        m.heft = heftOf(d.mass);
+        b.frictionAir = tuning.airDrag;
+        m.heft = heftOf(tuning.weight);
         const group = M.Body.nextGroup(true);
         m.animalGroup = group;
         for (const p of b.parts) p.collisionFilter.group = group;
@@ -360,6 +423,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     controls = hud.setControls([
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
+      { key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) },
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
       { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },
@@ -382,6 +446,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       hud.status(`Loaded ${loadedRequired()} of ${total}`, ...(bonus ? ['Bonus crate on board'] : []), ...missionChip);
       return;
     }
+    if (st.phase === 'tally' || st.phase === 'result') return;
     const route = Math.min(100, Math.round((travel / (ROUTE * f)) * 100));
     const paused = st.phase === 'run' && !st.sim;
     const counts = watching ? [] : [`Lost ${lost}`, `Broken ${broken}`];
@@ -403,8 +468,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const input = {
       world,
       editor: ed,
-      cargo: job.cargo,
-      passengers,
+      cargo: job.cargo.map(d => ({ ...d, scale: d.scale * itemSettings(d.id).size })),
+      passengers: passengers.map(d => ({ ...d, scale: d.scale * itemSettings(d.id).size })),
       optional: pieceDefs.filter((d) => d.bonus),
       walls,
       bed,
@@ -457,7 +522,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       M.Body.setStatic(b, false);
       // Light animals bounce off the bumps; heavy ones land with a thud. Only on the road:
       // a bouncy animal would shed the cargo stacked on it while packing.
-      b.restitution = lerp(0.28, 0.03, m.heft ?? 0.5);
+      b.restitution = clamp(lerp(0.28, 0.03, m.heft ?? 0.5) + settingsFor(b).bounce - 0.06, 0, 1);
     }
     recordIds = ed.bodies.map((b) => meta(b).kind ?? '');
     beginDrive();
@@ -579,6 +644,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   }
 
   function finish(arrived: Body[]): void {
+    if (disposed || st.phase === 'result') return;
     st.sim = false;
     st.phase = 'result';
     hud.setControls([]);
@@ -590,9 +656,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     dancers.forEach((b, i) => (meta(b).dancing = now + i * 140));
     const pieces = arrived.filter(required);
     const crate = arrived.find((b) => !required(b));
-    const bonus = crate ? bonusPoints(meta(crate).health ?? 100) : 0;
+    const bonus = crate ? pointsFor(crate) : 0;
     const points =
-      pieces.reduce((s, b) => s + piecePoints(meta(b).animal ? POINTS_PER_PIECE : (meta(b).health ?? POINTS_PER_PIECE)), 0) + bonus;
+      pieces.reduce((s, b) => s + pointsFor(b), 0) + bonus;
     const result: DeliveryResult = { level, delivered: pieces.length, broken, lost, points, bonus, losses: [...losses.values()] };
     const previous = localBest(level);
     const improved = recordLocalBest(level, { points, delivered: pieces.length });
@@ -619,7 +685,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     hud.say(`${title}. ${missionView ? `${missionView.text} ` : ''}${detail}`);
     // Stars rate the required load only, so three are possible without the bonus crate.
     // A failed mission caps them at one.
-    const share = (points - bonus) / (total * POINTS_PER_PIECE);
+    const share = (points - bonus) / Math.max(1, requiredMaximum);
     const earned = share >= 0.9 ? 3 : share >= 0.65 ? 2 : share >= 0.35 ? 1 : 0;
     const stars = mission && !missionDone ? Math.min(earned, 1) : earned;
     localLines = closeCall(arrived);
@@ -631,8 +697,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         stars,
         ...(missionView ? { mission: missionView } : {}),
         reviews: reviews(),
-        score: { points, max: total * POINTS_PER_PIECE + BONUS_POINTS },
-        points: `${points} of ${total * POINTS_PER_PIECE + BONUS_POINTS}`,
+        score: { points, max: maximum },
+        points: `${points} of ${maximum}`,
         best: String(Math.max(points, previous?.points ?? 0)),
         rank: 'Saving…',
         note: improved && previous ? 'New personal best.' : '',
@@ -642,8 +708,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       void submit(result);
     };
     // The card covers the truck, so the animals get a moment to dance before it appears.
-    if (dancers.length) window.setTimeout(show, DANCE_MS);
-    else show();
+    show();
   }
 
   function resultActions(result: DeliveryResult, offer: { save: boolean; comment: boolean }): hud.Control[] {
@@ -661,6 +726,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   }
 
   async function submit(result: DeliveryResult): Promise<void> {
+    if (customRun) { hud.updateResult({ rank: 'Custom settings', note: 'Custom scores stay in this browser.' }); return; }
     hud.updateResult({ rank: 'Saving…' });
     const outcome = await submitScore(result, myReplay);
     if (disposed) return;
@@ -753,9 +819,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   function damage(b: Body, amount: number): void {
     const m = meta(b);
-    if (m.dead || m.lost || m.animal) return;
-    const strength =
-      m.kind === 'medium' ? 1.8 : m.kind === 'suitcase' ? 1.6 : m.cargo === 'cake' ? 0.45 : m.cargo === 'aquarium' ? 0.6 : m.fragile ? 0.8 : 1.2;
+    if (m.dead || m.lost || settingsFor(b).invulnerable || amount <= 0) return;
+    const tuning = settingsFor(b);
+    const strength = tuning.resistance * (tuning.fragile ? 2 / 3 : 1);
     m.health = (m.health ?? 100) - amount / strength;
     m.hitFlashUntil = performance.now() + 200;
     if (m.health <= 0) {
@@ -765,6 +831,17 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         tally(b, 'broken');
       }
       world.remove(b);
+      if (m.bomb && tuning.explosive) {
+        for (const other of ed.bodies) {
+          if (other === b || meta(other).dead || meta(other).lost) continue;
+          const delta = M.Vector.sub(other.position, b.position);
+          const distance = M.Vector.magnitude(delta), reach = tuning.explosionRadius * f;
+          if (distance >= reach) continue;
+          const power = 1 - distance / reach;
+          M.Body.applyForce(other, other.position, { x: delta.x / Math.max(1, distance) * other.mass * tuning.explosionPush * power, y: delta.y / Math.max(1, distance) * other.mass * tuning.explosionPush * power });
+          damage(other, tuning.explosionDamage * power);
+        }
+      }
       if (m.cargo === 'oil') spill(b, 'oil');
       if (m.cargo === 'cake') spill(b, 'cream');
       if (m.cargo === 'aquarium') {
@@ -855,8 +932,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         b.frictionStatic = puddle ? SPILLS[puddle.kind].frictionStatic : 0.06;
         continue;
       }
-      b.friction = onMat ? 1.05 : 0.55;
-      b.frictionStatic = onMat ? 2 : 0.8;
+      b.friction = onMat ? Math.max(1.05, settingsFor(b).friction) : settingsFor(b).friction;
+      b.frictionStatic = onMat ? Math.max(2, settingsFor(b).staticFriction) : settingsFor(b).staticFriction;
     }
   });
 
@@ -867,15 +944,15 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       const a = pair.bodyA.parent;
       const b = pair.bodyB.parent;
       const impact = relativeSpeed(pair) / f;
-      if (impact <= 3) continue;
       if (impact > 4) {
         const at = pair.collision.supports?.[0] ?? { x: (a.position.x + b.position.x) / 2, y: Math.max(a.bounds.max.y, b.bounds.max.y) };
         puff(at.x, at.y, 2, Math.min(1.6, impact / 6));
       }
       for (const [part, other] of [[a, b], [b, a]] as const) {
-        if (!ed.bodies.includes(part) || meta(part).animal || touched.has(part)) continue;
+        if (!ed.bodies.includes(part) || touched.has(part)) continue;
         const cushion = meta(other).surface === 'grip' ? 0.25 : 1;
-        damage(part, cushion * (impact - 3) * 9 * Math.min(2, Math.sqrt(other.mass / part.mass || 1)));
+        const tuning = settingsFor(part);
+        damage(part, cushion * Math.max(0, impact - tuning.safeImpact) * tuning.impactDamage * Math.min(2, Math.sqrt(other.mass / part.mass || 1)));
         touched.add(part);
       }
     }
@@ -1220,7 +1297,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
           }
         }
       }
-      finish(arrived);
+      beginScoring(arrived);
       update();
     }
   }
@@ -1285,6 +1362,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const pieces = shown();
     for (const b of pieces) {
       const m = meta(b);
+      if (m.redeemed) continue;
       if (!m.dead) {
         P.alpha = b === ed.held ? 0.75 : 1;
         drawCargo(P, b, st.tick);
@@ -1292,7 +1370,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         P.alpha = 1;
       }
       if (!watching) drawHitFlash(P, b, now);
-      if (!m.dead && !m.animal && (m.health ?? 100) < 85 && !watching) {
+      if (!m.dead && !m.animal && condition(b) < 85 && !watching) {
         const { x, y } = b.position;
         P.line(x - 5 * f, y - 10 * f, x + 2 * f, y, C.red, 2 * f);
         P.line(x + 2 * f, y, x - 3 * f, y + 9 * f, C.red, 2 * f);
@@ -1303,7 +1381,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const boxes: { x0: number; x1: number; y: number }[] = [];
     const labelled = pieces
       .map((b) => ({ b, label: labelOf(b) }))
-      .filter((l): l is { b: Body; label: string } => !!l.label)
+      .filter((l): l is { b: Body; label: string } => !!l.label && !meta(l.b).redeemed)
       .sort((a, c) => c.b.bounds.min.y - a.b.bounds.min.y);
     for (const { b, label } of labelled) {
       const m = meta(b);
@@ -1432,8 +1510,11 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       planMarkers(fg);
     } else {
       // The camera follows the truck: screen = (tx, ty) + R(angle) * zoom * (world - (ox, oy)).
-      const tx = W * 0.34;
-      const ty = H * 0.62;
+      const closeup = scoring ? reducedMotion() ? 1 : clamp((performance.now() - scoring.start) / 1100, 0, 1) : 0;
+      const ease = closeup * closeup * (3 - 2 * closeup);
+      if (scoring) zoom = lerp(0.64, Math.min(1.2, (W - 50) / (cw + 130 * f)), ease);
+      const tx = lerp(W * 0.34, W * 0.47, ease);
+      const ty = lerp(H * 0.62, H * 0.75, ease);
       const ground: Vec[] = [];
       for (let sx = -10; sx <= W + 10; sx += 3) ground.push({ x: sx, y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom });
       paintGround(bg, ground);
@@ -1450,6 +1531,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       const s = Math.sin(pose.angle) * zoom;
       truckLayer.setPosition(tx - (c * ox - s * oy), ty - (s * ox + c * oy)).setRotation(pose.angle).setScale(zoom);
       drawTruck(truck);
+      drawScoring(truck);
       drawPuffs(truck);
       if (st.phase === 'run' && !st.sim) {
         fg.rect(0, 0, W, H, 'rgba(23,19,43,.45)');
@@ -1505,6 +1587,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     showLeaderboard: showBoard,
     dispose: () => {
       disposed = true;
+      scoring = null;
     },
   };
 }

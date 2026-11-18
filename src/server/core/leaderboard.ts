@@ -7,12 +7,12 @@ import { pointsFromRankScore, rankScore, type DeliveryResult } from '../../share
 const TOP = 10;
 
 /** Board keys carry a scope so daily or per-post boards can sit next to these later. */
-const boardKey = (level: number) => `board:level:${level}`;
-const deliveredKey = (level: number) => `board:level:${level}:delivered`;
+const boardKey = (level: number) => `board:v3:level:${level}`;
+const deliveredKey = (level: number) => `board:v3:level:${level}:delivered`;
 /** Each player's recorded best ride, as JSON, by username. */
-const replaysKey = (level: number) => `board:level:${level}:replays`;
+const replaysKey = (level: number) => `board:v3:level:${level}:replays`;
 /** "1" for players who have a recorded ride, so the board needn't load the rides themselves. */
-const hasReplayKey = (level: number) => `board:level:${level}:has-replay`;
+const hasReplayKey = (level: number) => `board:v3:level:${level}:has-replay`;
 
 /**
  * Keeps the player's best result for the level, with the ride's replay when one came with
