@@ -179,7 +179,7 @@ export function bindNav(handlers: NavHandlers): void {
   el('board-open').onclick = handlers.leaderboard;
 }
 
-export type InventoryItem = { id: string; name: string; note: string; icon: string; count: () => number };
+export type InventoryItem = { id: string; name: string; note: string; icon: string; count: () => number; emptyLabel?: string };
 export type Inventory = { update: () => void };
 
 export function inventory(items: InventoryItem[], onPick: (id: string) => void): Inventory {
@@ -207,7 +207,7 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
       b.classList.toggle('active', active === it.id);
       b.classList.toggle('empty', left <= 0);
       b.setAttribute('aria-pressed', String(active === it.id));
-      if (count) count.textContent = left > 0 ? `${left} left` : 'All loaded';
+      if (count) count.textContent = left > 0 ? `${left} left` : (it.emptyLabel ?? 'All loaded');
     }
   }
   update();

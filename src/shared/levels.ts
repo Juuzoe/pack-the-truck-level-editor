@@ -174,28 +174,28 @@ export const JOBS: readonly Job[] = [
     w: 275,
     h: 95,
     roof: true,
-    cargo: [cartons(3, 0.52), mediums(2, 0.7), furniture('longcrate', 2, 0.8), furniture('rug', 2, 0.7)],
+    cargo: [cartons(5, 0.52), mediums(2, 0.7), furniture('longcrate', 3, 0.8), furniture('rug', 2, 0.7)],
   },
   {
     name: 'Short tall box truck',
     w: 165,
     h: 185,
     roof: true,
-    cargo: [cartons(3), suitcases(2, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
+    cargo: [cartons(5), suitcases(3, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
   },
   {
     name: 'Long open flatbed', glue: 2,
     w: 390,
     h: 105,
-    // Two full-size bicycles and two benches never fitted: smaller bikes and one bench do.
-    cargo: [cartons(4, 0.6), furniture('barrel', 3, 0.75), furniture('bicycle', 2, 0.75), furniture('bench', 1, 0.8)],
+    // Two full-size bicycles never fitted the open bed beside the rest: smaller ones do.
+    cargo: [cartons(6, 0.6), furniture('barrel', 4, 0.75), furniture('bicycle', 2, 0.75), furniture('bench', 2, 0.8), suitcases(2, 0.68)],
   },
   {
     name: 'Workshop shuffle',
     w: 315,
     h: 140,
     roof: true,
-    cargo: [cartons(3, 0.55), furniture('longcrate', 2, 0.9), furniture('bicycle', 1, 0.9), furniture('barrel', 2, 0.8), furniture('ladder', 1, 0.75)],
+    cargo: [cartons(5, 0.55), furniture('longcrate', 3, 0.9), furniture('bicycle', 1, 0.9), furniture('barrel', 2, 0.8), furniture('ladder', 1, 0.75), suitcases(2, 0.62)],
   },
   {
     // Added at the end so the earlier levels keep their numbers, trucks and leaderboards.
@@ -204,7 +204,7 @@ export const JOBS: readonly Job[] = [
     h: 170,
     light: true,
     special: passenger('sloth', 'Sloth', 0.5, 0.4),
-    cargo: [cartons(3, 0.55), mediums(2, 0.72), suitcases(1, 0.66), plant(1, 0.65)],
+    cargo: [cartons(5, 0.55), mediums(3, 0.72), suitcases(2, 0.66), plant(1, 0.65), furniture('basket', 1, 0.65)],
   },
   // Special missions: one piece (or family) that must all arrive.
   {
@@ -219,7 +219,7 @@ export const JOBS: readonly Job[] = [
       done: 'Mission complete: the wedding cake arrived in one piece.',
       failed: "Mission failed: the wedding cake didn't make it.",
     },
-    cargo: [cake(0.75), cartons(3, 0.5), suitcases(1, 0.62), furniture('basket', 1, 0.65)],
+    cargo: [cake(0.75), cartons(5, 0.5), suitcases(2, 0.62), furniture('basket', 2, 0.65), furniture('rug', 1, 0.65)],
   },
   {
     name: 'Duck family',
@@ -233,7 +233,7 @@ export const JOBS: readonly Job[] = [
       done: 'Mission complete: all four ducklings arrived with Daisy.',
       failed: 'Mission failed: not every duckling made it.',
     },
-    cargo: [cartons(3, 0.52), mediums(1, 0.7), furniture('rug', 1, 0.75)],
+    cargo: [cartons(5, 0.52), mediums(2, 0.7), furniture('rug', 2, 0.75), furniture('basket', 1, 0.65)],
   },
   {
     name: 'Fragile aquarium',
@@ -249,12 +249,12 @@ export const JOBS: readonly Job[] = [
       done: 'Mission complete: the aquarium arrived without a crack.',
       failed: 'Mission failed: the aquarium broke.',
     },
-    cargo: [aquarium(0.8), cartons(2, 0.52), mediums(2, 0.7), suitcases(1, 0.62)],
+    cargo: [aquarium(0.8), cartons(5, 0.52), mediums(3, 0.7), suitcases(2, 0.62), furniture('rug', 1, 0.65)],
   },
-  { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(3), suitcases(1)] },
-  { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(3), furniture('rug', 1, 0.7)] },
-  { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Immovable statue', 'immovable statue', 1, 0.85, 1.2), cartons(3), furniture('basket', 1, 0.65)] },
-  { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(3), furniture('barrel', 1, 0.75), suitcases(1)] },
+  { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(5), suitcases(3), mediums(2, 0.72), furniture('basket', 1, 0.65), furniture('rug', 1, 0.7)] },
+  { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(5), furniture('rug', 2, 0.7), mediums(2, 0.72), suitcases(2, 0.62), furniture('basket', 1, 0.65)] },
+  { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.58, 60), cartons(5), furniture('basket', 2, 0.65), mediums(3, 0.72), suitcases(2, 0.65), furniture('barrel', 1, 0.65)] },
+  { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(6), furniture('barrel', 2, 0.75), suitcases(3), mediums(2, 0.72), furniture('rug', 1, 0.7)] },
 ];
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */
@@ -287,7 +287,7 @@ export function passengersOf(job: Job): CargoDef[] {
 /** Special bonus cargo, selected per route and never an ordinary carton. */
 const BONUS_CARGO: readonly [string, string, number, number][] = [
   ['ice', 'Ice cube', 0.62, 0.18], ['glass', 'Glass panel', 0.52, 0.09],
-  ['statue', 'Immovable statue', 0.52, 1.2], ['gravityorb', 'Gravity orb', 0.7, 0.28],
+  ['statue', 'Heavy statue', 0.36, 60], ['gravityorb', 'Gravity orb', 0.7, 0.28],
   ['rabbit', 'Rabbit', 0.46, 0.035], ['penguin', 'Penguin', 0.52, 0.3],
   ['tortoise', 'Tortoise', 0.5, 0.5], ['sheep', 'Sheep', 0.5, 0.65],
   ['crocodile', 'Crocodile', 0.48, 0.8], ['elephant', 'Elephant', 0.36, 3],
@@ -297,6 +297,7 @@ const BONUS_CARGO: readonly [string, string, number, number][] = [
 ];
 /** Each route gets one recognisable optional passenger or special object. */
 export function bonusOf(job: Job = JOBS[0]!): CargoDef {
+  if (job.glue) return { id: 'bonus_glue', shape: 'glue', name: 'Bonus glue', single: 'glue', limit: 1, scale: 1, mass: 0, bonus: true };
   const occupied = new Set([...job.cargo, ...passengersOf(job)].map(d => d.shape));
   const index = Math.max(0, JOBS.indexOf(job));
   const candidates = [...BONUS_CARGO.slice(index % BONUS_CARGO.length), ...BONUS_CARGO.slice(0, index % BONUS_CARGO.length)];
