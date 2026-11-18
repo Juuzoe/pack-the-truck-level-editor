@@ -17,7 +17,7 @@ import * as hud from './hud';
 import { closeLeaderboard, leaderboardMessage, openLeaderboard } from './leaderboard';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
-import { ROUTE, SIGNS, createRoad, speedAt } from './road';
+import { ROUTE, createRoad, speedAt } from './road';
 import { drawBody, drawCargo, drawHitFlash, drawOily, makeShape } from './shapes';
 import { playFall, playGrumble } from './sound';
 import { localBest, recordLocalBest } from './storage';
@@ -234,7 +234,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     if (t >= 1) { scoring.index++; scoring.itemStart = now; scoring.awarded = false; }
   }
-  const gel = gripSettings();
+  const configuredGlue = gripSettings();
+  const gel = { ...configuredGlue, applications: job.glue ? Math.max(0, Math.round(job.glue * configuredGlue.applications / 3)) : 0 };
   let gelUsed = 0, gelMode = false;
   const floorGel: number[] = [];
   let closePreview: () => void = () => {};
@@ -446,7 +447,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
       { key: 'route', label: 'View route', onClick: showRoute },
-      { key: 'gel', label: gelMode ? 'Cancel grip gel' : `Grip gel (${Math.max(0, gel.applications - gelUsed)} left)`, pressed: gelMode, onClick: toggleGel },
+      ...(job.glue ? [{ key: 'gel', label: gelMode ? 'Cancel glue' : `Glue (${Math.max(0, gel.applications - gelUsed)} left)`, pressed: gelMode, onClick: toggleGel }] : []),
       { key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) },
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
@@ -483,11 +484,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   ];
 
   function toggleGel(): void {
+    if (!job.glue) return;
     if (st.phase !== 'plan' || watching) return;
-    if (!gelMode && gelUsed >= gel.applications) { hud.say('There is no grip gel left. Reset this delivery to refill it.'); return; }
+    if (!gelMode && gelUsed >= gel.applications) { hud.say('There is no glue left. Reset this delivery to refill it.'); return; }
     ed.release(); gelMode = !gelMode; planControls();
     document.querySelector<HTMLCanvasElement>('#game-container canvas')?.focus({ preventScroll: true });
-    hud.say(gelMode ? 'Tap cargo or the truck floor to apply grip gel. Enter coats the selected piece or the centre of the floor. Press G to cancel.' : 'Pick a piece, then tap inside the truck to place it.');
+    hud.say(gelMode ? 'Tap cargo or the truck floor to apply glue. Enter coats the selected piece or the centre of the floor. Press G to cancel.' : 'Pick a piece, then tap inside the truck to place it.');
   }
   function applyGel(p: Vec): void {
     if (st.phase !== 'plan' || !gelMode || gelUsed >= gel.applications) return;
@@ -498,9 +500,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     } else if (p.x >= left && p.x <= right && Math.abs(p.y - oy) < 30 * f) {
       if (floorGel.some(x => Math.abs(x - p.x) < gel.radius * f)) { hud.say('That part of the floor is already coated.'); return; }
       floorGel.push(p.x);
-    } else { hud.say('Apply the gel to cargo or directly to the truck floor.'); return; }
+    } else { hud.say('Apply the glue to cargo or directly to the truck floor.'); return; }
     gelUsed++; gelMode = false; planControls();
-    hud.say((target ? ed.calledCap(target) : 'The truck floor') + ' is coated with grip gel. ' + (gel.applications - gelUsed) + ' applications left.');
+    hud.say((target ? ed.calledCap(target) : 'The truck floor') + ' is coated with glue. ' + (gel.applications - gelUsed) + ' applications left.');
   }
 
   /** Whether a piece is resting inside the bed and under the load limit. */
@@ -1095,7 +1097,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   /** The truck's speed for this step: cruising, braking for the red light, or pulling away. */
   function driveSpeed(): number {
-    const cruise = speedAt(travel / f) * f * Math.min(1, age / 70);
+    const cruise = speedAt(travel / f, level) * f * Math.min(1, age / 70);
     if (!light) return cruise;
     const toLine = LIGHT_AT * f - (travel + cabFront);
     const set = (s: Light['state']) => {
@@ -1583,7 +1585,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       }
       paintGround(bg, ground);
       // Signs stand behind the truck, so they never cover the cargo.
-      for (const sign of SIGNS) {
+      for (const sign of road.signs) {
         const sx = tx + (sign.at * f - travel) * zoom;
         if (sx <= tx || sx >= view.x1 - 15) continue;
         const sy = ty + (road.roadY(sign.at * f) - pose.y) * zoom;

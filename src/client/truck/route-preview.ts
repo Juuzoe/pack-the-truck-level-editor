@@ -1,5 +1,5 @@
 import type { Job } from '../../shared/levels';
-import { ROUTE, SIGNS, type Road } from './road';
+import { ROUTE, type Road } from './road';
 
 /** The same road profile used by the simulation, fitted in a complete start-to-depot view. */
 export function openRoutePreview(job: Job, road: Road, f: number, bonus: string): () => void {
@@ -7,10 +7,10 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   dialog.className = 'route-preview';
   dialog.setAttribute('aria-labelledby', 'route-title');
   const title = document.createElement('h2'); title.id = 'route-title'; title.textContent = job.name;
-  const description = document.createElement('p'); description.textContent = 'Your whole route has four bumps and two slow zones. Plan your load, then deliver to the depot.';
+  const description = document.createElement('p'); description.textContent = road.profile.description;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 960 290'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `The complete route has four bumps, two slow zones${job.light ? ', a traffic light' : ''}, and ends at the delivery depot.`);
+  svg.setAttribute('aria-label', `${road.profile.name}. ${road.profile.description}${job.light ? ' A traffic light makes the truck stop.' : ''} The route ends at the delivery depot.`);
   const narrow = window.innerWidth < 600;
   const x = (at: number) => narrow ? at < ROUTE / 2 ? 40 + at / (ROUTE / 2) * 400 : 440 - (at - ROUTE / 2) / (ROUTE / 2) * 400 : 65 + at / ROUTE * 800;
   const y = (at: number) => (narrow ? at < ROUTE / 2 ? 120 : 285 : 193) + road.roadY(at * f) / f * (narrow ? 0.45 : 0.65);
@@ -32,11 +32,11 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     const line = (row: number) => Array.from({ length: 121 }, (_, i) => { const at = (row + i / 120) * ROUTE / 2; return `${x(at)},${(row ? 285 : 120) + road.roadY(at * f) / f * 0.45}`; }).join(' ');
     svg.innerHTML = `<rect width="480" height="390" rx="16" fill="#b9e6f5"/><path d="M0 145 Q130 60 270 145 Q400 95 480 150 V390 H0Z" fill="#9ac99c"/><polyline points="${line(0)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(0)}" fill="none" stroke="#5b5b71" stroke-width="8"/><polyline points="${line(1)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(1)}" fill="none" stroke="#5b5b71" stroke-width="8"/><path d="M440 135 V236 M430 225 L440 238 L450 225" fill="none" stroke="#5b5b71" stroke-width="4"/><rect x="20" y="86" width="30" height="25" rx="4" fill="#f2785c" stroke="#211d37" stroke-width="3"/><circle cx="25" cy="115" r="5" fill="#211d37"/><circle cx="46" cy="115" r="5" fill="#211d37"/><text x="36" y="158" text-anchor="middle" font-size="18" fill="#211d37">Start</text><path d="M5 228 L43 202 L83 228Z" fill="#e3755c" stroke="#211d37" stroke-width="3"/><rect x="11" y="229" width="66" height="57" fill="#fff0c6" stroke="#211d37" stroke-width="3"/><rect x="27" y="249" width="34" height="37" fill="#626275"/><text x="44" y="242" text-anchor="middle" font-size="11" fill="#211d37">DEPOT</text><text x="44" y="323" text-anchor="middle" font-size="18" fill="#211d37">Finish</text>`;
   }
-  for (const sign of SIGNS) {
+  for (const sign of road.signs) {
     const group = document.createElementNS(svg.namespaceURI, 'g');
     const sx = x(sign.at), sy = y(sign.at);
-    const label = sign.label === 'BUMP' ? 'Bump' : 'Slow';
-    group.innerHTML = `<line x1="${sx}" y1="${sy - 4}" x2="${sx}" y2="${sy - 51}" stroke="#49425b" stroke-width="3"/><rect x="${sx - 32}" y="${sy - 76}" width="64" height="27" rx="5" fill="${label === 'Bump' ? '#ffd051' : '#ff9675'}" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${sy - 57}" text-anchor="middle" font-size="16" fill="#211d37">${label}</text>`;
+    const label = sign.label === 'HILL' ? 'Hill' : sign.label === 'DIP' ? 'Dip' : sign.label === 'BUMPS' ? 'Bumps' : 'Slow';
+    group.innerHTML = `<line x1="${sx}" y1="${sy - 4}" x2="${sx}" y2="${sy - 51}" stroke="#49425b" stroke-width="3"/><rect x="${sx - 32}" y="${sy - 76}" width="64" height="27" rx="5" fill="${label !== 'Slow' ? '#ffd051' : '#ff9675'}" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${sy - 57}" text-anchor="middle" font-size="16" fill="#211d37">${label}</text>`;
     svg.append(group);
   }
   if (job.light) {
@@ -46,7 +46,7 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     svg.append(mark);
   }
   const note = document.createElement('p');
-  note.textContent = `${job.light ? 'The traffic light makes the truck brake hard. ' : ''}${bonus} is the optional bonus. Grip gel can be applied to cargo or the truck floor before driving.`;
+  note.textContent = `${job.light ? 'The traffic light makes the truck brake hard. ' : ''}${bonus} is the optional bonus. ${job.glue ? `Glue is supplied for this delivery (${job.glue} applications by default). Apply it to cargo or the truck floor.` : 'No glue is supplied for this delivery.'}`;
   const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
   const button = document.createElement('button'); button.type = 'button'; button.className = 'primary'; button.textContent = 'Pack the truck'; button.onclick = close;
   dialog.addEventListener('cancel', () => dialog.remove());
