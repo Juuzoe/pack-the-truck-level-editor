@@ -31,7 +31,7 @@ You need Node 24 or newer.
 | `npm run deploy` | Type-check, lint, test and upload a new app version |
 | `npm run launch` | Deploy and submit the app for review |
 
-The client is Phaser 4 with its built-in Matter.js physics, bundled by Vite. The server is a small Hono app on Devvit, and leaderboards are Redis sorted sets. `vercel.json` publishes the client alone as a web demo, where leaderboards are switched off.
+The client is Phaser 4 with its built-in Matter.js physics, bundled by Vite. The server is a small Hono app on Devvit, and leaderboards are Redis sorted sets. `vercel.json` publishes the client alone as a web demo at https://pack-the-truck.vercel.app, where leaderboards are switched off. Vercel deploys every push to `main` once type-check, lint and tests pass, and gives other branches a preview link.
 
 ```
 src/shared/            level data, scoring rules and API types, used by both sides
