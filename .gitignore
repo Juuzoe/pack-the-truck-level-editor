@@ -1,0 +1,9 @@
+node_modules
+.DS_Store
+dist
+.env
+# local copy of the original prototype (not published)
+reference/
+.playwright-mcp/
+.claude/
+.vercel/

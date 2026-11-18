@@ -1,0 +1,40 @@
+/** Personal bests kept in this browser, so scores still mean something off Reddit. */
+
+export type Best = { points: number; delivered: number };
+
+const KEY = 'pack-the-truck:best:v1';
+
+function readAll(): Record<string, Best> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    if (typeof parsed !== 'object' || parsed === null) return {};
+    const out: Record<string, Best> = {};
+    for (const [level, value] of Object.entries(parsed)) {
+      if (typeof value !== 'object' || value === null) continue;
+      const { points, delivered } = Object.fromEntries(Object.entries(value));
+      if (typeof points === 'number' && typeof delivered === 'number') out[level] = { points, delivered };
+    }
+    return out;
+  } catch {
+    // Storage can be blocked (private windows, embedded frames); play on without bests.
+    return {};
+  }
+}
+
+export function localBest(level: number): Best | null {
+  return readAll()[level] ?? null;
+}
+
+/** Stores the result if it beats the saved best. Returns whether it did. */
+export function recordLocalBest(level: number, best: Best): boolean {
+  const all = readAll();
+  const previous = all[level];
+  if (previous && previous.points >= best.points) return false;
+  all[level] = best;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    // Not saved, but still a new best for this session's result card.
+  }
+  return true;
+}

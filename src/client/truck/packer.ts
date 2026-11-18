@@ -1,0 +1,107 @@
+import type * as Phaser from 'phaser';
+import type { CargoDef } from '../../shared/levels';
+import { M, hits, meta, type Body } from './core';
+import type { Editor } from './editor';
+import type { Bed } from './fixtures';
+
+const STEP_MS = 1000 / 60;
+
+type PackInput = {
+  world: Phaser.Physics.Matter.World;
+  editor: Editor;
+  cargo: CargoDef[];
+  passenger: CargoDef | null;
+  walls: Body[];
+  bed: Bed;
+};
+
+/**
+ * Greedy bottom-up packing that tries three rotations per piece, letting each piece settle
+ * before the next. Returns how many pieces found a supported spot inside the bed.
+ */
+export function autoPack({ world, editor, cargo, passenger, walls, bed }: PackInput, seed = 1): number {
+  const { f, cw, ch, ox, oy, left, right } = bed;
+  editor.clear();
+  const animal = passenger ? editor.add(passenger.id, { x: ox, y: oy - ch * 0.5 }) : null;
+  if (animal) {
+    M.Body.translate(animal, {
+      x: seed % 2 ? left + 6 * f - animal.bounds.min.x : right - 6 * f - animal.bounds.max.x,
+      y: oy - animal.bounds.max.y - f,
+    });
+    for (let up = 0; up < 45 && hits(animal, walls); up++) M.Body.translate(animal, { x: 0, y: -f });
+    M.Body.setStatic(animal, true);
+    meta(animal).planningFrozen = true;
+  }
+
+  const placed: Body[] = animal ? [animal] : [];
+  const pending: Body[] = [];
+  for (const d of cargo) {
+    for (let i = 0; i < d.limit; i++) {
+      const b = editor.add(d.id, { x: ox, y: oy - ch * 0.5 });
+      if (b) pending.push(b);
+    }
+  }
+  pending.forEach((b, i) => (meta(b).packingOrder = i));
+  const width = (b: Body) => b.bounds.max.x - b.bounds.min.x;
+  const height = (b: Body) => b.bounds.max.y - b.bounds.min.y;
+  pending.sort((a, b) => height(b) * width(b) - height(a) * width(a));
+  if (seed % 5 === 1) pending.sort((a, b) => b.mass - a.mass);
+  else if (seed % 5 === 2) pending.sort((a, b) => width(b) - width(a));
+  else if (seed % 5 === 3) pending.sort((a, b) => height(a) - height(b));
+  else if (seed >= 4) {
+    const order = (b: Body) => Math.sin((meta(b).packingOrder ?? 0) * 13 + seed);
+    pending.sort((a, b) => order(a) - order(b));
+  }
+  for (const b of pending) {
+    M.Body.setStatic(b, true);
+    for (const p of b.parts) p.isSensor = true;
+  }
+
+  const blocksElephant = (b: Body) =>
+    !!animal &&
+    passenger?.shape === 'elephant' &&
+    b.bounds.min.x < animal.bounds.max.x + 5 * f &&
+    b.bounds.max.x > animal.bounds.min.x - 5 * f &&
+    b.bounds.max.y > animal.bounds.min.y - 3 * f;
+
+  /** Moves `b` to the first supported free spot on this row, trying each rotation. */
+  const tryRow = (b: Body, row: number): boolean => {
+    for (const turn of [0, Math.PI / 2, -Math.PI / 2]) {
+      M.Body.setAngle(b, turn);
+      const bw = width(b);
+      const bh = height(b);
+      if (oy - row - bh < oy - ch + 2 * f) continue;
+      for (let xx = 0; xx <= cw - bw - 5 * f; xx += 5 * f) {
+        const x = seed % 2 ? right - 3 * f - xx - bw : left + 3 * f + xx;
+        M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
+        if (hits(b, [...walls, ...placed]) || blocksElephant(b)) continue;
+        M.Body.translate(b, { x: 0, y: 5 * f });
+        const supported = hits(b, [...walls, ...placed]);
+        M.Body.translate(b, { x: 0, y: -5 * f });
+        if (supported) return true;
+      }
+    }
+    return false;
+  };
+
+  let packed = animal ? 1 : 0;
+  for (const b of pending) {
+    let found = false;
+    for (let row = 0; row < ch && !found; row += 5 * f) found = tryRow(b, row);
+    if (found) packed++;
+    else {
+      // No room: park it above the open rear so the player can see it and rearrange.
+      M.Body.setAngle(b, 0);
+      M.Body.translate(b, {
+        x: left + (15 + (packed % 3) * 25) * f - b.bounds.min.x,
+        y: oy - ch - (packed % 3) * 40 * f - b.bounds.max.y,
+      });
+    }
+    for (const p of b.parts) p.isSensor = false;
+    M.Body.setStatic(b, false);
+    placed.push(b);
+    M.Pairs.clear(world.engine.pairs);
+    for (let settle = 0; settle < 55; settle++) world.step(STEP_MS);
+  }
+  return packed;
+}

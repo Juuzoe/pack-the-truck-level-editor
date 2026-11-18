@@ -1,0 +1,341 @@
+import type * as Phaser from 'phaser';
+import { M, bodyAt, clamp, hits, meta, setSensor, type Body, type Pair, type Vec } from './core';
+import { inventory, say, type Inventory } from './hud';
+import { shapeIcon } from './shapes';
+
+export type PartDef = {
+  id: string;
+  name: string;
+  single: string;
+  note: string;
+  shape: string;
+  limit: number;
+  /** Builds the body (not yet in the world). */
+  make: (x: number, y: number) => Body;
+};
+
+type EditorOptions = {
+  world: Phaser.Physics.Matter.World;
+  definitions: PartDef[];
+  /** Where new pieces may be dropped: [minX, minY, maxX, maxY]. */
+  bounds: readonly [number, number, number, number];
+  /** Where a piece placed from the keyboard appears. */
+  dropPoint: Vec;
+  obstacles: Body[];
+  isPlanning: () => boolean;
+  pointerDown: () => boolean;
+  pairs: () => Pair[];
+  onChange: () => void;
+};
+
+export const ROTATE_STEP = Math.PI / 12;
+const KEY_STEP = 8;
+const FINE_STEP = 2;
+
+const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
+
+/**
+ * Free placement with gravity: pieces stay physical, the pointer (or keyboard) lifts
+ * them, and a drop that overlaps something solid is undone.
+ */
+export class Editor {
+  bodies: Body[] = [];
+  selected: Body | null = null;
+  held: Body | null = null;
+  private chosen: string;
+  private old: { p: Vec; a: number; wasStatic: boolean } | null = null;
+  private readonly inv: Inventory;
+
+  constructor(private readonly o: EditorOptions) {
+    this.chosen = o.definitions[0]?.id ?? '';
+    this.inv = inventory(
+      o.definitions.map((d) => ({
+        id: d.id,
+        name: d.name,
+        note: d.note,
+        icon: shapeIcon(d.shape),
+        count: () => d.limit - this.count(d.id),
+      })),
+      (id) => {
+        this.chosen = id;
+        this.selected = null;
+        const d = this.def(id);
+        if (d) say(`Tap inside the truck to place ${withArticle(d.single)}.`);
+      }
+    );
+  }
+
+  private def(id: string | undefined): PartDef | undefined {
+    return this.o.definitions.find((d) => d.id === id);
+  }
+
+  private single(b: Body): string {
+    return this.def(meta(b).kind)?.single ?? 'piece';
+  }
+
+  private count(id: string): number {
+    return this.bodies.filter((b) => meta(b).kind === id).length;
+  }
+
+  private changed(): void {
+    this.inv.update();
+    this.o.onChange();
+  }
+
+  private spawn(d: PartDef, p: Vec): Body {
+    const b = d.make(p.x, p.y);
+    const m = meta(b);
+    m.kind = d.id;
+    m.name = d.name;
+    return b;
+  }
+
+  private lift(b: Body, offset: Vec): void {
+    this.old = { p: { ...b.position }, a: b.angle, wasStatic: b.isStatic };
+    M.Body.setStatic(b, true);
+    setSensor(b, true);
+    meta(b).offset = offset;
+    this.selected = b;
+    this.held = b;
+  }
+
+  /** Creates the chosen piece at `p`, held. Returns null when none are left. */
+  private create(p: Vec): Body | null {
+    const d = this.def(this.chosen);
+    if (!d) return null;
+    if (this.count(d.id) >= d.limit) {
+      say(`No ${d.name.toLowerCase()} left to load. Pick another piece.`);
+      return null;
+    }
+    const b = this.spawn(d, p);
+    this.o.world.add(b);
+    this.bodies.push(b);
+    this.lift(b, { x: 0, y: 0 });
+    this.old = null;
+    this.changed();
+    return b;
+  }
+
+  down(p: Vec): void {
+    if (!this.o.isPlanning()) return;
+    const existing = bodyAt(p, this.bodies);
+    if (existing) {
+      this.lift(existing, M.Vector.sub(existing.position, p));
+      say('Drag to move it. Q and R rotate it, Delete takes it out.');
+      return;
+    }
+    const [x0, y0, x1, y1] = this.o.bounds;
+    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return;
+    if (this.create(p)) say('Drag to move it. Q and R rotate it, Delete takes it out.');
+  }
+
+  move(p: Vec): void {
+    const b = this.held;
+    if (b && this.o.pointerDown()) M.Body.setPosition(b, M.Vector.add(p, meta(b).offset ?? { x: 0, y: 0 }));
+  }
+
+  valid(b: Body): boolean {
+    return !hits(b, [...this.o.obstacles, ...this.bodies.filter((o) => o !== b)]);
+  }
+
+  /** Drops the held piece. Returns false when the spot was taken and the drop was undone. */
+  release(): boolean {
+    const b = this.held;
+    if (!b) return true;
+    const ok = this.valid(b);
+    if (!ok) {
+      if (this.old) {
+        M.Body.setPosition(b, this.old.p);
+        M.Body.setAngle(b, this.old.a);
+        meta(b).idle = this.old.wasStatic;
+      } else {
+        this.o.world.remove(b);
+        this.bodies = this.bodies.filter((v) => v !== b);
+        this.selected = null;
+      }
+      say('That spot is taken. Move it somewhere clear.');
+    } else {
+      meta(b).idle = false;
+    }
+    setSensor(b, false);
+    for (const pair of this.o.pairs()) {
+      if (pair.bodyA.parent === b || pair.bodyB.parent === b) pair.isSensor = pair.bodyA.isSensor || pair.bodyB.isSensor;
+    }
+    if (this.bodies.includes(b)) M.Body.setStatic(b, !!meta(b).idle);
+    this.held = null;
+    this.old = null;
+    this.changed();
+    return ok;
+  }
+
+  rotate(delta: number): void {
+    const s = this.selected;
+    if (!s || !this.o.isPlanning()) {
+      say('Select a piece in the truck first.');
+      return;
+    }
+    if (meta(s).animal) {
+      say('Animals stay upright. Drag to move it instead.');
+      return;
+    }
+    const keepHolding = !!this.held;
+    if (!this.held) this.lift(s, { x: 0, y: 0 });
+    M.Body.rotate(s, delta);
+    if (keepHolding || this.o.pointerDown() || this.release()) say(delta < 0 ? 'Rotated left.' : 'Rotated right.');
+  }
+
+  remove(): void {
+    const s = this.selected;
+    if (!s || !this.o.isPlanning()) {
+      say('Select a piece in the truck first.');
+      return;
+    }
+    this.o.world.remove(s);
+    this.bodies = this.bodies.filter((b) => b !== s);
+    this.selected = this.held = null;
+    this.old = null;
+    this.changed();
+    say(`The ${this.single(s)} is back with your cargo.`);
+  }
+
+  /** Keyboard play on the focused truck. Returns true when the key was used. */
+  key(k: string, fine: boolean): boolean {
+    if (!this.o.isPlanning()) return false;
+    const step = fine ? FINE_STEP : KEY_STEP;
+    switch (k) {
+      case 'q':
+      case 'Q':
+        this.rotate(-ROTATE_STEP);
+        return true;
+      case 'r':
+      case 'R':
+        this.rotate(ROTATE_STEP);
+        return true;
+      case 'Delete':
+      case 'Backspace':
+        this.remove();
+        return true;
+      case 'Enter':
+      case ' ':
+        this.keyPlace();
+        return true;
+      case 'Escape':
+        return this.keyCancel();
+      case 'ArrowLeft':
+        return this.keyMove(-step, 0);
+      case 'ArrowRight':
+        return this.keyMove(step, 0);
+      case 'ArrowUp':
+        return this.keyMove(0, -step);
+      case 'ArrowDown':
+        return this.keyMove(0, step);
+      case '[':
+        return this.cycle(-1);
+      case ']':
+        return this.cycle(1);
+      default:
+        return false;
+    }
+  }
+
+  private keyPlace(): void {
+    if (this.held) {
+      const name = this.single(this.held);
+      if (this.release()) say(`The ${name} is placed.`);
+      return;
+    }
+    if (this.selected) {
+      this.lift(this.selected, { x: 0, y: 0 });
+      say('Picked up. Arrow keys move it, Enter drops it, Escape puts it back.');
+      return;
+    }
+    const b = this.create(this.o.dropPoint);
+    if (!b) return;
+    const piece = withArticle(this.single(b));
+    say(`${piece[0]?.toUpperCase()}${piece.slice(1)} is ready. Arrow keys move it, Enter drops it, Escape cancels.`);
+  }
+
+  private keyMove(dx: number, dy: number): boolean {
+    if (!this.held) {
+      if (!this.selected) return false;
+      this.lift(this.selected, { x: 0, y: 0 });
+    }
+    const b = this.held;
+    if (!b) return false;
+    const [x0, y0, x1, y1] = this.o.bounds;
+    M.Body.setPosition(b, { x: clamp(b.position.x + dx, x0 - 40, x1 + 40), y: clamp(b.position.y + dy, y0 - 40, y1) });
+    return true;
+  }
+
+  private keyCancel(): boolean {
+    const b = this.held;
+    if (!b) return false;
+    if (this.old) {
+      M.Body.setPosition(b, this.old.p);
+      M.Body.setAngle(b, this.old.a);
+      this.release();
+    } else {
+      this.o.world.remove(b);
+      this.bodies = this.bodies.filter((v) => v !== b);
+      this.selected = this.held = null;
+      this.changed();
+    }
+    say('Cancelled.');
+    return true;
+  }
+
+  private cycle(dir: number): boolean {
+    if (this.held) return true;
+    if (!this.bodies.length) {
+      say('The truck is empty.');
+      return true;
+    }
+    const at = this.selected ? this.bodies.indexOf(this.selected) : -1;
+    const next = this.bodies[(at + dir + this.bodies.length) % this.bodies.length] ?? null;
+    this.selected = next;
+    if (next) say(`The ${this.single(next)} is selected. Enter picks it up, Delete takes it out.`);
+    return true;
+  }
+
+  /** Places a piece directly (used by the auto-packer and when restoring a load). */
+  add(id: string, p: Vec, angle = 0): Body | null {
+    const d = this.def(id);
+    if (!d) return null;
+    const b = this.spawn(d, p);
+    M.Body.setAngle(b, angle);
+    meta(b).idle = false;
+    this.o.world.add(b);
+    this.bodies.push(b);
+    this.changed();
+    return b;
+  }
+
+  clear(): void {
+    for (const b of this.bodies) this.o.world.remove(b);
+    this.bodies = [];
+    this.selected = this.held = null;
+    this.old = null;
+    this.changed();
+  }
+
+  /** Releases everything so the load is fully simulated. */
+  activate(): void {
+    this.release();
+    this.selected = null;
+    for (const b of this.bodies) M.Body.setStatic(b, false);
+  }
+
+  /** Puts a fallen piece back in the inventory. */
+  returnItem(b: Body): boolean {
+    if (!this.bodies.includes(b) || b === this.held) return false;
+    this.o.world.remove(b);
+    this.bodies = this.bodies.filter((o) => o !== b);
+    if (this.selected === b) this.selected = null;
+    this.changed();
+    return true;
+  }
+
+  singleName(b: Body): string {
+    return this.single(b);
+  }
+}

@@ -1,0 +1,90 @@
+import type * as Phaser from 'phaser';
+import type { Job } from '../../shared/levels';
+import { M, meta, type Body, type BodyOptions } from './core';
+
+export type Bed = { f: number; cw: number; ch: number; ox: number; oy: number; left: number; right: number };
+
+export type TruckBody = {
+  /** Everything solid that cargo can rest on or hit. */
+  walls: Body[];
+  /** The interior features, which change friction and animal behaviour. */
+  features: Body[];
+  /** One plain sentence per feature, shown under the game. */
+  hints: string[];
+};
+
+export function addBody(world: Phaser.Physics.Matter.World, b: Body, color: string): Body {
+  b.plugin = { color };
+  world.add(b);
+  return b;
+}
+
+/**
+ * Builds the bed: floor, cab wall, roof on covered trucks, and two interior features per
+ * level (a grip mat plus one awkward shape). The rear is open, and a floor lip this low
+ * cannot catch a tall stack.
+ */
+export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: number, bed: Bed): TruckBody {
+  const { f, cw, ch, ox, oy, left, right } = bed;
+  const box = (x: number, y: number, w: number, h: number, color: string, opts: BodyOptions = {}) =>
+    addBody(world, M.Bodies.rectangle(x, y, w, h, { isStatic: true, friction: 0.75, restitution: 0.05, ...opts }), color);
+
+  const floor = box(ox, oy + 9 * f, cw + 4 * f, 18 * f, '#638a82', { friction: 0.12 });
+  floor.frictionStatic = 0.3;
+  const front = box(right + 5 * f, oy - ch / 2, 10 * f, ch, '#638a82', { friction: 0.2 });
+  const walls: Body[] = [floor, front];
+  const features: Body[] = [];
+  const hints: string[] = [];
+
+  const fixture = (kind: string, x: number, y: number, w: number, h: number, angle = 0) => {
+    const grip = kind === 'grip';
+    const b = box(x, y, w, h, grip ? '#78b69b' : kind === 'shelf' ? '#829da1' : '#c59a65', {
+      angle,
+      friction: grip ? 1.2 : 0.3,
+      restitution: grip ? 0.02 : 0.08,
+    });
+    b.frictionStatic = grip ? 2 : 0.5;
+    meta(b).surface = kind;
+    features.push(b);
+    walls.push(b);
+  };
+
+  const profile = level % 8;
+  const matAt = profile === 2 ? 0.27 : profile === 7 ? 0.76 : profile % 2 ? 0.28 : 0.76;
+  fixture('grip', left + cw * matAt, oy - 2 * f, cw * (profile === 2 ? 0.45 : 0.5), 4 * f);
+  const animal = job.special && job.special.shape !== 'bomb';
+  hints.push(animal ? 'The green mat grips cargo and calms an animal standing on it.' : 'The green mat stops cargo from sliding.');
+
+  if ([0, 3, 5].includes(profile)) {
+    fixture('arch', left + cw * 0.53, oy - 8 * f, Math.min(36, job.w * 0.18) * f, 16 * f);
+    hints.push('A wheel arch raises part of the floor.');
+  } else if ([1, 6].includes(profile)) {
+    fixture('shelf', right - 34 * f, oy - (profile === 6 ? 75 : 68) * f, 68 * f, 7 * f);
+    hints.push('The shelf at the front holds small pieces, but the gap under it is tight.');
+  } else if (profile === 2) {
+    fixture('step', right - 22 * f, oy - 14 * f, 44 * f, 28 * f);
+    hints.push('The raised floor at the front can wedge cargo in place.');
+  } else if (profile === 7) {
+    fixture('divider', right - 55 * f, oy - 18 * f, 8 * f, 36 * f);
+    const canopy = box(right - 28 * f, oy - 62 * f, 56 * f, 7 * f, '#829da1', { friction: 0.8 });
+    meta(canopy).surface = 'shelf';
+    walls.push(canopy);
+    hints.push('The small bay at the front has a stop and a shelf for loose pieces.');
+  } else {
+    fixture('ramp', left + cw * 0.58, oy - 7 * f, 55 * f, 9 * f, -0.17);
+    hints.push('A ramp in the floor makes stacks lean.');
+  }
+
+  if (job.roof) {
+    walls.push(box(ox, oy - ch - 5 * f, cw + 10 * f, 10 * f, '#638a82', { friction: 0.2 }));
+    hints.unshift('The roof is fixed, so turn tall pieces on their side.');
+  }
+
+  // Most important first: on phones the hint is clamped to three lines.
+  if (job.special?.shape === 'bomb') hints.unshift('The bomb goes off if it takes a hard hit.');
+  else if (job.special) {
+    hints.unshift(`The ${job.special.label.toLowerCase()} stays put while you pack and starts moving once you drive. Leave it some room.`);
+  }
+
+  return { walls, features, hints };
+}

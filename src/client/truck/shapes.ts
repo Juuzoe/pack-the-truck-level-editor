@@ -1,0 +1,367 @@
+import { drawAnimal } from './animals';
+import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
+import type { Painter } from './painter';
+
+const ANIMALS = new Set(['elephant', 'giraffe', 'sheep', 'crocodile', 'penguin', 'rabbit', 'tortoise']);
+const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant']);
+const FURNITURE = new Set(['barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug']);
+const FRAGILE = new Set(['lamp', 'plant']);
+
+type Builder = {
+  parts: Body[];
+  R: (dx: number, dy: number, w: number, h: number, angle?: number) => void;
+  D: (dx: number, dy: number, r: number) => void;
+};
+
+function builder(x: number, y: number, s: number): Builder {
+  const parts: Body[] = [];
+  return {
+    parts,
+    R: (dx, dy, w, h, angle = 0) => {
+      parts.push(M.Bodies.rectangle(x + dx * s, y + dy * s, w * s, h * s, { angle }));
+    },
+    D: (dx, dy, r) => {
+      parts.push(M.Bodies.circle(x + dx * s, y + dy * s, r * s));
+    },
+  };
+}
+
+/** Records how the drawing maps onto the body, whose centre is now its centre of mass. */
+function settle(b: Body, plugin: Meta, x: number, y: number, s: number): Body {
+  b.plugin = { ...plugin, visualScale: s, visualOffset: { x: b.position.x - x, y: b.position.y - y } };
+  M.Body.setPosition(b, { x, y });
+  return b;
+}
+
+/** Cartons, luggage and fragile household items. */
+function everyday(kind: string, x: number, y: number, s: number): Body {
+  const { parts, R, D } = builder(x, y, s);
+  let color: string = C.gold;
+  if (kind === 'lamp') {
+    R(0, 56, 66, 11);
+    R(0, 2, 9, 104);
+    parts.push(M.Bodies.trapezoid(x, y - 53 * s, 76 * s, 44 * s, 0.55));
+  } else if (kind === 'plant') {
+    parts.push(M.Bodies.trapezoid(x, y + 30 * s, 56 * s, 45 * s, 0.3));
+    R(0, -7, 7, 50);
+    D(-15, -30, 23);
+    D(13, -42, 22);
+    D(24, -18, 21);
+    color = '#7cac83';
+  } else if (kind === 'suitcase') {
+    R(0, 0, 76, 55);
+    R(0, -34, 30, 10);
+    D(-25, 30, 6);
+    D(25, 30, 6);
+    color = C.red;
+  } else {
+    R(0, 0, 63, 63);
+    color = '#ba9b73';
+  }
+  const b = M.Body.create({ parts, friction: 0.82, frictionStatic: 1, restitution: 0.06, density: 0.0018 });
+  M.Body.setPosition(b, { x, y });
+  b.plugin = { color, cargo: kind, fragile: FRAGILE.has(kind), health: 100 } satisfies Meta;
+  return b;
+}
+
+/** Ordinary moving-day objects. The open frames are compound collision shapes. */
+function furniture(kind: string, x: number, y: number, s: number): Body {
+  const { parts, R, D } = builder(x, y, s);
+  const rail = (ax: number, ay: number, bx: number, by: number, w: number) =>
+    R((ax + bx) / 2, (ay + by) / 2, Math.hypot(bx - ax, by - ay), w, Math.atan2(by - ay, bx - ax));
+  let color = '#c59c70';
+  switch (kind) {
+    case 'barrel':
+      R(0, 0, 48, 42);
+      D(0, -18, 24);
+      D(0, 18, 24);
+      color = '#b58d62';
+      break;
+    case 'longcrate':
+      R(0, 0, 120, 34);
+      color = '#b89b75';
+      break;
+    case 'ladder':
+      R(-18, 0, 9, 146);
+      R(18, 0, 9, 146);
+      for (let yy = -55; yy <= 55; yy += 22) R(0, yy, 33, 7);
+      color = '#91adb2';
+      break;
+    case 'bench':
+      R(0, -18, 112, 13);
+      R(-40, 12, 13, 54);
+      R(40, 12, 13, 54);
+      color = '#ac9275';
+      break;
+    case 'bicycle':
+      D(-44, 18, 27);
+      D(44, 18, 27);
+      rail(-44, 18, -16, -22, 7);
+      rail(-16, -22, 8, 18, 7);
+      rail(8, 18, -44, 18, 7);
+      rail(-16, -22, 31, -22, 7);
+      rail(31, -22, 8, 18, 7);
+      rail(31, -22, 44, 18, 7);
+      R(-19, -29, 27, 7);
+      rail(31, -22, 25, -43, 6);
+      R(31, -44, 25, 6);
+      color = '#87aca5';
+      break;
+    case 'armchair':
+      R(0, 12, 80, 25);
+      R(-31, -25, 18, 94);
+      R(33, -3, 14, 53);
+      R(-25, 36, 11, 25);
+      R(25, 36, 11, 25);
+      color = '#b88c87';
+      break;
+    case 'wardrobe':
+      R(0, 0, 70, 140);
+      R(-23, 76, 12, 15);
+      R(23, 76, 12, 15);
+      color = '#a88b6e';
+      break;
+    case 'basket':
+      R(0, 27, 78, 11);
+      R(-34, -1, 10, 65);
+      R(34, -1, 10, 65);
+      color = '#a8bda5';
+      break;
+    case 'rug':
+      R(0, 0, 112, 27);
+      D(-55, 0, 13.5);
+      D(55, 0, 13.5);
+      color = '#ac91ae';
+      break;
+  }
+  const b = M.Body.create({ parts, friction: 0.85, frictionStatic: 1, restitution: 0.06, density: 0.0018 });
+  return settle(b, { color, shape: kind, kind, ordinaryCargo: true }, x, y, s);
+}
+
+/** Passengers and the impact bomb. */
+function special(kind: string, x: number, y: number, s: number): Body {
+  const { parts, R, D } = builder(x, y, s);
+  const P = (pts: [number, number][]) => {
+    const v = pts.map(([a, b]) => ({ x: x + a * s, y: y + b * s }));
+    const cx = v.reduce((n, p) => n + p.x, 0) / v.length;
+    const cy = v.reduce((n, p) => n + p.y, 0) / v.length;
+    parts.push(M.Bodies.fromVertices(cx, cy, [v], {}, true));
+  };
+  let color: string;
+  switch (kind) {
+    case 'elephant':
+      R(0, 0, 100, 59);
+      D(49, -10, 28);
+      D(27, -12, 29);
+      R(69, 18, 14, 48);
+      R(61, 40, 29, 12);
+      R(-35, 42, 16, 45);
+      R(27, 42, 16, 45);
+      color = '#a4a7b2';
+      break;
+    case 'giraffe':
+      R(-9, 14, 95, 44);
+      R(30, -37, 19, 111);
+      R(47, -91, 49, 25);
+      R(-40, 56, 12, 53);
+      R(18, 56, 12, 53);
+      color = '#d5b86e';
+      break;
+    case 'sheep':
+      D(-23, -6, 28);
+      D(8, -12, 32);
+      D(30, 0, 23);
+      D(48, 3, 18);
+      R(-25, 29, 11, 38);
+      R(22, 29, 11, 38);
+      color = '#e7dfc7';
+      break;
+    case 'crocodile':
+      R(-9, 0, 105, 31);
+      R(58, -2, 55, 21);
+      P([[-55, -13], [-97, 5], [-49, 11]]);
+      R(-32, 24, 18, 27);
+      R(26, 24, 18, 27);
+      color = '#88a97d';
+      break;
+    case 'penguin':
+      parts.push(M.Bodies.polygon(x, y, 12, 34 * s));
+      D(0, -34, 22);
+      R(-17, 37, 32, 12);
+      R(17, 37, 32, 12);
+      color = '#557786';
+      break;
+    case 'rabbit':
+      D(0, 9, 27);
+      D(19, -18, 22);
+      R(14, -51, 12, 47, -0.15);
+      R(32, -48, 12, 44, 0.2);
+      D(-24, 18, 13);
+      R(17, 37, 40, 13);
+      color = '#ccb4ce';
+      break;
+    case 'tortoise':
+      D(0, 0, 34);
+      R(0, 18, 67, 20);
+      D(43, 12, 14);
+      R(-22, 32, 17, 15);
+      R(23, 32, 17, 15);
+      color = '#90ad6b';
+      break;
+    case 'bomb':
+      D(0, 5, 28);
+      R(0, -24, 19, 17);
+      color = '#b46160';
+      break;
+    default:
+      R(0, 0, 58, 58);
+      color = '#a8aaa3';
+  }
+  const b = M.Body.create({ parts, friction: 0.85, frictionStatic: 1, restitution: 0.06, density: 0.0018 });
+  settle(b, { color, kind, shape: kind }, x, y, s);
+  const m = meta(b);
+  if (ANIMALS.has(kind)) {
+    m.animal = true;
+    m.health = 100;
+    M.Body.setDensity(b, kind === 'elephant' ? 0.004 : 0.0018);
+  }
+  if (kind === 'bomb') {
+    m.bomb = true;
+    m.health = 100;
+    m.fuse = 0;
+  }
+  return b;
+}
+
+/** Builds a cargo body centred on (x, y). It is not added to the world. */
+export function makeShape(kind: string, x: number, y: number, s = 1): Body {
+  if (FURNITURE.has(kind)) return furniture(kind, x, y, s);
+  if (EVERYDAY.has(kind)) return everyday(kind, x, y, s);
+  return special(kind, x, y, s);
+}
+
+const icons = new Map<string, string>();
+
+/** An inline SVG thumbnail traced from the real collision shape. */
+export function shapeIcon(kind: string): string {
+  const cached = icons.get(kind);
+  if (cached) return cached;
+  const b = makeShape(kind, 0, 0, 1);
+  const bb = b.bounds;
+  const margin = 7;
+  const view = [bb.min.x - margin, bb.min.y - margin, bb.max.x - bb.min.x + margin * 2, bb.max.y - bb.min.y + margin * 2];
+  let svg = `<svg viewBox="${view.map((n) => n.toFixed(1)).join(' ')}" aria-hidden="true" fill="${meta(b).color}" stroke="#243b37" stroke-width="2">`;
+  for (const p of partsOf(b)) {
+    svg += p.circleRadius
+      ? `<circle cx="${p.position.x.toFixed(1)}" cy="${p.position.y.toFixed(1)}" r="${p.circleRadius.toFixed(1)}"/>`
+      : `<polygon points="${(p.vertices ?? []).map((v) => `${v.x.toFixed(1)},${v.y.toFixed(1)}`).join(' ')}"/>`;
+  }
+  svg += '</svg>';
+  icons.set(kind, svg);
+  return svg;
+}
+
+export function drawBody(P: Painter, b: Body): void {
+  const col = meta(b).color;
+  for (const p of partsOf(b)) {
+    if (p.circleRadius) P.circle(p.position.x, p.position.y, p.circleRadius, col, '#122021');
+    else P.poly(p.vertices ?? [], col, '#122021');
+  }
+}
+
+function drawFurnitureDetail(P: Painter, b: Body, k: string): void {
+  const m = meta(b);
+  const s = m.visualScale ?? 1;
+  const o = m.visualOffset ?? { x: 0, y: 0 };
+  P.save();
+  P.translate(b.position.x, b.position.y);
+  P.rotate(b.angle);
+  P.translate(-o.x, -o.y);
+  P.scale(s);
+  switch (k) {
+    case 'barrel':
+      for (const yy of [-25, 25]) P.rect(-23, yy - 4, 46, 8, '#536e70', 2);
+      P.line(0, -45, 0, 45, '#886a50', 2);
+      break;
+    case 'longcrate':
+      for (const xx of [-36, 36]) P.rect(xx - 5, -17, 10, 34, '#ddd0a6');
+      P.line(-55, 0, 55, 0, '#927653', 1.5);
+      break;
+    case 'bicycle':
+      for (const xx of [-44, 44]) {
+        P.circle(xx, 18, 22, '#33484a');
+        P.circle(xx, 18, 18, null, '#b9cbc3');
+        for (let a = 0; a < Math.PI; a += Math.PI / 3) {
+          P.line(xx + Math.cos(a) * 18, 18 + Math.sin(a) * 18, xx - Math.cos(a) * 18, 18 - Math.sin(a) * 18, '#b9cbc3', 1);
+        }
+      }
+      P.circle(8, 18, 7, '#b9cbc3');
+      break;
+    case 'bench':
+      P.line(-51, -19, 51, -19, '#d4c09a', 2);
+      P.line(-40, -8, -40, 37, '#887158', 2);
+      P.line(40, -8, 40, 37, '#887158', 2);
+      break;
+    case 'armchair':
+      P.rect(-18, -10, 42, 19, '#d1a69d', 5);
+      P.line(-17, 19, 23, 19, '#936d70', 2);
+      break;
+    case 'wardrobe':
+      P.line(0, -64, 0, 67, '#7c6453', 2);
+      P.rect(-5, -4, 3, 18, '#e5c690', 1);
+      P.rect(3, -4, 3, 18, '#e5c690', 1);
+      break;
+    case 'basket':
+      for (let yy = -24; yy < 25; yy += 12) {
+        P.line(-38, yy, -30, yy, '#78927f', 2);
+        P.line(30, yy, 38, yy, '#78927f', 2);
+      }
+      P.line(-34, 25, 34, 25, '#d1dac3', 2);
+      break;
+    case 'rug':
+      for (let xx = -35; xx <= 35; xx += 23) P.rect(xx - 3, -13, 6, 26, '#d0b7cc');
+      P.circle(54, 0, 9, null, '#735f7e');
+      P.circle(54, 0, 4, null, '#735f7e');
+      break;
+  }
+  P.restore();
+}
+
+/** Draws a cargo body with its details: animals, furniture trim, the bomb's fuse. */
+export function drawCargo(P: Painter, b: Body, tick: number): void {
+  const m = meta(b);
+  if (m.animal && m.visualScale) {
+    drawAnimal(P, b);
+    return;
+  }
+  drawBody(P, b);
+  const k = m.shape ?? m.cargo ?? m.kind ?? '';
+  if (FURNITURE.has(k)) {
+    drawFurnitureDetail(P, b, k);
+    return;
+  }
+  if (m.bomb) {
+    const fuse = m.fuse ?? 0;
+    P.save();
+    P.translate(b.position.x, b.position.y);
+    P.rotate(b.angle);
+    P.scale(clamp(Math.sqrt(b.area) / 70, 0.5, 1.4));
+    P.text(fuse > 0 ? String(Math.ceil(fuse / 60)) : '!', 0, 14, 23, C.text, 'center');
+    P.line(0, -29, 12, -43, C.gold, 4);
+    if (fuse > 0) P.circle(13, -44, 5 + (tick % 8) / 3, C.red);
+    P.restore();
+  }
+}
+
+/**
+ * A short highlight makes hits readable on small screens. It is a single flash rather
+ * than a strobe, to stay well under three flashes a second (WCAG 2.3.1).
+ */
+export function drawHitFlash(P: Painter, b: Body, now: number): void {
+  const m = meta(b);
+  if (!m.hitFlashUntil || now >= m.hitFlashUntil) return;
+  for (const part of partsOf(b)) {
+    if (part.circleRadius) P.circle(part.position.x, part.position.y, part.circleRadius, 'rgba(255,239,214,.78)', '#ff786b', 2.5);
+    else P.poly(part.vertices ?? [], 'rgba(255,239,214,.78)', '#ff786b', 2.5);
+  }
+}

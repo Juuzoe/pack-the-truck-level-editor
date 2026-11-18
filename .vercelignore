@@ -1,0 +1,5 @@
+reference/
+.claude/
+.playwright-mcp/
+dist/
+node_modules/

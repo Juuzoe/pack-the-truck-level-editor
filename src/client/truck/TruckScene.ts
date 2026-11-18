@@ -1,0 +1,127 @@
+import * as Phaser from 'phaser';
+import { levelIndex } from '../../shared/levels';
+import { bindMatter, type Vec } from './core';
+import { createDelivery, type Delivery, type Env, type Placement } from './delivery';
+import * as hud from './hud';
+import { closeLeaderboard } from './leaderboard';
+import { Painter } from './painter';
+
+/** Logical canvas size (the prototype's 1000×680 desktop or 600×810 phone layout) and pixel ratio. */
+export type View = { W: number; H: number; dpr: number };
+type SceneData = { level?: number; blueprint?: Placement[] };
+
+const STEP_MS = 1000 / 60;
+/** Keys that also work while focus is on the page rather than the truck. */
+const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace']);
+
+export class TruckScene extends Phaser.Scene {
+  private delivery: Delivery;
+  private state: Env['state'];
+  private level = 0;
+  private acc = 0;
+
+  constructor(private readonly view: View) {
+    super('truck');
+  }
+
+  create(data: SceneData): void {
+    const { W, H, dpr } = this.view;
+    this.level = levelIndex(data.level ?? 0);
+    this.acc = 0;
+    closeLeaderboard();
+
+    bindMatter(this);
+    const world = this.matter.world;
+    world.autoUpdate = false;
+    world.engine.positionIterations = 10;
+    world.engine.velocityIterations = 8;
+    world.engine.constraintIterations = 6;
+    world.engine.enableSleeping = false;
+
+    // Draw in logical units; the camera zoom maps them onto a sharp, device-pixel canvas.
+    this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setBackgroundColor('#192527');
+
+    const truckLayer = this.add.container(0, 0).setDepth(2);
+    this.state = { sim: false, tick: 0, phase: 'plan', pointerDown: false };
+    const restart = (level: number, blueprint?: Placement[]) =>
+      this.scene.restart(blueprint ? { level, blueprint } : { level });
+    this.delivery = createDelivery(
+      {
+        world,
+        W,
+        H,
+        level: this.level,
+        bg: new Painter(this, null, 0, dpr),
+        truck: new Painter(this, truckLayer, 0, dpr),
+        fg: new Painter(this, null, 3, dpr),
+        truckLayer,
+        state: this.state,
+        pairs: () => world.engine.pairs.list,
+        restart,
+      },
+      data.blueprint
+    );
+    hud.bindNav({
+      restart: () => restart(this.level),
+      prev: () => restart(this.level - 1),
+      next: () => restart(this.level + 1),
+      leaderboard: () => this.delivery.showLeaderboard(),
+    });
+
+    const canvas = this.game.canvas;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'application');
+    canvas.setAttribute('aria-label', 'Truck bed');
+    canvas.setAttribute('aria-describedby', 'keys-help');
+
+    const at = (p: Phaser.Input.Pointer): Vec => ({ x: p.worldX, y: p.worldY });
+    const up = () => {
+      this.state.pointerDown = false;
+      this.delivery.up();
+    };
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      canvas.focus({ preventScroll: true });
+      this.state.pointerDown = true;
+      this.delivery.down(at(p));
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.delivery.move(at(p)));
+    this.input.on('pointerup', up);
+    this.input.on('pointerupoutside', up);
+    this.input.mouse?.disableContextMenu();
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('dialog[open]')) return;
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
+      if (t !== canvas && !PAGE_KEYS.has(e.key)) return;
+      if (this.delivery.key(e.key, e.shiftKey)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    this.events.once('shutdown', () => {
+      window.removeEventListener('keydown', onKey);
+      this.delivery.dispose();
+    });
+  }
+
+  /** Restarts the current delivery after the canvas layout changes. */
+  relayout(): void {
+    this.scene.restart({ level: this.level });
+  }
+
+  override update(_time: number, delta: number): void {
+    const st = this.state;
+    this.acc += Math.min(delta || 16.7, 45);
+    let steps = 0;
+    while (this.acc >= STEP_MS && steps++ < 4) {
+      if (st.sim) {
+        st.tick++;
+        this.delivery.before();
+        this.matter.world.step(STEP_MS);
+        this.delivery.after();
+      }
+      this.acc -= STEP_MS;
+    }
+    this.delivery.draw();
+  }
+}
