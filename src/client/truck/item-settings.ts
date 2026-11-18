@@ -56,7 +56,7 @@ export function openItemSettings(onApply: () => void): void {
   const select = document.createElement('select'); select.setAttribute('aria-label', 'Cargo type');
   const draft = Object.fromEntries([...ITEM_CATALOG.keys()].map((id) => [id, itemSettings(id)]));
   for (const [id, d] of ITEM_CATALOG) select.add(new Option(d.name, id));
-  select.add(new Option('Grip gel (placement tool)', '__gel'));
+  select.add(new Option('Glue (placement tool)', '__gel'));
   const gelDraft = gripSettings();
   const fields = document.createElement('form'); fields.className = 'item-fields';
   function render(): void {

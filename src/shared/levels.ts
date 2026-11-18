@@ -30,6 +30,8 @@ export type Job = {
   animals?: Passenger[];
   /** A special mission: one kind of piece must all arrive. */
   mission?: Mission;
+  /** Glue is supplied only on these deliveries. Testing settings scale this allowance. */
+  glue?: number;
   cargo: CargoDef[];
 };
 
@@ -133,7 +135,7 @@ export const JOBS: readonly Job[] = [
     cargo: [cartons(2, 0.55), suitcases(1, 0.66), furniture('longcrate', 2, 0.75), furniture('basket', 1, 0.7), plant(1, 0.65)],
   },
   {
-    name: 'Apartment move',
+    name: 'Apartment move', glue: 2,
     w: 280,
     h: 170,
     special: passenger('sheep', 'Sheep', 0.55, 0.7),
@@ -147,7 +149,7 @@ export const JOBS: readonly Job[] = [
     cargo: [cartons(3, 0.48), mediums(2, 0.72), furniture('bicycle', 1, 0.8), furniture('bench', 1, 0.9), furniture('barrel', 2, 0.65)],
   },
   {
-    name: 'Elephant house move',
+    name: 'Elephant house move', glue: 3,
     w: 480,
     h: 210,
     special: passenger('elephant', 'Elephant', 1.55, 40),
@@ -182,7 +184,7 @@ export const JOBS: readonly Job[] = [
     cargo: [cartons(3), suitcases(2, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
   },
   {
-    name: 'Long open flatbed',
+    name: 'Long open flatbed', glue: 2,
     w: 390,
     h: 105,
     cargo: [cartons(4, 0.6), furniture('barrel', 3, 0.75), furniture('bicycle', 2, 0.9), furniture('bench', 2, 0.8)],
@@ -205,7 +207,7 @@ export const JOBS: readonly Job[] = [
   },
   // Special missions: one piece (or family) that must all arrive.
   {
-    name: 'Wedding cake',
+    name: 'Wedding cake', glue: 2,
     w: 260,
     h: 150,
     light: true,
@@ -246,10 +248,10 @@ export const JOBS: readonly Job[] = [
     },
     cargo: [aquarium(0.8), cartons(2, 0.52), mediums(2, 0.7), suitcases(1, 0.62)],
   },
-  { name: 'Cold delivery', w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(3), suitcases(1)] },
+  { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(3), suitcases(1)] },
   { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(3), furniture('rug', 1, 0.7)] },
   { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Immovable statue', 'immovable statue', 1, 0.85, 1.2), cartons(3), furniture('basket', 1, 0.65)] },
-  { name: 'Odd attraction', w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(3), furniture('barrel', 1, 0.75), suitcases(1)] },
+  { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(3), furniture('barrel', 1, 0.75), suitcases(1)] },
 ];
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */
