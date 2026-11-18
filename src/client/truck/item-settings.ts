@@ -1,0 +1,90 @@
+import { ANIMALS, ITEM_CATALOG, defaultItemSettings, type ItemSettings } from '../../shared/items';
+
+const KEY = 'pack-the-truck:item-settings:v2';
+type NumericKey = { [K in keyof ItemSettings]: ItemSettings[K] extends number ? K : never }[keyof ItemSettings];
+type Field = [NumericKey, string, number, number, string?];
+const FIELDS: Field[] = [
+  ['weight', 'Weight', 0.001, 200], ['score', 'Base score', 0, 100000], ['size', 'Size multiplier', 0.1, 4],
+  ['maxHealth', 'Health', 1, 10000], ['resistance', 'Damage resistance', 0.05, 100],
+  ['safeImpact', 'Safe impact speed', 0, 50], ['impactDamage', 'Impact damage', 0, 1000],
+  ['friction', 'Sliding friction', 0, 2], ['staticFriction', 'Resting grip', 0, 4],
+  ['bounce', 'Bounciness', 0, 1], ['airDrag', 'Motion damping', 0, 0.5],
+  ['moveStrength', 'Animal movement', 0, 5, 'animal'], ['pushStrength', 'Animal pushing', 0, 5, 'animal'],
+  ['explosionRadius', 'Explosion radius', 0, 1000, 'bomb'], ['explosionDamage', 'Explosion damage', 0, 1000, 'bomb'],
+  ['explosionPush', 'Explosion push', 0, 0.05, 'bomb'],
+];
+let overrides: Record<string, ItemSettings> = {};
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+  if (typeof saved === 'object' && saved !== null) {
+    for (const [id, raw] of Object.entries(saved)) {
+      if (!ITEM_CATALOG.has(id) || typeof raw !== 'object' || raw === null) continue;
+      const values: Record<string, unknown> = Object.fromEntries(Object.entries(raw));
+      const config = defaultItemSettings(id);
+      for (const [key, , min, max] of FIELDS) {
+        const value = values[key];
+        if (typeof value === 'number' && Number.isFinite(value)) config[key] = Math.max(min, Math.min(max, value));
+      }
+      for (const key of ['fragile', 'invulnerable', 'explosive'] as const) {
+        if (typeof values[key] === 'boolean') config[key] = values[key];
+      }
+      overrides[id] = config;
+    }
+  }
+} catch { /* Storage may be unavailable. Session settings still work. */ }
+
+export const itemSettings = (id: string): ItemSettings => ({ ...(overrides[id] ?? defaultItemSettings(id)) });
+export const customItems = (): boolean => Object.keys(overrides).some((id) => {
+  const defaults = defaultItemSettings(id);
+  return Object.entries(overrides[id] ?? {}).some(([key, value]) => defaults[key as keyof ItemSettings] !== value);
+});
+export const settingsProfile = (): string => customItems() ? JSON.stringify(overrides) : 'standard';
+
+export function openItemSettings(onApply: () => void): void {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'item-settings';
+  dialog.setAttribute('aria-labelledby', 'settings-title');
+  const title = document.createElement('h2'); title.id = 'settings-title'; title.textContent = 'Item settings';
+  const description = document.createElement('p');
+  description.textContent = 'Values are saved in this browser. Applying restarts the delivery. Custom runs use local scores. Size also changes score.';
+  const select = document.createElement('select'); select.setAttribute('aria-label', 'Cargo type');
+  const draft = Object.fromEntries([...ITEM_CATALOG.keys()].map((id) => [id, itemSettings(id)]));
+  for (const [id, d] of ITEM_CATALOG) select.add(new Option(d.name, id));
+  const fields = document.createElement('form'); fields.className = 'item-fields';
+  function render(): void {
+    fields.replaceChildren();
+    const config = draft[select.value]; const d = ITEM_CATALOG.get(select.value);
+    if (!config || !d) return;
+    for (const [key, label, min, max, condition] of FIELDS) {
+      if (condition === 'animal' && !ANIMALS.has(d.shape) || condition === 'bomb' && d.shape !== 'bomb') continue;
+      const row = document.createElement('label'); row.textContent = label;
+      const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max);
+      input.step = 'any'; input.required = true; input.value = String(config[key]);
+      input.oninput = () => { if (input.checkValidity()) config[key] = input.valueAsNumber; };
+      row.append(input); fields.append(row);
+    }
+    for (const [key, label] of [['fragile', 'Fragile'], ['invulnerable', 'Invulnerable'], ['explosive', 'Explosive']] as const) {
+      if (key === 'explosive' && d.shape !== 'bomb') continue;
+      const row = document.createElement('label'); row.textContent = label;
+      const input = document.createElement('input'); input.type = 'checkbox'; input.checked = config[key];
+      input.onchange = () => { config[key] = input.checked; }; row.append(input); fields.append(row);
+    }
+  }
+  select.onchange = render;
+  const actions = document.createElement('div'); actions.className = 'actions';
+  const button = (text: string, action: () => void) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = action; actions.append(b);
+  };
+  const close = () => { dialog.close(); dialog.remove(); };
+  button('Reset this item', () => { draft[select.value] = defaultItemSettings(select.value); render(); });
+  button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); render(); });
+  button('Cancel', close);
+  button('Apply settings', () => {
+    if (!fields.reportValidity()) return;
+    overrides = draft;
+    try { localStorage.setItem(KEY, JSON.stringify(overrides)); } catch { /* Keep session values. */ }
+    close(); onApply();
+  });
+  dialog.addEventListener('cancel', () => dialog.remove());
+  dialog.append(title, description, select, fields, actions); document.body.append(dialog); render(); dialog.showModal();
+}

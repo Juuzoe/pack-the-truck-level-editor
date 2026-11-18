@@ -2,11 +2,12 @@
 
 export type Best = { points: number; delivered: number };
 
-const KEY = 'pack-the-truck:best:v1';
+import { settingsProfile } from './item-settings';
+const key = () => 'pack-the-truck:best:v3:' + settingsProfile();
 
 function readAll(): Record<string, Best> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const parsed: unknown = JSON.parse(localStorage.getItem(key()) ?? '{}');
     if (typeof parsed !== 'object' || parsed === null) return {};
     const out: Record<string, Best> = {};
     for (const [level, value] of Object.entries(parsed)) {
@@ -32,7 +33,7 @@ export function recordLocalBest(level: number, best: Best): boolean {
   if (previous && previous.points >= best.points) return false;
   all[level] = best;
   try {
-    localStorage.setItem(KEY, JSON.stringify(all));
+    localStorage.setItem(key(), JSON.stringify(all));
   } catch {
     // Not saved, but still a new best for this session's result card.
   }

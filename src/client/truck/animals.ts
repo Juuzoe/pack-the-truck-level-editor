@@ -275,7 +275,7 @@ export function updateCargoBrains(
       brain.actionCount++;
       // Small, jumpy animals leap in surprise; big ones just plant their feet.
       const leap = (JUMPY[k] ?? 0) * (1 - (m.heft ?? 1));
-      if (leap > 0.05 && brain.grounded) M.Body.setVelocity(b, { x: b.velocity.x, y: -2.2 * f * leap });
+      if (leap > 0.05 && brain.grounded) M.Body.setVelocity(b, { x: b.velocity.x, y: -2.2 * f * leap * (m.tuning?.moveStrength ?? 1) });
     }
     if (age >= brain.until) {
       brain.cycle++;
@@ -350,7 +350,7 @@ function actCargoAnimal(b: Body): boolean {
     const side = victim.position.x > b.position.x ? 1 : -1;
     const below = b.bounds.max.y > victim.bounds.min.y + 2 * f;
     const lift = below && Math.abs(victim.position.x - b.position.x) < (victim.bounds.max.x - victim.bounds.min.x) / 2 + 40 * f;
-    M.Body.applyForce(b, b.position, {
+    animalForce(b, {
       x: b.mass * side * (lift ? 0.0004 : 0.0005) * f,
       y: lift && b.velocity.y > -1.2 * f ? -b.mass * 0.00135 * f : 0,
     });
@@ -361,27 +361,27 @@ function actCargoAnimal(b: Body): boolean {
     q.thrown = true;
   }
   if (q.state === 'hop' && p > 0.12 && !q.jumped && q.grounded) {
-    M.Body.setVelocity(b, { x: q.dir * 0.8 * f, y: -2.7 * f });
+    M.Body.setVelocity(b, { x: q.dir * 0.8 * f * (m.tuning?.moveStrength ?? 1), y: -2.7 * f * (m.tuning?.moveStrength ?? 1) });
     q.jumped = true;
   }
   if (q.state !== 'hop' || p < 0.05) q.jumped = false;
   if (moving && q.grounded) {
     const speed = (k === 'tortoise' ? 0.16 : k === 'elephant' ? 0.34 : 0.4) * f * Math.sin(p * Math.PI);
     const push = q.dir * 0.00046 * f + (q.dir * speed - b.velocity.x) * 0.0011;
-    M.Body.applyForce(b, b.position, { x: b.mass * push, y: 0 });
+    animalForce(b, { x: b.mass * push, y: 0 });
   }
   if (q.state === 'push' && q.grounded && p > 0.18) {
     const effort = Math.sin(((p - 0.18) / 0.82) * Math.PI);
-    const power = PUSH_POWER[k] ?? 0.0024;
+    const power = (PUSH_POWER[k] ?? 0.0024) * (m.tuning?.pushStrength ?? 1);
     const target = q.dir * (k === 'elephant' ? 0.7 : 0.85) * f * effort;
     // Drive through contact using mass and traction; never teleport or delete cargo.
     const traction = Math.max(0, power * f * effort - Math.max(0, q.dir * b.velocity.x - Math.abs(target)) * 0.004);
-    M.Body.applyForce(b, b.position, { x: b.mass * (q.dir * traction + (target - b.velocity.x) * 0.0018), y: 0 });
+    animalForce(b, { x: b.mass * (q.dir * traction + (target - b.velocity.x) * 0.0018), y: 0 });
   }
   // A scared animal scrambles away from the open back and leans away from it.
   const fear = q.fear ?? 0;
   if (fear > 0.78 && q.grounded && q.state !== 'push') {
-    M.Body.applyForce(b, b.position, { x: b.mass * 0.0009 * f * fear * (1 - (m.heft ?? 0) * 0.5), y: 0 });
+    animalForce(b, { x: b.mass * 0.0009 * f * fear * (1 - (m.heft ?? 0) * 0.5), y: 0 });
   }
   const targetAngle =
     fear * 0.08 +
@@ -403,7 +403,7 @@ function actCargoAnimal(b: Body): boolean {
       M.Body.setAngle(b, lerp(b.angle, targetAngle, 0.15));
     }
   }
-  b.frictionAir = q.state === 'hop' ? 0.012 : 0.025;
+  b.frictionAir = m.tuning?.airDrag ?? 0.025;
   return true;
 }
 
@@ -449,16 +449,16 @@ export function animateCargoAnimal(b: Body, age: number, ride: Ride = { ax: 0, j
     const p = elephantPose(age);
     if (p.walking && Math.abs(b.velocity.y) < 0.4 * f) {
       const desired = p.dir * 0.36 * f * Math.sin(p.walk * Math.PI);
-      M.Body.applyForce(b, b.position, { x: b.mass * (p.dir * 0.00065 * f + (desired - b.velocity.x) * 0.001), y: 0 });
+      animalForce(b, { x: b.mass * (p.dir * 0.00065 * f + (desired - b.velocity.x) * 0.001), y: 0 });
     }
   } else {
     const cycle = age % 390;
     const dir = Math.floor(age / 390) % 2 ? 1 : -1;
     if (cycle > 220 && cycle < 239 && Math.abs(b.velocity.y) < 0.4 * f) {
-      M.Body.applyForce(b, b.position, { x: b.mass * 0.00095 * f * dir, y: 0 });
+      animalForce(b, { x: b.mass * 0.00095 * f * dir, y: 0 });
     }
   }
-  b.frictionAir = 0.04;
+  b.frictionAir = m.tuning?.airDrag ?? 0.04;
 }
 
 /** Idle animation follows the same scale and centre of mass as the collision shape. */
@@ -738,4 +738,10 @@ export function drawAnimal(P: Painter, b: Body): void {
     }
     P.alpha = alpha;
   }
+}
+
+function animalForce(b: Body, force: Vec): void {
+  const m = meta(b);
+  const multiplier = m.brain?.state === 'push' ? 1 : (m.tuning?.moveStrength ?? 1);
+  M.Body.applyForce(b, b.position, { x: force.x * multiplier, y: force.y * multiplier });
 }

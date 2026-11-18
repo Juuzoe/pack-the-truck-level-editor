@@ -8,7 +8,7 @@ The animals have names (Cody the elephant, Toby the giraffe) and react to the ri
 
 In the Reddit post, every best score keeps a recording of the ride that others can watch from the leaderboard. After a delivery the passengers leave reviews of the ride, and the closest call is called out ("Close call: Toby the giraffe held on 3 pixels from the edge."). The result card also shows how often other drivers in the subreddit lost the same pieces, how you rank against them, how much the subreddit has delivered together, and a button to post your result as a comment.
 
-Every delivered piece scores up to 100 points, less any damage. Each delivery has its own leaderboard in the Reddit post. Outside Reddit the game keeps your best scores in the browser.
+Delivered pieces score by their size multiplied by remaining condition. At the end of the route the camera zooms onto the truck and counts cargo one at a time, with damage colours and longer animations for valuable items. The Item settings button during packing edits weight, score, size, health, damage, friction, animal forces and bomb effects. Settings persist in this browser. Custom runs have separate local bests and do not enter the standard leaderboard. Size-based scores use a new leaderboard version. Each delivery has its own leaderboard in the Reddit post. Outside Reddit the game keeps your best scores in the browser.
 
 ## Playing
 
