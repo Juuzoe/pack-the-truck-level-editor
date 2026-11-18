@@ -927,3 +927,11 @@ dialog .muted {
 .item-fields label { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
 .item-fields input { width: 120px; min-height: 44px; }
 .item-settings .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+
+.route-preview { width: min(1000px, calc(100vw - 20px)); max-height: 92dvh; overflow: auto; padding: 22px; color: var(--text); background: var(--panel); border: 2px solid var(--line); border-radius: 16px; }
+.route-preview::backdrop { background: #12152abb; }
+.route-preview svg { display: block; width: 100%; min-height: 170px; margin: 16px 0; }
+.route-preview p { margin: 10px 0; }
+.route-preview button { margin-top: 12px; }
+
+@media (max-width: 600px) { .route-preview { padding: 18px; } .route-preview svg { min-height: 0; } }

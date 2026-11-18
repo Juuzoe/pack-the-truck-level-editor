@@ -1,5 +1,5 @@
 import { itemBasePoints } from '../../shared/items';
-import { customItems, itemSettings, openItemSettings } from './item-settings';
+import { customItems, gripSettings, itemSettings, openItemSettings } from './item-settings';
 import type * as Phaser from 'phaser';
 import { showForm, showToast } from '@devvit/web/client';
 import type { Leaderboard } from '../../shared/api';
@@ -8,7 +8,9 @@ import { MAX_REPLAY_FRAMES, REPLAY_STEP, type Replay } from '../../shared/replay
 import { piecePoints, type DeliveryResult, type Loss } from '../../shared/score';
 import { animateCargoAnimal, elephantPose, elephantTrunkPoints, heftOf, updateCargoBrains } from './animals';
 import { fetchReplay, postComment, submitScore, type Saved } from './api';
-import { C, M, clamp, dist, lerp, meta, type Body, type Pair, type Vec } from './core';
+import { openRoutePreview } from './route-preview';
+import { applyGravityFields, drawSpecialEffects, tuneSpecialContact } from './special-cargo';
+import { C, M, bodyAt, clamp, dist, lerp, meta, type Body, type Pair, type Vec } from './core';
 import { Editor, ROTATE_STEP, type PartDef } from './editor';
 import { addBody, buildTruck, type Bed } from './fixtures';
 import * as hud from './hud';
@@ -21,7 +23,7 @@ import { playFall, playGrumble } from './sound';
 import { localBest, recordLocalBest } from './storage';
 
 export type Phase = 'plan' | 'run' | 'tally' | 'result';
-export type Placement = { id: string; p: Vec; a: number };
+export type Placement = { id: string; p: Vec; a: number; grip?: boolean };
 /** A recorded ride to play back. `who` is null for the player's own ride. */
 export type Watch = { replay: Replay; who: string | null; back?: Placement[] };
 
@@ -84,6 +86,7 @@ const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
 const NOTES: Record<string, string> = {
+  ice: 'Extremely slippery', glass: 'Breaks on the first impact', statue: 'Locks to the truck when driving', gravityorb: 'Gently pulls nearby cargo',
   bomb: 'Goes off on a hard hit',
   sloth: 'Sleeps until disturbed',
   duckling: 'Follows Daisy',
@@ -95,7 +98,7 @@ const NOTES: Record<string, string> = {
 };
 
 function noteFor(d: CargoDef): string {
-  if (d.bonus) return 'Optional bonus crate';
+  if (d.bonus) return 'Optional bonus. ' + (NOTES[d.shape] ?? 'A special passenger');
   return NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
 }
 
@@ -196,7 +199,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     st.sim = false;
     st.phase = 'tally';
     record();
-    myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames };
+    myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames, grip: replayGrip() };
     const now = performance.now();
     const dance = items.some(b => meta(b).animal) && !reducedMotion() ? DANCE_MS : 0;
     items.filter(b => meta(b).animal).forEach((b, i) => { meta(b).dancing = now + i * 140; });
@@ -231,6 +234,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     if (t >= 1) { scoring.index++; scoring.itemStart = now; scoring.awarded = false; }
   }
+  const gel = gripSettings();
+  let gelUsed = 0, gelMode = false;
+  const floorGel: number[] = [];
+  let closePreview: () => void = () => {};
+  const showRoute = () => { closePreview(); closePreview = openRoutePreview(job, road, f, pieceDefs.find(d => d.bonus)?.name ?? 'Special cargo'); };
+  const replayGrip = () => ({ pieces: ed.bodies.flatMap((b, i) => meta(b).gripCoated ? [i] : []), floor: floorGel.map(x => (x - left) / f) });
   const defs: PartDef[] = pieceDefs.map((d) => ({
     id: d.id,
     name: d.pet ? calledCap(d) : d.name,
@@ -301,6 +310,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const replayOk =
     !!watch && watch.replay.level === level && watch.replay.pieces.every((id) => defs.some((d) => d.id === id));
   const watching = replayOk;
+  if (watching && watch?.replay.grip) floorGel.push(...watch.replay.grip.floor.map(x => left + x * f));
   const ghosts: Body[] = [];
   if (watch && replayOk) {
     for (const id of watch.replay.pieces) {
@@ -308,6 +318,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       if (!d) continue;
       const b = d.make(ox, oy);
       meta(b).kind = id;
+      meta(b).gripCoated = watch.replay.grip?.pieces.includes(ghosts.length) ?? false;
       ghosts.push(b);
     }
   }
@@ -322,6 +333,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   function moodOf(b: Body): number {
     const m = meta(b);
     if (m.runner) return m.runner.landed ? 2 : 1;
+    if (m.brain?.state === 'windup') return 5;
+    if (m.brain?.state === 'push') return 6;
     if (m.shape === 'sloth') return m.brain?.state === 'sleep' || !m.brain ? 3 : 4;
     return 0;
   }
@@ -432,6 +445,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     controls = hud.setControls([
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
+      { key: 'route', label: 'View route', onClick: showRoute },
+      { key: 'gel', label: gelMode ? 'Cancel grip gel' : `Grip gel (${Math.max(0, gel.applications - gelUsed)} left)`, pressed: gelMode, onClick: toggleGel },
       { key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) },
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
@@ -452,7 +467,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (disposed) return;
     if (st.phase === 'plan') {
       const bonus = ed.bodies.some((b) => !required(b));
-      hud.status(`Loaded ${loadedRequired()} of ${total}`, ...(bonus ? ['Bonus crate on board'] : []), ...missionChip);
+      hud.status(`Loaded ${loadedRequired()} of ${total}`, ...(bonus ? ['Special bonus on board'] : []), ...missionChip);
       return;
     }
     if (st.phase === 'tally' || st.phase === 'result') return;
@@ -462,7 +477,31 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     hud.status(...(watching ? ['Replay'] : []), `Route ${route}%`, ...counts, ...(paused ? ['Paused'] : []), ...missionChip);
   }
 
-  const save = (): Placement[] => ed.bodies.map((b) => ({ id: meta(b).kind ?? '', p: { x: b.position.x, y: b.position.y }, a: b.angle }));
+  const save = (): Placement[] => [
+    ...ed.bodies.map((b) => ({ id: meta(b).kind ?? '', p: { x: b.position.x, y: b.position.y }, a: b.angle, ...(meta(b).gripCoated ? { grip: true } : {}) })),
+    ...floorGel.map(x => ({ id: '__grip_floor', p: { x, y: oy }, a: 0 })),
+  ];
+
+  function toggleGel(): void {
+    if (st.phase !== 'plan' || watching) return;
+    if (!gelMode && gelUsed >= gel.applications) { hud.say('There is no grip gel left. Reset this delivery to refill it.'); return; }
+    ed.release(); gelMode = !gelMode; planControls();
+    document.querySelector<HTMLCanvasElement>('#game-container canvas')?.focus({ preventScroll: true });
+    hud.say(gelMode ? 'Tap cargo or the truck floor to apply grip gel. Enter coats the selected piece or the centre of the floor. Press G to cancel.' : 'Pick a piece, then tap inside the truck to place it.');
+  }
+  function applyGel(p: Vec): void {
+    if (st.phase !== 'plan' || !gelMode || gelUsed >= gel.applications) return;
+    const target = bodyAt(p, ed.bodies);
+    if (target) {
+      if (meta(target).gripCoated) { hud.say('That piece is already coated. Choose another piece.'); return; }
+      meta(target).gripCoated = true;
+    } else if (p.x >= left && p.x <= right && Math.abs(p.y - oy) < 30 * f) {
+      if (floorGel.some(x => Math.abs(x - p.x) < gel.radius * f)) { hud.say('That part of the floor is already coated.'); return; }
+      floorGel.push(p.x);
+    } else { hud.say('Apply the gel to cargo or directly to the truck floor.'); return; }
+    gelUsed++; gelMode = false; planControls();
+    hud.say((target ? ed.calledCap(target) : 'The truck floor') + ' is coated with grip gel. ' + (gel.applications - gelUsed) + ' applications left.');
+  }
 
   /** Whether a piece is resting inside the bed and under the load limit. */
   const settledIn = (b: Body) =>
@@ -474,6 +513,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
    */
   function pack(): void {
     if (st.phase !== 'plan') return;
+    floorGel.length = 0; gelUsed = 0; gelMode = false; planControls();
     const input = {
       world,
       editor: ed,
@@ -523,9 +563,11 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     blueprint = save();
     ed.activate();
+    gelMode = false;
+    for (const b of ed.bodies) if (settingsFor(b).anchored) M.Body.setStatic(b, true);
     for (const b of ed.bodies) {
       const m = meta(b);
-      if (!m.animal) continue;
+      if (!m.animal || settingsFor(b).anchored) continue;
       m.planningFrozen = false;
       m.brain = null;
       M.Body.setStatic(b, false);
@@ -658,7 +700,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     st.phase = 'result';
     hud.setControls([]);
     record();
-    myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames };
+    myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames, grip: replayGrip() };
     // Every animal that made it dances, one after another.
     const now = performance.now();
     const dancers = arrived.filter((b) => meta(b).animal);
@@ -676,9 +718,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const title = perfect ? `All ${total} pieces arrived` : `${pieces.length} of ${total} pieces arrived`;
     const parts = [lost ? `${lost} fell out the back` : '', broken ? `${broken} broke` : ''].filter(Boolean).join(' and ');
     const bonusLine = crate
-      ? ` The bonus crate made it, worth ${bonus} points.`
-      : recordIds.includes('bonus')
-        ? " The bonus crate didn't make it."
+      ? ` ${crate ? ed.calledCap(crate) : 'The bonus'} made it, worth ${bonus} points.`
+      : recordIds.some(id => pieceDefs.some(d => d.id === id && d.bonus))
+        ? " The special bonus didn't make it."
         : '';
     const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + bonusLine;
     const tip = perfect
@@ -831,7 +873,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (m.dead || m.lost || settingsFor(b).invulnerable || amount <= 0) return;
     const tuning = settingsFor(b);
     const strength = tuning.resistance * (tuning.fragile ? 2 / 3 : 1);
-    m.health = (m.health ?? 100) - amount / strength;
+    m.health = tuning.shatterOnImpact ? 0 : (m.health ?? 100) - amount / strength;
     m.hitFlashUntil = performance.now() + 200;
     if (m.health <= 0) {
       m.dead = true;
@@ -934,6 +976,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
           b.position.x < p.bounds.max.x &&
           Math.abs(b.bounds.max.y - p.bounds.min.y) < 8 * f
       );
+      if (m.shape === 'ice' && !m.gripCoated) {
+        b.friction = settingsFor(b).friction; b.frictionStatic = settingsFor(b).staticFriction; continue;
+      }
+      if (m.gripCoated) { b.friction = gel.friction; b.frictionStatic = gel.staticFriction; continue; }
       // Matter uses the lower friction of a pair, so a puddle wins over the floor and the mat.
       const puddle = spillUnder(b);
       if (puddle || m.oily) {
@@ -974,6 +1020,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         pair.frictionStatic = 2;
         pair.restitution = 0.02;
       }
+      tuneSpecialContact(pair, floorGel, walls[0], f, gel);
     }
     if (st.phase !== 'run' || watching) return;
     for (const pair of ev.pairs) {
@@ -1168,6 +1215,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     syncTrunks();
     if (st.phase !== 'run') return;
 
+    applyGravityFields(ed.bodies, f);
     // The truck eases off through the slow zones, stops for a red light, follows the
     // road, and can leave the ground over a crest.
     age++;
@@ -1313,16 +1361,6 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   // ---------------------------------------------------------------- drawing
 
-  function labelOf(b: Body): string | undefined {
-    const m = meta(b);
-    if (!m.animal || m.dead) return undefined;
-    if (m.runner?.landed || m.mood === 2) return 'offended';
-    if (m.lost) return undefined;
-    if (m.dancing !== undefined) return 'dancing';
-    if (m.brain) return m.brain.label;
-    return m.mood === 3 ? 'asleep' : m.mood === 4 ? 'grumpy' : undefined;
-  }
-
   function drawTruck(P: Painter): void {
     // Every part gets an ink outline, like a sticker.
     const edge = 2 * f;
@@ -1352,6 +1390,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         for (let x = bb.min.x + 3 * f; x < bb.max.x - 4 * f; x += 10 * f) P.line(x, bb.min.y + 2 * f, x + 5 * f, bb.max.y - 2 * f, '#6c6554', 2 * f);
       }
     }
+    for (const x of floorGel) {
+      P.ellipse(x, oy - 2 * f, gel.radius * f, 4 * f, '#ffc137', '#9b6324', f);
+      P.line(x - gel.radius * 0.65 * f, oy - 4 * f, x + gel.radius * 0.55 * f, oy - 4 * f, '#ffe9a4', 2 * f);
+    }
     for (const s of spills) {
       P.ellipse(s.x, oy - 1.5 * f, s.r, 3 * f, SPILLS[s.kind].color);
       P.ellipse(s.x - s.r * 0.25, oy - 2.5 * f, s.r * 0.4, f, SPILLS[s.kind].shine);
@@ -1376,6 +1418,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         P.alpha = b === ed.held ? 0.75 : 1;
         drawCargo(P, b, st.tick);
         drawOily(P, b);
+        drawSpecialEffects(P, b, st.tick, f);
         P.alpha = 1;
       }
       if (!watching) drawHitFlash(P, b, now);
@@ -1384,25 +1427,6 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         P.line(x - 5 * f, y - 10 * f, x + 2 * f, y, C.red, 2 * f);
         P.line(x + 2 * f, y, x - 3 * f, y + 9 * f, C.red, 2 * f);
       }
-    }
-    // Labels above the animals. Where two would overlap, the later one moves up a row.
-    const size = 13 * f;
-    const boxes: { x0: number; x1: number; y: number }[] = [];
-    const labelled = pieces
-      .map((b) => ({ b, label: labelOf(b) }))
-      .filter((l): l is { b: Body; label: string } => !!l.label && !meta(l.b).redeemed)
-      .sort((a, c) => c.b.bounds.min.y - a.b.bounds.min.y);
-    for (const { b, label } of labelled) {
-      const m = meta(b);
-      const x = b.position.x;
-      const tw = measure(label, size);
-      const x0 = x - tw / 2 - 7 * f;
-      const x1 = x + tw / 2 + 7 * f;
-      let y = b.bounds.min.y - 14 * f;
-      while (boxes.some((o) => x0 < o.x1 && x1 > o.x0 && Math.abs(o.y - y) < size * 1.7)) y -= size * 1.7;
-      boxes.push({ x0, x1, y });
-      P.rect(x0, y - size * 1.05, x1 - x0, size * 1.6, 'rgba(23,19,43,.88)', 7 * f);
-      P.text(label, x, y, size, m.brain?.calm ? C.mint : label === 'offended' ? C.red : C.gold, 'center');
     }
     const sel = ed.selected;
     if (sel && st.phase === 'plan') {
@@ -1512,6 +1536,26 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     lamps.forEach(([k, col], i) => P.circle(sx, sy - 165 * s + i * 19 * s, 7 * s, light.state === k ? col : '#3a4446'));
   }
 
+  function drawDestination(P: Painter, tx: number, ty: number): void {
+    const at = (ROUTE + 110) * f;
+    const x = tx + (at - travel) * zoom, y = ty + (road.roadY(at) - pose.y) * zoom;
+    const size = zoom * f;
+    if (x < view.x0 - 200 * size || x > view.x1 + 200 * size) return;
+    P.save(); P.translate(x, y); P.scale(size);
+    P.rect(-92, -205, 184, 205, '#fff0c6', 5);
+    P.strokeRect(-92, -205, 184, 205, INK, 3);
+    P.poly([{ x: -105, y: -205 }, { x: 0, y: -255 }, { x: 105, y: -205 }], '#e47659', INK, 3);
+    P.rect(-43, -140, 86, 140, '#5a6272', 3);
+    for (let yy = -132; yy < 0; yy += 20) P.line(-40, yy, 40, yy, '#9297a3', 2);
+    P.rect(-82, -196, 164, 32, '#ffcb47', 4); P.text('DELIVERY DEPOT', 0, -175, 17, INK, 'center');
+    P.rect(-95, -151, 190, 12, '#ef835e', 2);
+    for (let i = 0; i < 8; i++) P.rect(-94 + i * 24, -151, 12, 12, '#fff0c6');
+    P.rect(53, -126, 25, 48, '#a7dce7', 2); P.line(65, -126, 65, -78, '#68818e', 2);
+    P.line(-130, 0, -130, -240, INK, 5); P.rect(-160, -245, 61, 29, '#fff9e8', 3);
+    P.text('FINISH', -130, -225, 16, INK, 'center');
+    P.restore();
+  }
+
   function draw(): void {
     const { bg, truck, fg, truckLayer } = env;
     bg.begin();
@@ -1546,6 +1590,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         bg.line(sx, sy, sx, sy - 52, '#4a4458', 4);
         signPlate(bg, sx, sy - 50, sign.label);
       }
+      drawDestination(bg, tx, ty);
       drawLight(bg, tx, ty);
       const c = Math.cos(pose.angle) * zoom;
       const s = Math.sin(pose.angle) * zoom;
@@ -1566,7 +1611,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   function restore(list: Placement[]): void {
     for (const o of list) {
+      if (o.id === '__grip_floor') { floorGel.push(o.p.x); gelUsed++; continue; }
       const b = ed.add(o.id, o.p, o.a);
+      if (b && o.grip) { meta(b).gripCoated = true; gelUsed++; }
       if (b && meta(b).animal) M.Body.setAngle(b, 0);
     }
   }
@@ -1586,6 +1633,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       hud.say('Your last load is back. Adjust it or start the delivery again.');
     } else {
       hud.say('Pick a piece, then tap inside the truck to place it.');
+      showRoute();
     }
   }
   update();
@@ -1595,18 +1643,26 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     after,
     draw,
     down(p) {
+      if (gelMode) { applyGel(p); return; }
       ed.down(p);
       // Animals always stand upright, whatever angle was used last.
       if (ed.held && meta(ed.held).animal) M.Body.setAngle(ed.held, 0);
     },
-    move: (p) => ed.move(p),
+    move: (p) => { if (!gelMode) ed.move(p); },
     up: () => {
       ed.release();
     },
-    key: (k, fine) => (st.phase === 'plan' && !watching ? ed.key(k, fine) : false),
+    key(k, fine) {
+      if (st.phase !== 'plan' || watching) return false;
+      if (k.toLowerCase() === 'g') { toggleGel(); return true; }
+      if (gelMode && k === 'Escape') { toggleGel(); return true; }
+      if (gelMode && k === 'Enter') { applyGel(ed.selected?.position ?? { x: ox, y: oy }); return true; }
+      return !gelMode && ed.key(k, fine);
+    },
     showLeaderboard: showBoard,
     dispose: () => {
       disposed = true;
+      closePreview();
       scoring = null;
     },
   };

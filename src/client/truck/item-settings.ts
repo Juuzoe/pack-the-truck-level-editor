@@ -1,5 +1,10 @@
 import { ANIMALS, ITEM_CATALOG, defaultItemSettings, type ItemSettings } from '../../shared/items';
 
+import { DEFAULT_GRIP, parseGripSettings, type GripSettings } from '../../shared/specials';
+let gelConfig = { ...DEFAULT_GRIP };
+try { gelConfig = parseGripSettings(JSON.parse(localStorage.getItem('pack-the-truck:grip-gel:v1') ?? 'null')); } catch { /* Use the defaults. */ }
+export const gripSettings = (): GripSettings => ({ ...gelConfig });
+const customGel = () => (Object.keys(DEFAULT_GRIP) as (keyof GripSettings)[]).some(key => gelConfig[key] !== DEFAULT_GRIP[key]);
 const KEY = 'pack-the-truck:item-settings:v2';
 type NumericKey = { [K in keyof ItemSettings]: ItemSettings[K] extends number ? K : never }[keyof ItemSettings];
 type Field = [NumericKey, string, number, number, string?];
@@ -10,6 +15,7 @@ const FIELDS: Field[] = [
   ['friction', 'Sliding friction', 0, 2], ['staticFriction', 'Resting grip', 0, 4],
   ['bounce', 'Bounciness', 0, 1], ['airDrag', 'Motion damping', 0, 0.5],
   ['moveStrength', 'Animal movement', 0, 5, 'animal'], ['pushStrength', 'Animal pushing', 0, 5, 'animal'],
+  ['pullRadius', 'Gravity field radius', 0, 400, 'orb'], ['pullStrength', 'Gravity pull', 0, 0.001, 'orb'],
   ['explosionRadius', 'Explosion radius', 0, 1000, 'bomb'], ['explosionDamage', 'Explosion damage', 0, 1000, 'bomb'],
   ['explosionPush', 'Explosion push', 0, 0.05, 'bomb'],
 ];
@@ -25,7 +31,7 @@ try {
         const value = values[key];
         if (typeof value === 'number' && Number.isFinite(value)) config[key] = Math.max(min, Math.min(max, value));
       }
-      for (const key of ['fragile', 'invulnerable', 'explosive'] as const) {
+      for (const key of ['fragile', 'invulnerable', 'explosive', 'anchored', 'shatterOnImpact'] as const) {
         if (typeof values[key] === 'boolean') config[key] = values[key];
       }
       overrides[id] = config;
@@ -34,11 +40,11 @@ try {
 } catch { /* Storage may be unavailable. Session settings still work. */ }
 
 export const itemSettings = (id: string): ItemSettings => ({ ...(overrides[id] ?? defaultItemSettings(id)) });
-export const customItems = (): boolean => Object.keys(overrides).some((id) => {
+export const customItems = (): boolean => customGel() || Object.keys(overrides).some((id) => {
   const defaults = defaultItemSettings(id);
   return Object.entries(overrides[id] ?? {}).some(([key, value]) => defaults[key as keyof ItemSettings] !== value);
 });
-export const settingsProfile = (): string => customItems() ? JSON.stringify(overrides) : 'standard';
+export const settingsProfile = (): string => customItems() ? JSON.stringify({ items: overrides, gel: gelConfig }) : 'standard';
 
 export function openItemSettings(onApply: () => void): void {
   const dialog = document.createElement('dialog');
@@ -50,20 +56,31 @@ export function openItemSettings(onApply: () => void): void {
   const select = document.createElement('select'); select.setAttribute('aria-label', 'Cargo type');
   const draft = Object.fromEntries([...ITEM_CATALOG.keys()].map((id) => [id, itemSettings(id)]));
   for (const [id, d] of ITEM_CATALOG) select.add(new Option(d.name, id));
+  select.add(new Option('Grip gel (placement tool)', '__gel'));
+  const gelDraft = gripSettings();
   const fields = document.createElement('form'); fields.className = 'item-fields';
   function render(): void {
     fields.replaceChildren();
+    if (select.value === '__gel') {
+      for (const [key, label, min, max, step] of [['applications', 'Applications per delivery', 0, 10, 1], ['friction', 'Coated sliding friction', 0, 3, 0.1], ['staticFriction', 'Coated resting grip', 0, 10, 0.1], ['radius', 'Floor patch radius', 5, 100, 1]] as const) {
+        const row = document.createElement('label'); row.textContent = label;
+        const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max); input.step = String(step); input.required = true; input.value = String(gelDraft[key]);
+        input.oninput = () => { if (input.checkValidity()) gelDraft[key] = input.valueAsNumber; };
+        row.append(input); fields.append(row);
+      }
+      return;
+    }
     const config = draft[select.value]; const d = ITEM_CATALOG.get(select.value);
     if (!config || !d) return;
     for (const [key, label, min, max, condition] of FIELDS) {
-      if (condition === 'animal' && !ANIMALS.has(d.shape) || condition === 'bomb' && d.shape !== 'bomb') continue;
+      if (condition === 'animal' && !ANIMALS.has(d.shape) || condition === 'bomb' && d.shape !== 'bomb' || condition === 'orb' && d.shape !== 'gravityorb') continue;
       const row = document.createElement('label'); row.textContent = label;
       const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max);
       input.step = 'any'; input.required = true; input.value = String(config[key]);
       input.oninput = () => { if (input.checkValidity()) config[key] = input.valueAsNumber; };
       row.append(input); fields.append(row);
     }
-    for (const [key, label] of [['fragile', 'Fragile'], ['invulnerable', 'Invulnerable'], ['explosive', 'Explosive']] as const) {
+    for (const [key, label] of [['fragile', 'Fragile'], ['invulnerable', 'Invulnerable'], ['explosive', 'Explosive'], ['anchored', 'Lock to truck during drive'], ['shatterOnImpact', 'Break on first impact']] as const) {
       if (key === 'explosive' && d.shape !== 'bomb') continue;
       const row = document.createElement('label'); row.textContent = label;
       const input = document.createElement('input'); input.type = 'checkbox'; input.checked = config[key];
@@ -76,12 +93,14 @@ export function openItemSettings(onApply: () => void): void {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = action; actions.append(b);
   };
   const close = () => { dialog.close(); dialog.remove(); };
-  button('Reset this item', () => { draft[select.value] = defaultItemSettings(select.value); render(); });
-  button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); render(); });
+  button('Reset this item', () => { if (select.value === '__gel') Object.assign(gelDraft, DEFAULT_GRIP); else draft[select.value] = defaultItemSettings(select.value); render(); });
+  button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); Object.assign(gelDraft, DEFAULT_GRIP); render(); });
   button('Cancel', close);
   button('Apply settings', () => {
     if (!fields.reportValidity()) return;
     overrides = draft;
+    gelConfig = parseGripSettings(gelDraft);
+    try { localStorage.setItem('pack-the-truck:grip-gel:v1', JSON.stringify(gelConfig)); } catch { /* Keep session values. */ }
     try { localStorage.setItem(KEY, JSON.stringify(overrides)); } catch { /* Keep session values. */ }
     close(); onApply();
   });

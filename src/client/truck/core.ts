@@ -85,6 +85,7 @@ export type Meta = {
   tuning?: import('../../shared/items').ItemSettings;
   basePoints?: number;
   redeemed?: boolean;
+  gripCoated?: boolean;
   cargo?: string;
   fragile?: boolean;
   ordinaryCargo?: boolean;

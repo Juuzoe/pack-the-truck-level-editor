@@ -12,7 +12,7 @@ type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch };
 
 const STEP_MS = 1000 / 60;
 /** Keys that also work while focus is on the page rather than the truck. */
-const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace']);
+const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G']);
 
 export class TruckScene extends Phaser.Scene {
   private delivery: Delivery;
