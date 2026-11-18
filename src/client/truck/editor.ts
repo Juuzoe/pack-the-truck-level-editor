@@ -1,4 +1,5 @@
 import type * as Phaser from 'phaser';
+import { called } from '../../shared/levels';
 import { M, bodyAt, clamp, hits, meta, setSensor, type Body, type Pair, type Vec } from './core';
 import { inventory, say, type Inventory } from './hud';
 import { shapeIcon } from './shapes';
@@ -10,6 +11,10 @@ export type PartDef = {
   note: string;
   shape: string;
   limit: number;
+  /** An animal's own name: "Toby". */
+  pet?: string;
+  /** Not needed to start the delivery (the bonus crate). */
+  optional?: boolean;
   /** Builds the body (not yet in the world). */
   make: (x: number, y: number) => Body;
 };
@@ -33,6 +38,9 @@ const KEY_STEP = 8;
 const FINE_STEP = 2;
 
 const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
+const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
+/** "Toby the giraffe" or "a small carton". */
+const oneOf = (d: PartDef) => (d.pet ? called(d) : withArticle(d.single));
 
 /**
  * Free placement with gravity: pieces stay physical, the pointer (or keyboard) lifts
@@ -60,7 +68,7 @@ export class Editor {
         this.chosen = id;
         this.selected = null;
         const d = this.def(id);
-        if (d) say(`Tap inside the truck to place ${withArticle(d.single)}.`);
+        if (d) say(`Tap inside the truck to place ${oneOf(d)}.`);
       }
     );
   }
@@ -69,8 +77,15 @@ export class Editor {
     return this.o.definitions.find((d) => d.id === id);
   }
 
-  private single(b: Body): string {
-    return this.def(meta(b).kind)?.single ?? 'piece';
+  /** "Toby the giraffe" or "the small carton", for the middle of a sentence. */
+  called(b: Body): string {
+    const d = this.def(meta(b).kind);
+    return d ? called(d) : 'the piece';
+  }
+
+  /** The same, starting a sentence. */
+  calledCap(b: Body): string {
+    return cap(this.called(b));
   }
 
   private count(id: string): number {
@@ -195,7 +210,7 @@ export class Editor {
     this.selected = this.held = null;
     this.old = null;
     this.changed();
-    say(`The ${this.single(s)} is back with your cargo.`);
+    say(`${this.calledCap(s)} is back with your cargo.`);
   }
 
   /** Keyboard play on the focused truck. Returns true when the key was used. */
@@ -240,8 +255,8 @@ export class Editor {
 
   private keyPlace(): void {
     if (this.held) {
-      const name = this.single(this.held);
-      if (this.release()) say(`The ${name} is placed.`);
+      const name = this.calledCap(this.held);
+      if (this.release()) say(`${name} is placed.`);
       return;
     }
     if (this.selected) {
@@ -250,9 +265,9 @@ export class Editor {
       return;
     }
     const b = this.create(this.o.dropPoint);
-    if (!b) return;
-    const piece = withArticle(this.single(b));
-    say(`${piece[0]?.toUpperCase()}${piece.slice(1)} is ready. Arrow keys move it, Enter drops it, Escape cancels.`);
+    const d = b ? this.def(meta(b).kind) : undefined;
+    if (!d) return;
+    say(`${cap(oneOf(d))} is ready. Arrow keys move it, Enter drops it, Escape cancels.`);
   }
 
   private keyMove(dx: number, dy: number): boolean {
@@ -293,7 +308,7 @@ export class Editor {
     const at = this.selected ? this.bodies.indexOf(this.selected) : -1;
     const next = this.bodies[(at + dir + this.bodies.length) % this.bodies.length] ?? null;
     this.selected = next;
-    if (next) say(`The ${this.single(next)} is selected. Enter picks it up, Delete takes it out.`);
+    if (next) say(`${this.calledCap(next)} is selected. Enter picks it up, Delete takes it out.`);
     return true;
   }
 
@@ -335,7 +350,8 @@ export class Editor {
     return true;
   }
 
-  singleName(b: Body): string {
-    return this.single(b);
+  /** Whether a piece is optional, like the bonus crate. */
+  isOptional(b: Body): boolean {
+    return !!this.def(meta(b).kind)?.optional;
   }
 }

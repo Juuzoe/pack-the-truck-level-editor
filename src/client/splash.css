@@ -12,9 +12,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(120% 90% at 50% 0%, #22403f 0%, #111718 70%);
-  color: #edf1e8;
-  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: radial-gradient(120% 90% at 50% 0%, #2e3673 0%, #1c2142 70%);
+  color: #fff8ee;
+  font: 15px/1.45 ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Arial Rounded MT Bold', 'Segoe UI', system-ui, -apple-system,
+    Roboto, sans-serif;
   color-scheme: dark;
 }
 
@@ -29,54 +30,76 @@ body {
 }
 
 .truck {
-  width: min(280px, 80%);
+  width: min(300px, 86%);
   height: auto;
+  border: 3px solid #17132b;
+  border-radius: 16px;
+  box-shadow: 0 5px 0 #17132b;
 }
 
 h1 {
-  margin: 4px 0 0;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.8px;
-  line-height: 1.1;
+  margin: 6px 0 0;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.05;
+  text-shadow: 0 3px 0 #17132b;
 }
 
 h1 span {
-  color: #efc881;
+  color: #ffcb47;
 }
 
 .pitch {
   margin: 0;
   max-width: 34ch;
-  color: #c3cfcd;
+  color: #d3d6ef;
+  font-weight: 600;
   text-wrap: balance;
 }
 
 .start {
   margin-top: 6px;
-  min-height: 44px;
-  padding: 10px 26px;
-  border: 0;
-  border-radius: 999px;
-  background: #a7d9bc;
-  color: #14241d;
+  min-height: 48px;
+  padding: 10px 30px;
+  border: 3px solid #17132b;
+  border-radius: 14px;
+  background: #ffcb47;
+  color: #17132b;
   font: inherit;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 800;
   cursor: pointer;
   touch-action: manipulation;
+  box-shadow: 0 5px 0 #17132b;
+  transition:
+    transform 70ms ease-out,
+    box-shadow 70ms ease-out;
 }
 
 .start:hover {
-  background: #bde6cd;
+  background: #ffd96f;
+}
+
+.start:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #17132b;
 }
 
 .start:focus-visible {
-  outline: 2px solid #efc881;
+  outline: 3px solid #5cc8ff;
   outline-offset: 3px;
 }
 
 .meta {
-  margin: 0;
-  font: 11px ui-monospace, 'SF Mono', Menlo, monospace;
-  color: #8fa3a1;
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #aab0d6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start {
+    transition: none;
+  }
 }

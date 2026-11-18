@@ -10,7 +10,11 @@ type PackInput = {
   world: Phaser.Physics.Matter.World;
   editor: Editor;
   cargo: CargoDef[];
-  passenger: CargoDef | null;
+  passengers: CargoDef[];
+  /** Packed last, and left out when there is no room (the bonus crate). */
+  optional: CargoDef[];
+  /** A mission piece: packed first, as close to the cab as it fits. */
+  precious?: string;
   walls: Body[];
   bed: Bed;
 };
@@ -19,21 +23,29 @@ type PackInput = {
  * Greedy bottom-up packing that tries three rotations per piece, letting each piece settle
  * before the next. Returns how many pieces found a supported spot inside the bed.
  */
-export function autoPack({ world, editor, cargo, passenger, walls, bed }: PackInput, seed = 1): number {
+export function autoPack({ world, editor, cargo, passengers, optional, walls, bed, precious }: PackInput, seed = 1): number {
   const { f, cw, ch, ox, oy, left, right } = bed;
   editor.clear();
-  const animal = passenger ? editor.add(passenger.id, { x: ox, y: oy - ch * 0.5 }) : null;
-  if (animal) {
-    M.Body.translate(animal, {
-      x: seed % 2 ? left + 6 * f - animal.bounds.min.x : right - 6 * f - animal.bounds.max.x,
-      y: oy - animal.bounds.max.y - f,
+  // Passengers go down first, side by side along the floor from one end of the bed.
+  const riders: Body[] = [];
+  const side = seed % 2 ? 1 : -1;
+  let cursor = side > 0 ? left + 6 * f : right - 6 * f;
+  for (const p of passengers.flatMap((d) => Array.from({ length: d.limit }, () => d))) {
+    const rider = editor.add(p.id, { x: ox, y: oy - ch * 0.5 });
+    if (!rider) continue;
+    M.Body.translate(rider, {
+      x: side > 0 ? cursor - rider.bounds.min.x : cursor - rider.bounds.max.x,
+      y: oy - rider.bounds.max.y - f,
     });
-    for (let up = 0; up < 45 && hits(animal, walls); up++) M.Body.translate(animal, { x: 0, y: -f });
-    M.Body.setStatic(animal, true);
-    meta(animal).planningFrozen = true;
+    for (let up = 0; up < 45 && hits(rider, [...walls, ...riders]); up++) M.Body.translate(rider, { x: 0, y: -f });
+    M.Body.setStatic(rider, true);
+    meta(rider).planningFrozen = true;
+    riders.push(rider);
+    cursor += side * (rider.bounds.max.x - rider.bounds.min.x + 8 * f);
   }
+  const animal = riders.find((b) => meta(b).shape === 'elephant');
 
-  const placed: Body[] = animal ? [animal] : [];
+  const placed: Body[] = [...riders];
   const pending: Body[] = [];
   for (const d of cargo) {
     for (let i = 0; i < d.limit; i++) {
@@ -52,6 +64,15 @@ export function autoPack({ world, editor, cargo, passenger, walls, bed }: PackIn
     const order = (b: Body) => Math.sin((meta(b).packingOrder ?? 0) * 13 + seed);
     pending.sort((a, b) => order(a) - order(b));
   }
+  // The mission piece goes in first, so it gets the best spot.
+  if (precious) pending.sort((a, b) => Number(meta(b).kind === precious) - Number(meta(a).kind === precious));
+  const extras = new Set<Body>();
+  for (const d of optional) {
+    const b = editor.add(d.id, { x: ox, y: oy - ch * 0.5 });
+    if (!b) continue;
+    extras.add(b);
+    pending.push(b);
+  }
   for (const b of pending) {
     M.Body.setStatic(b, true);
     for (const p of b.parts) p.isSensor = true;
@@ -59,7 +80,6 @@ export function autoPack({ world, editor, cargo, passenger, walls, bed }: PackIn
 
   const blocksElephant = (b: Body) =>
     !!animal &&
-    passenger?.shape === 'elephant' &&
     b.bounds.min.x < animal.bounds.max.x + 5 * f &&
     b.bounds.max.x > animal.bounds.min.x - 5 * f &&
     b.bounds.max.y > animal.bounds.min.y - 3 * f;
@@ -71,12 +91,14 @@ export function autoPack({ world, editor, cargo, passenger, walls, bed }: PackIn
       const bw = width(b);
       const bh = height(b);
       if (oy - row - bh < oy - ch + 2 * f) continue;
+      const fromCab = seed % 2 === 1 || meta(b).kind === precious;
       for (let xx = 0; xx <= cw - bw - 5 * f; xx += 5 * f) {
-        const x = seed % 2 ? right - 3 * f - xx - bw : left + 3 * f + xx;
+        const x = fromCab ? right - 3 * f - xx - bw : left + 3 * f + xx;
         M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
         if (hits(b, [...walls, ...placed]) || blocksElephant(b)) continue;
         M.Body.translate(b, { x: 0, y: 5 * f });
-        const supported = hits(b, [...walls, ...placed]);
+        // Animals are round and move once the truck drives: nothing is stacked on them.
+        const supported = hits(b, [...walls, ...placed.filter((o) => !riders.includes(o))]);
         M.Body.translate(b, { x: 0, y: -5 * f });
         if (supported) return true;
       }
@@ -84,12 +106,16 @@ export function autoPack({ world, editor, cargo, passenger, walls, bed }: PackIn
     return false;
   };
 
-  let packed = animal ? 1 : 0;
+  let packed = riders.length;
   for (const b of pending) {
     let found = false;
     for (let row = 0; row < ch && !found; row += 5 * f) found = tryRow(b, row);
-    if (found) packed++;
-    else {
+    if (found && !extras.has(b)) packed++;
+    else if (!found && extras.has(b)) {
+      // No room for an optional piece: leave it in the cargo list.
+      editor.returnItem(b);
+      continue;
+    } else if (!found) {
       // No room: park it above the open rear so the player can see it and rearrange.
       M.Body.setAngle(b, 0);
       M.Body.translate(b, {

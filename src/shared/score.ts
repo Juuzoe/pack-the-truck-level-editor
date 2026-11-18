@@ -1,4 +1,7 @@
-import { JOBS, jobAt, totalPieces } from './levels.ts';
+import { BONUS_POINTS, JOBS, jobAt, piecesOf, totalPieces } from './levels.ts';
+
+/** How many of one kind of piece were lost or broken on a run. */
+export type Loss = { id: string; lost: number; broken: number };
 
 /** A finished delivery as the client reports it. */
 export type DeliveryResult = {
@@ -6,8 +9,12 @@ export type DeliveryResult = {
   delivered: number;
   broken: number;
   lost: number;
-  /** Sum of each delivered piece's condition (0-100). */
+  /** Sum of each delivered piece's condition (0-100), plus the bonus. */
   points: number;
+  /** Points from the optional bonus crate, 0 when it was not delivered. */
+  bonus: number;
+  /** Losses by kind of piece, for the "how many lost the same thing" stats. */
+  losses: Loss[];
 };
 
 export const POINTS_PER_PIECE = 100;
@@ -15,9 +22,31 @@ export const POINTS_PER_PIECE = 100;
 /** Points for one delivered piece in the given condition. */
 export const piecePoints = (health: number) => Math.round(Math.max(0, Math.min(POINTS_PER_PIECE, health)));
 
-export const maxPoints = (level: number) => totalPieces(jobAt(level)) * POINTS_PER_PIECE;
+/** Points for the bonus crate in the given condition. */
+export const bonusPoints = (health: number) => Math.round((BONUS_POINTS * Math.max(0, Math.min(100, health))) / 100);
+
+export const maxPoints = (level: number) => totalPieces(jobAt(level)) * POINTS_PER_PIECE + BONUS_POINTS;
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+function parseLosses(input: unknown, level: number, lost: number, broken: number): Loss[] | null {
+  if (input === undefined) return [];
+  if (!Array.isArray(input) || input.length > 40) return null;
+  const limits = new Map(piecesOf(jobAt(level)).filter((d) => !d.bonus).map((d) => [d.id, d.limit]));
+  const out: Loss[] = [];
+  for (const row of input) {
+    if (typeof row !== 'object' || row === null) return null;
+    const fields: Record<string, unknown> = Object.fromEntries(Object.entries(row));
+    const { id, lost: l, broken: b } = fields;
+    if (typeof id !== 'string' || !isCount(l) || !isCount(b)) return null;
+    const limit = limits.get(id);
+    if (limit === undefined || l + b > limit || out.some((o) => o.id === id)) return null;
+    out.push({ id, lost: l, broken: b });
+  }
+  const sum = (k: 'lost' | 'broken') => out.reduce((n, o) => n + o[k], 0);
+  if (out.length && (sum('lost') !== lost || sum('broken') !== broken)) return null;
+  return out;
+}
 
 /**
  * Checks a reported result against the level it claims to be from. Scores come from the
@@ -27,14 +56,18 @@ export function parseResult(input: unknown): { ok: true; value: DeliveryResult }
   if (typeof input !== 'object' || input === null) return { ok: false, error: 'Expected a result object.' };
   const fields: Record<string, unknown> = Object.fromEntries(Object.entries(input));
   const { level, delivered, broken, lost, points } = fields;
+  const bonus = fields.bonus ?? 0;
   if (!isCount(level) || level >= JOBS.length) return { ok: false, error: 'Unknown level.' };
-  if (!isCount(delivered) || !isCount(broken) || !isCount(lost) || !isCount(points)) {
+  if (!isCount(delivered) || !isCount(broken) || !isCount(lost) || !isCount(points) || !isCount(bonus)) {
     return { ok: false, error: 'Counts must be whole numbers.' };
   }
   const total = totalPieces(jobAt(level));
   if (delivered + broken + lost !== total) return { ok: false, error: `This delivery has ${total} pieces.` };
-  if (points > delivered * POINTS_PER_PIECE) return { ok: false, error: 'Points exceed what was delivered.' };
-  return { ok: true, value: { level, delivered, broken, lost, points } };
+  if (bonus > BONUS_POINTS || bonus > points) return { ok: false, error: 'The bonus is too high.' };
+  if (points - bonus > delivered * POINTS_PER_PIECE) return { ok: false, error: 'Points exceed what was delivered.' };
+  const losses = parseLosses(fields.losses, level, lost, broken);
+  if (!losses) return { ok: false, error: 'The list of losses does not match the result.' };
+  return { ok: true, value: { level, delivered, broken, lost, points, bonus, losses } };
 }
 
 /**

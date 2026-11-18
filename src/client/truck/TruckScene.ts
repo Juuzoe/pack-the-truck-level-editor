@@ -1,14 +1,14 @@
 import * as Phaser from 'phaser';
 import { levelIndex } from '../../shared/levels';
 import { bindMatter, type Vec } from './core';
-import { createDelivery, type Delivery, type Env, type Placement } from './delivery';
+import { createDelivery, type Delivery, type Env, type Placement, type Watch } from './delivery';
 import * as hud from './hud';
 import { closeLeaderboard } from './leaderboard';
 import { Painter } from './painter';
 
 /** Logical canvas size (the prototype's 1000×680 desktop or 600×810 phone layout) and pixel ratio. */
 export type View = { W: number; H: number; dpr: number };
-type SceneData = { level?: number; blueprint?: Placement[] };
+type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch };
 
 const STEP_MS = 1000 / 60;
 /** Keys that also work while focus is on the page rather than the truck. */
@@ -39,12 +39,12 @@ export class TruckScene extends Phaser.Scene {
     world.engine.enableSleeping = false;
 
     // Draw in logical units; the camera zoom maps them onto a sharp, device-pixel canvas.
-    this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setBackgroundColor('#192527');
+    this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setBackgroundColor('#56b4ec');
 
     const truckLayer = this.add.container(0, 0).setDepth(2);
     this.state = { sim: false, tick: 0, phase: 'plan', pointerDown: false };
-    const restart = (level: number, blueprint?: Placement[]) =>
-      this.scene.restart(blueprint ? { level, blueprint } : { level });
+    const restart = (level: number, blueprint?: Placement[], watch?: Watch) =>
+      this.scene.restart({ level, ...(blueprint ? { blueprint } : {}), ...(watch ? { watch } : {}) });
     this.delivery = createDelivery(
       {
         world,
@@ -59,7 +59,8 @@ export class TruckScene extends Phaser.Scene {
         pairs: () => world.engine.pairs.list,
         restart,
       },
-      data.blueprint
+      data.blueprint,
+      data.watch
     );
     hud.bindNav({
       restart: () => restart(this.level),

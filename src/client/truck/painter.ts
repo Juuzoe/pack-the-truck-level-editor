@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { C, type Vec } from './core';
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+export const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, "Varela Round", "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif';
 export type Align = 'left' | 'center' | 'right';
 
 type Rgba = { c: number; a: number };
@@ -34,7 +34,7 @@ const measureCtx = document.createElement('canvas').getContext('2d');
 
 export function measure(s: string, size: number): number {
   if (!measureCtx) return s.length * size * 0.55;
-  measureCtx.font = `${size}px ${FONT}`;
+  measureCtx.font = `bold ${size}px ${FONT}`;
   return measureCtx.measureText(s).width;
 }
 
@@ -233,6 +233,7 @@ export class Painter {
     if (!slot) {
       const t = this.scene.add.text(0, 0, '', {
         fontFamily: FONT,
+        fontStyle: 'bold',
         fontSize: `${size}px`,
         color: col,
         resolution: this.resolution,

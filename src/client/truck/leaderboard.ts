@@ -5,6 +5,8 @@ import { localBest } from './storage';
 
 const LOADER_DELAY_MS = 300;
 let request = 0;
+/** Starts watching a player's recorded ride; set by whoever opens the board. */
+let watch: ((username: string) => void) | null = null;
 
 function parts() {
   const dialog = document.getElementById('board');
@@ -33,6 +35,20 @@ function row(e: LeaderboardEntry, total: number, you: string | null): HTMLLIElem
   delivered.textContent = `${e.delivered}/${total}`;
   delivered.title = `${e.delivered} of ${total} pieces delivered`;
   li.append(rank, name, points, delivered);
+  const onWatch = watch;
+  if (e.replay && onWatch) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'watch';
+    button.textContent = 'Watch';
+    button.setAttribute('aria-label', `Watch the ride of u/${e.username}`);
+    button.onclick = () => onWatch(e.username);
+    li.append(button);
+  } else {
+    const none = document.createElement('span');
+    none.className = 'watch-none';
+    li.append(none);
+  }
   return li;
 }
 
@@ -105,10 +121,14 @@ function load(level: number): void {
   });
 }
 
-/** Opens the leaderboard for a level. A board the caller already has is shown without a fetch. */
-export function openLeaderboard(level: number, known?: Leaderboard | null): void {
+/**
+ * Opens the leaderboard for a level. A board the caller already has is shown without a fetch.
+ * `onWatch` adds a Watch button to players whose best ride was recorded.
+ */
+export function openLeaderboard(level: number, known?: Leaderboard | null, onWatch?: (username: string) => void): void {
   const ui = parts();
   if (!ui) return;
+  watch = onWatch ?? null;
   ui.title.textContent = `${jobAt(level).name} leaderboard`;
   if (!ui.dialog.open) ui.dialog.showModal();
   if (known) {
@@ -124,4 +144,12 @@ export function closeLeaderboard(): void {
   request++;
   const ui = parts();
   if (ui?.dialog.open) ui.dialog.close();
+}
+
+/** Shows a short note above the scores, for example while a replay loads, keeping the list. */
+export function leaderboardMessage(text: string): void {
+  const ui = parts();
+  if (!ui?.dialog.open) return;
+  ui.body.querySelector('.board-notice')?.remove();
+  ui.body.prepend(paragraph(text, 'board-notice'));
 }

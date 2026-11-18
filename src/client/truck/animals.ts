@@ -1,4 +1,4 @@
-import { C, M, clamp, dist, lerp, meta, partsOf, type Body, type Pair, type Vec } from './core';
+import { C, M, clamp, dist, lerp, meta, partsOf, type Body, type Brain, type Pair, type Vec } from './core';
 import type { Painter } from './painter';
 
 type ElephantPose = { reach: number; walk: number; walking: boolean; dir: number; shift: number; ear: number };
@@ -35,6 +35,8 @@ const MOVE_STATE: Record<string, (cycle: number) => string> = {
   elephant: (c) => (c % 2 ? 'step' : 'reach'),
   giraffe: () => 'step',
   crocodile: () => 'crawl',
+  duck: () => 'waddle',
+  duckling: () => 'waddle',
 };
 const REST_STATE: Record<string, string> = {
   rabbit: 'sniff',
@@ -44,6 +46,8 @@ const REST_STATE: Record<string, string> = {
   elephant: 'reach',
   giraffe: 'look',
   crocodile: 'look',
+  duck: 'look',
+  duckling: 'look',
 };
 const LABELS: Record<string, string> = {
   look: 'looking around',
@@ -66,9 +70,111 @@ const PUSH_POWER: Record<string, number> = {
   giraffe: 0.0022,
 };
 
+/** How readily each animal leaps when the truck jolts; scaled down further by size. */
+const JUMPY: Record<string, number> = {
+  rabbit: 1,
+  penguin: 0.6,
+  sheep: 0.45,
+  duck: 0.4,
+  duckling: 0.8,
+};
+
+/** Size on a log scale of mass: rabbit about 0, sheep about 0.4, elephant 1. */
+export const heftOf = (mass: number) => clamp((Math.log10(mass) + 1.5) / 3.1, 0, 1);
+
+/** Heavy animals shake the bed when a foot comes down. Lighter loose pieces hop. */
+function stomp(b: Body, others: Body[], heft: number, f: number): void {
+  const range = (60 + 120 * heft) * f;
+  for (const o of others) {
+    if (o.isStatic) continue;
+    const d = dist(o.position, b.position);
+    if (d > range) continue;
+    const k = (1 - d / range) * clamp(1.2 - (o.mass / b.mass) * 2, 0.15, 1);
+    M.Body.setVelocity(o, { x: o.velocity.x, y: Math.min(o.velocity.y, -0.9 * f * heft * k) });
+  }
+}
+
 type Deck = { left: number; right: number; airborne: boolean };
 
-/** Animal decisions use nearby objects and the truck's actual movement. */
+const SLOTH_STATES = new Set(['sleep', 'grumpy', 'climb', 'throw']);
+const SLOTH_LABELS: Record<string, string> = {
+  sleep: 'asleep',
+  grumpy: 'woken up and grumpy',
+  climb: 'climbing the stack',
+  throw: 'throwing cargo out',
+};
+
+/**
+ * The sloth sleeps through the ride until something lands on it or the truck shakes hard.
+ * Then it is grumpy for a while: it climbs the nearest stack (where it is far more likely
+ * to fall) or throws the nearest light piece out the back, and finally dozes off again.
+ * Returns true on the step it wakes up.
+ */
+function slothBrain(b: Body, brain: Brain, nearby: Body[], pairs: Pair[], jolt: number, age: number, f: number, driving: boolean): boolean {
+  if (!SLOTH_STATES.has(brain.state)) {
+    brain.state = 'sleep';
+    brain.started = age;
+    brain.until = Infinity;
+    // The load settles as the truck sets off; that alone doesn't wake it.
+    brain.awakeUntil = age + 120;
+  }
+  let woke = false;
+  if (brain.state === 'sleep') {
+    brain.fear = 0;
+    const landedOn = pairs.some((pair) => {
+      if (!pair.isActive) return false;
+      const a = pair.bodyA.parent;
+      const c = pair.bodyB.parent;
+      const other = a === b ? c : c === b ? a : null;
+      if (!other || other.isStatic || meta(other).trunk) return false;
+      return other.position.y < b.position.y - 8 * f && M.Vector.magnitude(M.Vector.sub(other.velocity, b.velocity)) > 2 * f;
+    });
+    // awakeUntil doubles as "asleep at least until" while it sleeps.
+    const drowsy = age < (brain.awakeUntil ?? 0);
+    if (driving && !drowsy && (landedOn || Math.abs(jolt) > 0.6 * f)) {
+      brain.state = 'grumpy';
+      brain.started = age;
+      brain.until = age + 50;
+      brain.awakeUntil = age + 420;
+      brain.actionCount++;
+      woke = true;
+    }
+  } else if (age >= brain.until) {
+    brain.started = age;
+    if (age >= (brain.awakeUntil ?? 0)) {
+      brain.state = 'sleep';
+      brain.until = Infinity;
+      brain.victim = null;
+      // A short, deep sleep before anything can wake it again.
+      brain.awakeUntil = age + 90;
+    } else {
+      brain.cycle++;
+      const byDistance = (a: Body, c: Body) => dist(a.position, b.position) - dist(c.position, b.position);
+      const throwable = nearby
+        .filter((o) => !meta(o).animal && dist(o.position, b.position) < 80 * f && o.mass < b.mass * 1.5)
+        .sort(byDistance)[0];
+      const stack = nearby
+        .filter((o) => o.bounds.min.y < b.position.y && Math.abs(o.position.x - b.position.x) < 90 * f)
+        .sort(byDistance)[0];
+      if (brain.cycle % 2 && throwable) {
+        brain.state = 'throw';
+        brain.victim = throwable;
+        brain.thrown = false;
+        brain.until = age + 70;
+      } else {
+        brain.state = 'climb';
+        brain.victim = stack ?? null;
+        if (stack) brain.dir = stack.position.x > b.position.x ? 1 : -1;
+        brain.until = age + 110;
+      }
+    }
+  }
+  brain.progress = clamp((age - brain.started) / Math.max(1, Math.min(1e6, brain.until - brain.started)), 0, 1);
+  brain.label = (brain.fear ?? 0) > 0.5 ? 'scared of the edge' : (SLOTH_LABELS[brain.state] ?? '');
+  return woke;
+}
+
+/** Animal decisions use nearby objects and the truck's actual movement. Returns sloths that just woke up. */
 export function updateCargoBrains(
   bodies: Body[],
   features: Body[],
@@ -77,7 +183,8 @@ export function updateCargoBrains(
   driving: boolean,
   jolt: number,
   pairs: Pair[]
-): void {
+): Body[] {
+  const woken: Body[] = [];
   for (const b of bodies) {
     const m = meta(b);
     if (!m.animal || m.dead || m.lost) continue;
@@ -137,6 +244,16 @@ export function updateCargoBrains(
         return !!other && other.position.y > b.position.y + 3 * f;
       });
     brain.edge = b.bounds.min.x < deck.left + 9 * f || b.bounds.max.x > deck.right - 9 * f;
+    // Fear of the open back: it grows close to the gate, peaks when hanging over it, and
+    // stays high while the animal is in the air near the back. It fades slowly.
+    const near = clamp(1 - (b.bounds.min.x - deck.left) / (18 * f), 0, 1);
+    const falling = !brain.grounded && b.velocity.y > 1.5 * f && b.bounds.min.x < deck.left + 30 * f;
+    const scare = Math.max(near, falling ? 1 : 0);
+    brain.fear = lerp(brain.fear ?? 0, scare, scare > (brain.fear ?? 0) ? 0.3 : 0.04);
+    if (k === 'sloth') {
+      if (slothBrain(b, brain, nearby, pairs, jolt, age, f, driving)) woken.push(b);
+      continue;
+    }
     // A mat settles an animal, but pressure from a close barricade still builds.
     brain.pressure = Math.max(0, (brain.pressure ?? 0) + (crowded ? (mat ? 0.35 : 1) : -0.7));
     if (driving && crowded && brain.pressure > 65 && brain.state !== 'push') {
@@ -156,6 +273,9 @@ export function updateCargoBrains(
       brain.until = age + 48;
       brain.startled = age;
       brain.actionCount++;
+      // Small, jumpy animals leap in surprise; big ones just plant their feet.
+      const leap = (JUMPY[k] ?? 0) * (1 - (m.heft ?? 1));
+      if (leap > 0.05 && brain.grounded) M.Body.setVelocity(b, { x: b.velocity.x, y: -2.2 * f * leap });
     }
     if (age >= brain.until) {
       brain.cycle++;
@@ -172,16 +292,47 @@ export function updateCargoBrains(
         ((brain.cycle * 23) % 55) +
         (brain.calm ? 90 : 0);
     }
+    // Ducklings keep close to their mother: when she gets away, they waddle after her.
+    let family = '';
+    if (k === 'duckling') {
+      const mother = bodies.find((o) => meta(o).shape === 'duck' && !meta(o).lost && !meta(o).dead);
+      const dx = mother ? mother.position.x - b.position.x : 0;
+      if (mother && Math.abs(dx) > 30 * f && brain.state !== 'push' && brain.state !== 'brace') {
+        brain.dir = dx > 0 ? 1 : -1;
+        if (brain.state !== 'waddle') {
+          brain.state = 'waddle';
+          brain.started = age;
+          brain.until = age + 50;
+        }
+        family = 'following Daisy';
+      }
+    } else if (k === 'duck' && bodies.some((o) => meta(o).shape === 'duckling' && meta(o).lost)) {
+      // A duckling is missing: she calls for it, beak wide open.
+      brain.fear = Math.max(brain.fear ?? 0, 0.6);
+      family = 'calling her ducklings';
+    }
     brain.progress = clamp((age - brain.started) / Math.max(1, brain.until - brain.started), 0, 1);
-    brain.label =
-      brain.state === 'push'
-        ? brain.progress < 0.2
-          ? 'leaning in'
-          : 'pushing for room'
-        : brain.calm
-          ? 'settled'
-          : (LABELS[brain.state] ?? '');
+    const heft = m.heft ?? 0;
+    if (heft > 0.55 && ['step', 'crawl', 'push'].includes(brain.state) && brain.grounded) {
+      const g = Math.sin(brain.progress * Math.PI * 4);
+      if ((brain.gait ?? 0) > 0 && g <= 0) stomp(b, nearby, heft, f);
+      brain.gait = g;
+    } else {
+      brain.gait = 0;
+    }
+    brain.label = family
+      ? family
+      : (brain.fear ?? 0) > 0.5
+        ? 'scared of the edge'
+        : brain.state === 'push'
+          ? brain.progress < 0.2
+            ? 'leaning in'
+            : 'pushing for room'
+          : brain.calm
+            ? 'settled'
+            : (LABELS[brain.state] ?? '');
   }
+  return woken;
 }
 
 function actCargoAnimal(b: Body): boolean {
@@ -193,6 +344,22 @@ function actCargoAnimal(b: Body): boolean {
   const p = q.progress ?? 0;
   const gait = Math.sin(p * Math.PI * 4);
   const moving = ['step', 'waddle', 'crawl', 'nuzzle'].includes(q.state);
+  const victim = q.victim && !meta(q.victim).dead && !meta(q.victim).lost ? q.victim : null;
+  if (q.state === 'climb' && victim && p > 0.1) {
+    // Hauls itself up the side of the stack, then shuffles onto the top.
+    const side = victim.position.x > b.position.x ? 1 : -1;
+    const below = b.bounds.max.y > victim.bounds.min.y + 2 * f;
+    const lift = below && Math.abs(victim.position.x - b.position.x) < (victim.bounds.max.x - victim.bounds.min.x) / 2 + 40 * f;
+    M.Body.applyForce(b, b.position, {
+      x: b.mass * side * (lift ? 0.0004 : 0.0005) * f,
+      y: lift && b.velocity.y > -1.2 * f ? -b.mass * 0.00135 * f : 0,
+    });
+  }
+  if (q.state === 'throw' && victim && p > 0.35 && !q.thrown) {
+    M.Body.setVelocity(victim, { x: -3 * f, y: -2.4 * f });
+    M.Body.setAngularVelocity(victim, -0.08);
+    q.thrown = true;
+  }
   if (q.state === 'hop' && p > 0.12 && !q.jumped && q.grounded) {
     M.Body.setVelocity(b, { x: q.dir * 0.8 * f, y: -2.7 * f });
     q.jumped = true;
@@ -211,8 +378,14 @@ function actCargoAnimal(b: Body): boolean {
     const traction = Math.max(0, power * f * effort - Math.max(0, q.dir * b.velocity.x - Math.abs(target)) * 0.004);
     M.Body.applyForce(b, b.position, { x: b.mass * (q.dir * traction + (target - b.velocity.x) * 0.0018), y: 0 });
   }
+  // A scared animal scrambles away from the open back and leans away from it.
+  const fear = q.fear ?? 0;
+  if (fear > 0.78 && q.grounded && q.state !== 'push') {
+    M.Body.applyForce(b, b.position, { x: b.mass * 0.0009 * f * fear * (1 - (m.heft ?? 0) * 0.5), y: 0 });
+  }
   const targetAngle =
-    q.state === 'push'
+    fear * 0.08 +
+    (q.state === 'push'
       ? q.dir * 0.035 * Math.sin(p * Math.PI)
       : q.state === 'waddle'
         ? gait * 0.065
@@ -220,13 +393,48 @@ function actCargoAnimal(b: Body): boolean {
           ? q.dir * 0.018
           : q.state === 'step'
             ? gait * 0.012
-            : 0;
-  if (b.inertia === Infinity) M.Body.setAngle(b, lerp(b.angle, targetAngle, 0.15));
+            : 0);
+  if (b.inertia === Infinity) {
+    const l = m.lively;
+    if (l) {
+      l.base = lerp(l.base, targetAngle, 0.15);
+      M.Body.setAngle(b, l.base + l.tilt);
+    } else {
+      M.Body.setAngle(b, lerp(b.angle, targetAngle, 0.15));
+    }
+  }
   b.frictionAir = q.state === 'hop' ? 0.012 : 0.025;
   return true;
 }
 
-export function animateCargoAnimal(b: Body, age: number): void {
+/** What the ride does to the animals this step, in bed coordinates. */
+export type Ride = { ax: number; jolt: number };
+
+/**
+ * Wobble and squash springs. Light animals rock on every bump and squash when they land;
+ * heavy ones barely sway. The tilt turns the collision shape too, so it is physical.
+ */
+function lively(b: Body, ride: Ride): void {
+  const m = meta(b);
+  const f = m.packScale ?? 1;
+  const loose = 1 - (m.heft ?? 0.5);
+  const l = m.lively ?? (m.lively = { vx: b.velocity.x, vy: b.velocity.y, base: b.angle, tilt: 0, tiltV: 0, squash: 0, squashV: 0 });
+  const dvx = (b.velocity.x - l.vx) / f;
+  const landing = Math.max(0, l.vy - b.velocity.y) / f;
+  l.vx = b.velocity.x;
+  l.vy = b.velocity.y;
+  // Each animal rocks its own way on a vertical jolt, so a row of them doesn't sway in step.
+  const side = b.id % 2 ? 1 : -1;
+  const kick = (-dvx * 0.05 - (ride.ax / f) * 0.6 + (ride.jolt / f) * 0.06 * side) * loose;
+  l.tiltV += kick - l.tilt * lerp(0.22, 0.05, loose) - l.tiltV * 0.1;
+  const most = 0.05 + 0.4 * loose;
+  l.tilt = clamp(l.tilt + l.tiltV, -most, most);
+  if (Math.abs(l.tilt) >= most) l.tiltV *= -0.3;
+  l.squashV += (landing > 0.4 ? landing * 0.045 * (0.25 + loose) : 0) - l.squash * 0.22 - l.squashV * 0.18;
+  l.squash = clamp(l.squash + l.squashV, -0.3, 0.35);
+}
+
+export function animateCargoAnimal(b: Body, age: number, ride: Ride = { ax: 0, jolt: 0 }): void {
   const m = meta(b);
   if (m.planningFrozen) {
     m.animalTime = 0;
@@ -234,6 +442,7 @@ export function animateCargoAnimal(b: Body, age: number): void {
   }
   m.animalTime = age;
   if (b.isStatic || m.dead || m.lost) return;
+  if (m.brain) lively(b, ride);
   if (m.brain && actCargoAnimal(b)) return;
   const f = m.packScale ?? 1;
   if (m.shape === 'elephant') {
@@ -257,30 +466,74 @@ export function drawAnimal(P: Painter, b: Body): void {
   const m = meta(b);
   const brain = m.brain;
   const k = m.shape;
+  const heft = m.heft ?? 0.5;
+  const now = performance.now();
+  const dancing = m.dancing !== undefined && now >= m.dancing;
+  // The dance runs on the clock, since the simulation stops on the result screen.
+  const dt = dancing ? (now - (m.dancing ?? now)) / 1000 : 0;
+  const beat = dt * Math.PI * 2.2;
   const t = (m.animalTime ?? 0) / 60;
-  const breath = Math.sin(t * 2);
-  const step = Math.sin(t * 2.7);
+  // Off the truck and back on its feet: it runs after the truck, offended.
+  const running = !!m.runner?.landed || m.mood === 2;
+  const flying = (!!m.runner && !m.runner.landed) || m.mood === 1;
+  const state = brain?.state ?? (m.mood === 3 ? 'sleep' : m.mood === 4 ? 'grumpy' : undefined);
+  const asleep = k === 'sloth' && !dancing && !running && !flying && (state === 'sleep' || state === undefined);
+  const sulking = running || (k === 'sloth' && !asleep && !dancing);
+  // Small animals breathe quickly, big ones slowly.
+  const breath = Math.sin(t * lerp(3.4, 1.4, heft));
+  const step = dancing ? Math.sin(beat * 2) : running ? Math.sin(t * 14) : Math.sin(t * 2.7);
   const s = m.visualScale ?? 1;
   const o = m.visualOffset ?? { x: 0, y: 0 };
   const col = m.color;
   const activity = brain?.state;
   const progress = brain?.progress ?? 0;
-  const look = brain?.look ?? 0;
-  const active = activity && activity !== 'look' && activity !== 'brace' ? Math.sin(progress * Math.PI) : 0;
+  const look = dancing ? Math.sin(beat) * 0.8 : (brain?.look ?? 0);
+  const active = dancing
+    ? Math.abs(Math.sin(beat))
+    : activity && activity !== 'look' && activity !== 'brace'
+      ? Math.sin(progress * Math.PI)
+      : 0;
+  const fear = dancing || running ? 0 : flying ? 1 : (brain?.fear ?? m.fear ?? 0);
   const stroke = (pts: [number, number][], width = 3, color = '#65706a') =>
     P.polyline(pts.map(([x, y]) => ({ x, y })), width, color);
   const eye = (x: number, y: number) => {
-    if (t % 4.6 > 4.35) P.line(x - 3, y, x + 3, y, '#182b2b', 2);
+    // A cross brow, slanting down towards the nose.
+    if (sulking) P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, '#182b2b', 1.8);
+    if (asleep) {
+      P.polyline([{ x: x - 3, y: y - 1 }, { x, y: y + 1.5 }, { x: x + 3, y: y - 1 }], 1.6, '#182b2b');
+    } else if (fear > 0.3) {
+      // Wide, white-ringed eyes.
+      P.circle(x, y, 3.2 + fear * 2, 'white', '#182b2b', 1);
+      P.circle(x + 0.5, y, 1.6, '#182b2b');
+    } else if (dancing) {
+      P.polyline([{ x: x - 3, y: y + 1 }, { x, y: y - 2 }, { x: x + 3, y: y + 1 }], 1.8, '#182b2b');
+    } else if (t % 4.6 > 4.35) P.line(x - 3, y, x + 3, y, '#182b2b', 2);
     else {
       P.circle(x, y, 3.2, '#182b2b');
       P.circle(x + 0.8, y - 0.8, 1, 'white');
     }
   };
+  /** A mouth that opens wider the more scared the animal is. */
+  const mouth = (x: number, y: number, w: number, h: number) => {
+    if (fear < 0.08) return;
+    P.ellipse(x, y, w * (0.55 + 0.45 * fear), h * fear, '#3b1c24');
+    if (fear > 0.5) P.ellipse(x, y + h * fear * 0.45, w * 0.45, h * fear * 0.35, '#d9808c');
+  };
+  // Where the feet are in drawing units, so squash and dance keep them on the floor.
+  const foot = (b.bounds.max.y - b.position.y + o.y) / s;
   P.save();
   P.translate(b.position.x, b.position.y);
   P.rotate(b.angle);
   P.translate(-o.x, -o.y);
   P.scale(s);
+  const squash = dancing ? (1 - Math.abs(Math.sin(beat))) * 0.12 : (m.lively?.squash ?? 0);
+  if (running) P.translate(0, -Math.abs(Math.sin(t * 7)) * 6);
+  if (dancing || squash) {
+    P.translate(0, foot - (dancing ? Math.abs(Math.sin(beat)) * 9 : 0));
+    if (dancing) P.rotate(Math.sin(beat) * 0.14);
+    P.scale(1 + squash * 0.5, 1 - squash);
+    P.translate(0, -foot);
+  }
   if (k === 'elephant') {
     const p = elephantPose(m.animalTime ?? 0);
     if (brain) {
@@ -290,6 +543,14 @@ export function drawAnimal(P: Painter, b: Body): void {
       p.reach = activity === 'reach' ? active : 0;
       p.ear += activity === 'brace' || activity === 'push' ? 0.18 : Math.sin(t * 2.7) * 0.07;
     }
+    if (dancing) {
+      // Trunk up, ears flapping, feet stepping in place.
+      p.reach = 0.55 + 0.45 * Math.sin(beat);
+      p.ear += Math.sin(beat * 2) * 0.25;
+      p.walking = true;
+      p.walk = (dt * 1.1) % 1;
+    }
+    if (fear > 0.3) p.ear += fear * 0.2;
     const gait = p.walking ? Math.sin(p.walk * Math.PI * 4) : 0;
     stroke([[-46, 0], [-62, 14], [-64 + Math.sin(t * 0.8) * 3, 27]], 4, '#80818c');
     for (const [x, offset] of [[-40, 0], [21, Math.PI]] as const) {
@@ -304,8 +565,9 @@ export function drawAnimal(P: Painter, b: Body): void {
       P.line(x - 5 + dx, 64 - lift, x + 5 + dx, 64 - lift, '#d2ced0', 2);
     }
     P.circle(46, -10 + p.shift, 27, col);
-    P.polyline([{ x: 65, y: 0 }, ...(m.trunkDraw ?? elephantTrunkPoints(p))], 14, col);
+    P.polyline([{ x: 65, y: 0 }, ...((dancing ? null : m.trunkDraw) ?? elephantTrunkPoints(p))], 14, col);
     eye(54, -18 + p.shift);
+    mouth(50, 11 + p.shift, 9, 11);
     P.save();
     P.translate(21, -11);
     P.rotate(p.ear);
@@ -317,12 +579,13 @@ export function drawAnimal(P: Painter, b: Body): void {
     stroke([[-55, 3], [-69, 15], [-72 + step * 4, 32]], 3, '#a3834b');
     P.save();
     P.translate(29, 10);
-    P.rotate(Math.sin(t * 1.7) * 0.035 + look * 0.045 + active * 0.04);
+    P.rotate(Math.sin(t * 1.7) * 0.035 + look * 0.045 + active * 0.04 + (dancing ? Math.sin(beat) * 0.16 : 0));
     P.rect(-10, -103, 20, 106, col, 5);
     P.rect(-1, -113 + breath * 2, 48, 25, col, 9);
     P.line(3, -111, 0, -124, col, 5);
     P.line(20, -111, 22, -124, col, 5);
     eye(28, -103 + breath * 2);
+    mouth(40, -94 + breath * 2, 7, 7);
     for (const yy of [-80, -54, -28]) P.rect(-6, yy, 9, 11, '#a07844', 3);
     P.restore();
     for (const [x, y] of [[-37, 4], [-11, 19], [13, 3]] as const) P.rect(x, y, 13, 11, '#a07844', 3);
@@ -331,17 +594,21 @@ export function drawAnimal(P: Painter, b: Body): void {
     for (const [x, y, r] of [[-23, -6, 28], [8, -12, 32], [30, 0, 23]] as const) P.circle(x, y + breath, r, '#e7dfc7');
     P.circle(48 + look * 4, 3 + step * 3 + active * 8, 18, '#736e63');
     eye(54 + look * 4, step * 3 + active * 8);
+    mouth(56 + look * 4, 12 + step * 3 + active * 8, 6, 7);
     P.line(-52, -3, -61 + step * 4, -13, '#e7dfc7', 8);
   } else if (k === 'penguin') {
     P.ellipse(0, 0, 31, 35 + breath, col);
     P.circle(look * 4, -34 + breath, 22, col);
     P.circle(0, 5, 21, '#ece5ce');
     for (const d of [-1, 1]) {
-      P.line(d * 22, -5, d * (37 + step * 4), 22, col, 10);
+      // Flippers go up to dance, and flap when scared.
+      const raise = dancing ? 26 + d * step * 8 : fear > 0.3 ? fear * (14 + Math.sin(t * 25) * 6) : 0;
+      P.line(d * 22, -5, d * (37 + step * 4), 22 - raise, col, 10);
       P.rect(d * 17 - 16, 31, 32, 12, C.gold, 4);
     }
     P.poly([{ x: 8, y: -35 + breath }, { x: 28, y: -28 + breath }, { x: 7, y: -23 + breath }], C.gold);
     eye(9, -39 + breath);
+    mouth(16, -28 + breath, 5, 7);
   } else if (k === 'crocodile') {
     P.poly(
       [{ x: -53, y: -13 }, { x: -97 + step * 7 + active * 10, y: 5 + step * 4 + active * 9 }, { x: -49, y: 11 }],
@@ -351,6 +618,13 @@ export function drawAnimal(P: Painter, b: Body): void {
     for (const x of [-32, 26]) P.rect(x - 9, 9, 18, 28 - Math.max(0, step) * 2, col, 5);
     P.rect(31, -12 + breath, 55, 21, col, 6);
     P.line(45, 4 + breath, 81, 4 + breath, '#496d48', 2);
+    if (fear > 0.08) {
+      // The jaw drops open, teeth showing.
+      const j = 4 + breath;
+      P.poly([{ x: 47, y: j }, { x: 86, y: j - fear * 4 }, { x: 86, y: j + fear * 12 }], '#3b1c24');
+      P.poly([{ x: 47, y: j }, { x: 86, y: j + fear * 12 }, { x: 86, y: j + 5 + fear * 12 }, { x: 47, y: j + 5 }], col);
+      for (let x = 54; x < 82; x += 8) P.poly([{ x, y: j - 1 }, { x: x + 3, y: j + 3 + fear * 2 }, { x: x + 6, y: j - 1 }], '#f3eedc');
+    }
     eye(47, -11 + breath);
     for (let x = -45; x < 35; x += 16) P.poly([{ x, y: -14 }, { x: x + 6, y: -24 }, { x: x + 12, y: -14 }], '#668b5d');
   } else if (k === 'rabbit') {
@@ -363,22 +637,105 @@ export function drawAnimal(P: Painter, b: Body): void {
     for (const [x, d] of [[-5, 1], [13, -1]] as const) {
       P.save();
       P.translate(x, -11);
-      P.rotate(Math.sin(t * 1.4 + d) * 0.12 + look * 0.15 + (activity === 'brace' ? d * 0.25 : 0));
+      P.rotate(
+        Math.sin(t * 1.4 + d) * 0.12 +
+          look * 0.15 +
+          (activity === 'brace' ? d * 0.25 : 0) +
+          (dancing ? Math.sin(beat * 2 + d) * 0.3 : 0) -
+          fear * 0.35
+      );
       P.rect(-6, -40, 12, 47, col, 6);
       P.rect(-3, -35, 6, 32, '#e4c3cf', 3);
       P.restore();
     }
     eye(6, -2);
     P.circle(18, -1, 2.5, '#8c6b83');
+    mouth(15, 9, 5, 7);
     for (const d of [-1, 1]) P.line(14, 2 + d * 2, 26 + Math.sin(t * 12) * 2, 3 + d * 5, '#94798b', 0.8);
     P.restore();
+  } else if (k === 'duck' || k === 'duckling') {
+    const baby = k === 'duckling';
+    const flap = dancing ? Math.sin(beat * 2) * 0.6 : fear > 0.3 ? Math.sin(t * 22) * 0.5 * fear : 0;
+    for (const [x, d] of [[-7, 1], [9, -1]] as const) {
+      P.rect(x - 6 + step * d * 3, 24 - Math.max(0, step * d) * 3, 12, 8, '#ff9d2e', 3);
+    }
+    P.poly([{ x: -20, y: -2 }, { x: -34, y: -14 + Math.sin(t * 3) * 2 }, { x: -24, y: 8 }], col);
+    P.ellipse(0, 4 + breath, 26, 22, col);
+    P.save();
+    P.translate(-2, 2);
+    P.rotate(-flap);
+    P.ellipse(-4, 2, 14, 9, baby ? '#f5c13a' : '#e8e1cd');
+    P.restore();
+    P.save();
+    P.translate(22 + look * 3, -18 + breath + active * 3);
+    P.circle(0, 0, 13, col);
+    if (baby) P.line(-2, -12, 1, -18, col, 3);
+    const open = fear * 6;
+    P.poly([{ x: 9, y: -3 }, { x: 22, y: 0 - open * 0.3 }, { x: 9, y: 3 }], '#ff9d2e');
+    if (open > 0.5) {
+      P.poly([{ x: 9, y: 3 }, { x: 20, y: 4 + open }, { x: 9, y: 6 }], '#e07d1a');
+      P.poly([{ x: 10, y: 3 }, { x: 19, y: 3.5 + open * 0.7 }, { x: 10, y: 5 }], '#3b1c24');
+    }
+    eye(4, -4);
+    P.restore();
+  } else if (k === 'sloth') {
+    const climbing = state === 'climb' || state === 'throw';
+    P.ellipse(0, 4 + breath * 1.5, 31, 27, col);
+    for (const x of [-14, 12]) P.rect(x - 7, 26, 14, 10 - Math.max(0, step) * 3, '#7d6347', 4);
+    // Long arms with pale claws, in front of the body: hugging itself when asleep,
+    // reaching up when it climbs or throws, swinging when it runs.
+    for (const [x, d] of [[-14, 1], [10, -1]] as const) {
+      const hand = climbing
+        ? { x: x + d * 4, y: -24 - step * d * 8 }
+        : running
+          ? { x: x + d * 8 + step * d * 6, y: 24 }
+          : { x: x + d * 16, y: 16 + breath };
+      P.line(x, -2, hand.x, hand.y, '#7d6347', 9);
+      for (const c of [-3, 0, 3]) P.line(hand.x + c, hand.y, hand.x + c + d * 3, hand.y + 5, '#efe2c4', 1.6);
+    }
+    P.save();
+    P.translate(29 + look * 3, -11 + breath);
+    P.rotate(asleep ? 0.18 : 0);
+    P.circle(0, 0, 18, col);
+    P.ellipse(3, 1, 13, 10, '#e2cfae');
+    P.ellipse(-2, -1, 5, 3.4, '#4a3a2c');
+    P.ellipse(9, -1, 5, 3.4, '#4a3a2c');
+    eye(-2, -1);
+    eye(9, -1);
+    P.circle(4, 5, 2.4, '#3a2a1e');
+    if (asleep) P.line(1, 10, 6, 10, '#3a2a1e', 1.4);
+    mouth(4, 10, 5, 6);
+    P.restore();
+    if (asleep) {
+      // Three z's drift up and out to the side of the sleeping head, clear of its label.
+      for (let i = 0; i < 3; i++) {
+        const z = (t * 0.5 + i / 3) % 1;
+        P.text('z', 50 + z * 26, -14 - z * 16, 12 + z * 8, C.muted, 'center');
+      }
+    }
   } else if (k === 'tortoise') {
     for (const x of [-22, 23]) P.rect(x - 9, 21, 18, 24 - Math.max(0, step) * 3, col, 5);
     P.circle(43 + step * 4 + active * 7, 12, 14, col);
     eye(48 + step * 4 + active * 7, 8);
+    mouth(52 + step * 4 + active * 7, 17, 5, 5);
     P.ellipse(0, 0, 36, 30, '#758e53');
     P.circle(0, 0, 22, null, '#536b3f');
     P.line(-29, 2, 29, 2, '#536b3f', 3);
   }
   P.restore();
+  if (dancing) {
+    // Two music notes float up beside the dancer.
+    const f = m.packScale ?? 1;
+    const half = (b.bounds.max.x - b.bounds.min.x) / 2;
+    const size = clamp(30 * s, 13, 26);
+    const alpha = P.alpha;
+    for (const i of [0, 1]) {
+      const phase = (dt * 0.8 + i * 0.5) % 1;
+      const x = b.position.x + (i ? 1 : -1) * (half + 6 * f) + Math.sin(phase * 6) * 4 * f;
+      const y = b.bounds.min.y + (b.bounds.max.y - b.bounds.min.y) * 0.35 - phase * 30 * f;
+      P.alpha = alpha * (1 - phase);
+      P.text(i ? '♫' : '♪', x, y, size, C.gold, 'center');
+    }
+    P.alpha = alpha;
+  }
 }

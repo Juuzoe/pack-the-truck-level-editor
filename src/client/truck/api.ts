@@ -1,4 +1,14 @@
-import { errorMessage, isLeaderboardResponse, isScoreResponse, type Leaderboard } from '../../shared/api';
+import {
+  errorMessage,
+  isCommentResponse,
+  isLeaderboardResponse,
+  isReplayResponse,
+  isScoreResponse,
+  type Community,
+  type Leaderboard,
+  type RunStats,
+} from '../../shared/api';
+import type { Replay } from '../../shared/replay';
 import type { DeliveryResult } from '../../shared/score';
 
 /**
@@ -52,12 +62,35 @@ export async function fetchLeaderboard(level: number): Promise<Outcome<Leaderboa
   return failure(res);
 }
 
-export async function submitScore(result: DeliveryResult): Promise<Outcome<{ improved: boolean; leaderboard: Leaderboard }>> {
+export type Saved = { improved: boolean; leaderboard: Leaderboard; stats: RunStats; community: Community };
+
+/** Saves the result, with the ride's replay for others to watch if it is a new best. */
+export async function submitScore(result: DeliveryResult, replay: Replay | null): Promise<Outcome<Saved>> {
   const res = await call('/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(result),
+    body: JSON.stringify(replay ? { ...result, replay } : result),
   });
-  if (res && isScoreResponse(res.body)) return { ok: true, value: { improved: res.body.improved, leaderboard: res.body.leaderboard } };
+  if (res && isScoreResponse(res.body)) {
+    const { improved, leaderboard, stats, community } = res.body;
+    return { ok: true, value: { improved, leaderboard, stats, community } };
+  }
+  return failure(res);
+}
+
+export async function fetchReplay(level: number, username: string): Promise<Outcome<Replay>> {
+  const res = await call(`/api/replay/${level}/${encodeURIComponent(username)}`);
+  if (res && isReplayResponse(res.body)) return { ok: true, value: res.body.replay };
+  return failure(res);
+}
+
+/** Posts a comment on the game's Reddit post, as the player. */
+export async function postComment(text: string): Promise<Outcome<null>> {
+  const res = await call('/api/comment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+  if (res && isCommentResponse(res.body)) return { ok: true, value: null };
   return failure(res);
 }

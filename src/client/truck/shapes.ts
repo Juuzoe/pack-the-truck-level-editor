@@ -1,11 +1,16 @@
+import { BONUS_POINTS } from '../../shared/levels';
 import { drawAnimal } from './animals';
 import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
 import type { Painter } from './painter';
 
-const ANIMALS = new Set(['elephant', 'giraffe', 'sheep', 'crocodile', 'penguin', 'rabbit', 'tortoise']);
-const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant']);
+const ANIMALS = new Set(['elephant', 'giraffe', 'sheep', 'crocodile', 'penguin', 'rabbit', 'tortoise', 'sloth', 'duck', 'duckling']);
+const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'bonus']);
 const FURNITURE = new Set(['barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug']);
-const FRAGILE = new Set(['lamp', 'plant']);
+/** Mission pieces: delicate, with their own drawings. */
+const KEEPSAKES = new Set(['cake', 'aquarium']);
+const FRAGILE = new Set(['lamp', 'plant', 'oil', 'cake', 'aquarium']);
+/** A duckling is the duck's own shape at this size. */
+const DUCKLING_SIZE = 0.62;
 
 type Builder = {
   parts: Body[];
@@ -54,13 +59,21 @@ function everyday(kind: string, x: number, y: number, s: number): Body {
     D(-25, 30, 6);
     D(25, 30, 6);
     color = C.red;
+  } else if (kind === 'oil') {
+    R(0, 10, 36, 50);
+    R(0, -22, 14, 16);
+    R(0, -32, 18, 6);
+    color = '#d6a740';
+  } else if (kind === 'bonus') {
+    R(0, 0, 56, 56);
+    color = '#e9c45a';
   } else {
     R(0, 0, 63, 63);
     color = '#ba9b73';
   }
   const b = M.Body.create({ parts, friction: 0.82, frictionStatic: 1, restitution: 0.06, density: 0.0018 });
   M.Body.setPosition(b, { x, y });
-  b.plugin = { color, cargo: kind, fragile: FRAGILE.has(kind), health: 100 } satisfies Meta;
+  b.plugin = { color, cargo: kind, fragile: FRAGILE.has(kind), health: 100, visualScale: s } satisfies Meta;
   return b;
 }
 
@@ -138,8 +151,29 @@ function furniture(kind: string, x: number, y: number, s: number): Body {
   return settle(b, { color, shape: kind, kind, ordinaryCargo: true }, x, y, s);
 }
 
+/** The wedding cake and the aquarium: mission pieces that must arrive whole. */
+function keepsake(kind: string, x: number, y: number, s: number): Body {
+  const { parts, R, D } = builder(x, y, s);
+  let color: string;
+  if (kind === 'cake') {
+    R(0, 34, 86, 5);
+    R(0, 20, 76, 24);
+    R(0, -3, 56, 22);
+    R(0, -24, 38, 20);
+    D(0, -38, 5);
+    color = '#fff1df';
+  } else {
+    R(0, 0, 90, 60);
+    R(0, 34, 96, 8);
+    color = '#cfeef7';
+  }
+  const b = M.Body.create({ parts, friction: 0.82, frictionStatic: 1, restitution: 0.04, density: 0.0018 });
+  return settle(b, { color, cargo: kind, fragile: true, health: 100 }, x, y, s);
+}
+
 /** Passengers and the impact bomb. */
-function special(kind: string, x: number, y: number, s: number): Body {
+function special(kind: string, x: number, y: number, size: number): Body {
+  const s = kind === 'duckling' ? size * DUCKLING_SIZE : size;
   const { parts, R, D } = builder(x, y, s);
   const P = (pts: [number, number][]) => {
     const v = pts.map(([a, b]) => ({ x: x + a * s, y: y + b * s }));
@@ -208,6 +242,19 @@ function special(kind: string, x: number, y: number, s: number): Body {
       R(23, 32, 17, 15);
       color = '#90ad6b';
       break;
+    case 'duck':
+    case 'duckling':
+      D(0, 4, 24);
+      D(22, -18, 13);
+      R(2, 28, 28, 6);
+      color = kind === 'duck' ? '#f6f2e6' : '#ffd84d';
+      break;
+    case 'sloth':
+      D(0, 4, 29);
+      D(29, -11, 18);
+      R(-1, 30, 44, 10);
+      color = '#a68b6c';
+      break;
     case 'bomb':
       D(0, 5, 28);
       R(0, -24, 19, 17);
@@ -237,6 +284,7 @@ function special(kind: string, x: number, y: number, s: number): Body {
 export function makeShape(kind: string, x: number, y: number, s = 1): Body {
   if (FURNITURE.has(kind)) return furniture(kind, x, y, s);
   if (EVERYDAY.has(kind)) return everyday(kind, x, y, s);
+  if (KEEPSAKES.has(kind)) return keepsake(kind, x, y, s);
   return special(kind, x, y, s);
 }
 
@@ -250,7 +298,7 @@ export function shapeIcon(kind: string): string {
   const bb = b.bounds;
   const margin = 7;
   const view = [bb.min.x - margin, bb.min.y - margin, bb.max.x - bb.min.x + margin * 2, bb.max.y - bb.min.y + margin * 2];
-  let svg = `<svg viewBox="${view.map((n) => n.toFixed(1)).join(' ')}" aria-hidden="true" fill="${meta(b).color}" stroke="#243b37" stroke-width="2">`;
+  let svg = `<svg viewBox="${view.map((n) => n.toFixed(1)).join(' ')}" aria-hidden="true" fill="${meta(b).color}" stroke="#17132b" stroke-width="3" stroke-linejoin="round">`;
   for (const p of partsOf(b)) {
     svg += p.circleRadius
       ? `<circle cx="${p.position.x.toFixed(1)}" cy="${p.position.y.toFixed(1)}" r="${p.circleRadius.toFixed(1)}"/>`
@@ -263,9 +311,10 @@ export function shapeIcon(kind: string): string {
 
 export function drawBody(P: Painter, b: Body): void {
   const col = meta(b).color;
+  const width = 2.2 * (meta(b).packScale ?? 1);
   for (const p of partsOf(b)) {
-    if (p.circleRadius) P.circle(p.position.x, p.position.y, p.circleRadius, col, '#122021');
-    else P.poly(p.vertices ?? [], col, '#122021');
+    if (p.circleRadius) P.circle(p.position.x, p.position.y, p.circleRadius, col, C.ink, width);
+    else P.poly(p.vertices ?? [], col, C.ink, width);
   }
 }
 
@@ -340,6 +389,38 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
     drawFurnitureDetail(P, b, k);
     return;
   }
+  if (KEEPSAKES.has(k)) {
+    drawKeepsake(P, b, k, tick);
+    return;
+  }
+  if (k === 'oil') {
+    // The body's centre of mass sits about 5 units above the middle of the bottle.
+    P.save();
+    P.translate(b.position.x, b.position.y);
+    P.rotate(b.angle);
+    P.scale(m.visualScale ?? 1);
+    P.rect(-15, -1, 30, 15, '#2c2a1e', 2);
+    P.text('OIL', 0, 11, 14, C.gold, 'center');
+    P.rect(-14, -16, 4, 13, '#f0d68a', 2);
+    P.restore();
+    return;
+  }
+  if (k === 'bonus') {
+    P.save();
+    P.translate(b.position.x, b.position.y);
+    P.rotate(b.angle);
+    P.scale(m.visualScale ?? 1);
+    P.strokeRect(-24, -24, 48, 48, '#a9832c', 3);
+    const star = Array.from({ length: 10 }, (_, i) => {
+      const r = i % 2 ? 7 : 17;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      return { x: Math.cos(a) * r, y: Math.sin(a) * r - 3 };
+    });
+    P.poly(star, '#fff2c2', '#a9832c', 1.5);
+    P.text(`+${BONUS_POINTS}`, 0, 21, 12, '#5b4314', 'center');
+    P.restore();
+    return;
+  }
   if (m.bomb) {
     const fuse = m.fuse ?? 0;
     P.save();
@@ -351,6 +432,73 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
     if (fuse > 0) P.circle(13, -44, 5 + (tick % 8) / 3, C.red);
     P.restore();
   }
+}
+
+/** Frosting and a cherry on the cake; water, gravel, a weed and two fish in the aquarium. */
+function drawKeepsake(P: Painter, b: Body, k: string, tick: number): void {
+  const m = meta(b);
+  const s = m.visualScale ?? 1;
+  const o = m.visualOffset ?? { x: 0, y: 0 };
+  P.save();
+  P.translate(b.position.x, b.position.y);
+  P.rotate(b.angle);
+  P.translate(-o.x, -o.y);
+  P.scale(s);
+  if (k === 'cake') {
+    // A pink drip of frosting along the top of each tier, then sprinkles and a cherry.
+    for (const [w, top] of [[76, 8], [56, -14], [38, -34]] as const) {
+      P.rect(-w / 2, top, w, 5, '#f7a8c4', 2);
+      for (let x = -w / 2 + 5; x < w / 2 - 2; x += 9) P.circle(x, top + 5, 2.6, '#f7a8c4');
+    }
+    for (const [x, y, c] of [[-24, 22, '#5cc8ff'], [-6, 26, '#84d977'], [14, 20, '#ffcb47'], [26, 27, '#e86bb0'], [-14, 0, '#5cc8ff'], [10, -2, '#84d977']] as const) {
+      P.rect(x, y, 5, 2, c, 1);
+    }
+    P.circle(0, -40, 5, '#e0414f', C.ink, 1.5);
+    P.line(0, -45, 3, -50, '#4d7a3a', 1.5);
+  } else {
+    // The water leans against the truck's acceleration and settles back.
+    const tilt = m.slosh ?? 0;
+    const top = -20;
+    const left = -41;
+    const right = 41;
+    P.poly(
+      [
+        { x: left, y: top - tilt * 40 },
+        { x: right, y: top + tilt * 40 },
+        { x: right, y: 26 },
+        { x: left, y: 26 },
+      ],
+      'rgba(64,160,214,.55)'
+    );
+    P.rect(left, 19, right - left, 7, '#d9c08a', 2);
+    for (const [x, h] of [[-28, 20], [-22, 14], [26, 18]] as const) P.line(x, 20, x + Math.sin(tick / 30 + x) * 3, 20 - h, '#4d9a5a', 3);
+    for (let i = 0; i < 2; i++) {
+      const swim = Math.sin(tick / (70 + i * 25) + i * 2);
+      const dir = Math.cos(tick / (70 + i * 25) + i * 2) > 0 ? 1 : -1;
+      const fx = swim * 26;
+      const fy = -4 + i * 12 + Math.sin(tick / 20 + i) * 2;
+      P.ellipse(fx, fy, 7, 4.5, i ? '#ff9a3c' : '#ff6b4a');
+      P.poly([{ x: fx - dir * 6, y: fy }, { x: fx - dir * 12, y: fy - 4 }, { x: fx - dir * 12, y: fy + 4 }], i ? '#ff9a3c' : '#ff6b4a');
+      P.circle(fx + dir * 3.5, fy - 1, 1.1, C.ink);
+    }
+    const bubble = (tick / 2) % 40;
+    P.circle(18, 18 - bubble, 2, null, 'rgba(255,255,255,.8)', 1);
+    P.line(-36, -24, -30, 16, 'rgba(255,255,255,.55)', 3);
+  }
+  P.restore();
+}
+
+/** A dark, glossy coat on anything the oil splashed. */
+export function drawOily(P: Painter, b: Body): void {
+  const m = meta(b);
+  if (!m.oily || m.dead) return;
+  for (const part of partsOf(b)) {
+    if (part.circleRadius) P.circle(part.position.x, part.position.y, part.circleRadius, 'rgba(38,30,12,.38)');
+    else P.poly(part.vertices ?? [], 'rgba(38,30,12,.38)');
+  }
+  const f = m.packScale ?? 1;
+  P.circle(b.position.x - 4 * f, b.bounds.min.y + 5 * f, 2.6 * f, '#1d1a10');
+  P.circle(b.position.x + 6 * f, b.bounds.min.y + 9 * f, 1.8 * f, '#1d1a10');
 }
 
 /**

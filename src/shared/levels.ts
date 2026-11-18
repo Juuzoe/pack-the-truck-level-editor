@@ -10,6 +10,10 @@ export type CargoDef = {
   /** Mass in Matter units; all dimensions share a 50 px / metre scale. */
   mass: number;
   special?: boolean;
+  /** An animal's own name: "Toby". */
+  pet?: string;
+  /** The optional bonus crate, worth BONUS_POINTS and not part of the required load. */
+  bonus?: boolean;
 };
 
 export type Job = {
@@ -18,10 +22,25 @@ export type Job = {
   w: number;
   h: number;
   roof?: boolean;
+  /** A traffic light on the route turns red as the truck comes up, so it brakes hard. */
+  light?: boolean;
   /** One unusual passenger (or the impact bomb) loaded on top of the cargo. */
-  special?: { shape: string; label: string; scale: number; mass: number };
+  special?: Passenger;
+  /** Several animals riding together. Each shape may appear once. */
+  animals?: Passenger[];
+  /** A special mission: one kind of piece must all arrive. */
+  mission?: Mission;
   cargo: CargoDef[];
 };
+
+/** `count` animals of one kind, for example four ducklings. */
+export type Passenger = { shape: string; label: string; scale: number; mass: number; count?: number };
+
+/**
+ * Every piece of kind `piece` must arrive (none broken, none lost). The texts are full
+ * sentences, except `chip`, a short status label.
+ */
+export type Mission = { piece: string; goal: string; chip: string; done: string; failed: string };
 
 const item = (id: string, shape: string, name: string, single: string, limit: number, scale: number, mass: number): CargoDef => ({
   id,
@@ -38,6 +57,9 @@ const mediums = (n: number, s = 0.78) => item('medium', 'box', 'Medium cartons',
 const suitcases = (n: number, s = 0.68) => item('suitcase', 'suitcase', 'Suitcases', 'suitcase', n, s, 0.16);
 const lamp = (n: number, s: number) => item('lamp', 'lamp', 'Floor lamp', 'floor lamp', n, s, 0.04);
 const plant = (n: number, s: number) => item('plant', 'plant', 'Potted plant', 'potted plant', n, s, 0.08);
+const oil = (n: number, s: number) => item('oil', 'oil', 'Oil bottle', 'oil bottle', n, s, 0.06);
+const cake = (s: number) => item('cake', 'cake', 'Wedding cake', 'wedding cake', 1, s, 0.1);
+const aquarium = (s: number) => item('aquarium', 'aquarium', 'Aquarium', 'aquarium', 1, s, 0.35);
 
 const FURNITURE = {
   barrel: ['Barrels', 'barrel', 0.18],
@@ -55,7 +77,29 @@ const furniture = (shape: keyof typeof FURNITURE, n: number, scale = 1) => {
   return item(shape, shape, name, single, n, scale, mass);
 };
 
-const passenger = (shape: string, label: string, scale: number, mass: number) => ({ shape, label, scale, mass });
+const passenger = (shape: string, label: string, scale: number, mass: number, count = 1): Passenger => ({
+  shape,
+  label,
+  scale,
+  mass,
+  ...(count > 1 ? { count } : {}),
+});
+
+/** Every animal has a name, used in messages and stats: "Toby the giraffe fell out". */
+export const PET_NAMES: Readonly<Record<string, string>> = {
+  rabbit: 'Pip',
+  penguin: 'Percy',
+  tortoise: 'Shelly',
+  sheep: 'Wooly',
+  crocodile: 'Snap',
+  elephant: 'Cody',
+  giraffe: 'Toby',
+  sloth: 'Mo',
+  duck: 'Daisy',
+};
+
+/** Extra points for delivering the optional bonus crate in one piece. */
+export const BONUS_POINTS = 150;
 
 export const JOBS: readonly Job[] = [
   {
@@ -66,12 +110,19 @@ export const JOBS: readonly Job[] = [
     cargo: [cartons(3), suitcases(1, 0.6), furniture('basket', 1, 0.7), furniture('bench', 1, 0.65), plant(1, 0.65)],
   },
   {
-    name: 'Penguin express',
-    w: 180,
-    h: 185,
-    roof: true,
-    special: passenger('penguin', 'Penguin', 0.35, 0.15),
-    cargo: [cartons(2, 0.55), suitcases(2, 0.66), furniture('ladder', 1, 0.65), furniture('barrel', 1, 0.65)],
+    // Five animals, from a light rabbit to a heavy crocodile, to show how size changes their physics.
+    name: 'Petting zoo run',
+    w: 440,
+    h: 150,
+    light: true,
+    animals: [
+      passenger('rabbit', 'Rabbit', 0.27, 0.035),
+      passenger('penguin', 'Penguin', 0.35, 0.15),
+      passenger('tortoise', 'Tortoise', 0.38, 0.12),
+      passenger('sheep', 'Sheep', 0.55, 0.7),
+      passenger('crocodile', 'Crocodile', 0.85, 3),
+    ],
+    cargo: [cartons(2, 0.5), suitcases(1, 0.6), oil(1, 0.6)],
   },
   {
     name: 'Tortoise low loader',
@@ -99,7 +150,7 @@ export const JOBS: readonly Job[] = [
     name: 'Elephant house move',
     w: 480,
     h: 210,
-    special: passenger('elephant', 'Adult elephant', 1.55, 40),
+    special: passenger('elephant', 'Elephant', 1.55, 40),
     cargo: [cartons(4, 0.48), mediums(4, 0.8), suitcases(3, 0.8), furniture('wardrobe', 1, 0.85), furniture('armchair', 1, 0.85)],
   },
   {
@@ -143,6 +194,58 @@ export const JOBS: readonly Job[] = [
     roof: true,
     cargo: [cartons(3, 0.55), furniture('longcrate', 2, 0.9), furniture('bicycle', 1, 0.9), furniture('barrel', 2, 0.8), furniture('ladder', 1, 0.75)],
   },
+  {
+    // Added at the end so the earlier levels keep their numbers, trucks and leaderboards.
+    name: 'Sleepy sloth',
+    w: 300,
+    h: 170,
+    light: true,
+    special: passenger('sloth', 'Sloth', 0.5, 0.4),
+    cargo: [cartons(3, 0.55), mediums(2, 0.72), suitcases(1, 0.66), plant(1, 0.65)],
+  },
+  // Special missions: one piece (or family) that must all arrive.
+  {
+    name: 'Wedding cake',
+    w: 260,
+    h: 150,
+    light: true,
+    mission: {
+      piece: 'cake',
+      goal: 'Mission: deliver the wedding cake in one piece. It is very fragile and top-heavy.',
+      chip: 'Mission: keep the cake whole',
+      done: 'Mission complete: the wedding cake arrived in one piece.',
+      failed: "Mission failed: the wedding cake didn't make it.",
+    },
+    cargo: [cake(0.75), cartons(3, 0.5), suitcases(1, 0.62), furniture('basket', 1, 0.65)],
+  },
+  {
+    name: 'Duck family',
+    w: 300,
+    h: 140,
+    animals: [passenger('duck', 'Duck', 0.45, 0.12), passenger('duckling', 'Duckling', 0.42, 0.02, 4)],
+    mission: {
+      piece: 'duckling',
+      goal: "Mission: don't lose a single duckling. They follow Daisy everywhere.",
+      chip: 'Mission: keep all 4 ducklings',
+      done: 'Mission complete: all four ducklings arrived with Daisy.',
+      failed: 'Mission failed: not every duckling made it.',
+    },
+    cargo: [cartons(3, 0.52), mediums(1, 0.7), furniture('rug', 1, 0.75)],
+  },
+  {
+    name: 'Fragile aquarium',
+    w: 280,
+    h: 160,
+    roof: true,
+    mission: {
+      piece: 'aquarium',
+      goal: 'Mission: the aquarium must not break. It is heavy glass, full of water and fish.',
+      chip: "Mission: don't break the aquarium",
+      done: 'Mission complete: the aquarium arrived without a crack.',
+      failed: 'Mission failed: the aquarium broke.',
+    },
+    cargo: [aquarium(0.8), cartons(2, 0.52), mediums(2, 0.7), suitcases(1, 0.62)],
+  },
 ];
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */
@@ -157,23 +260,65 @@ export function jobAt(index: number): Job {
   return job;
 }
 
-/** The passenger as a loadable piece, or null for cargo-only jobs. */
-export function passengerOf(job: Job): CargoDef | null {
-  const p = job.special;
-  if (!p) return null;
-  return { id: p.shape, shape: p.shape, name: p.label, single: p.label.toLowerCase(), limit: 1, scale: p.scale, mass: p.mass, special: true };
+/** The passengers (animals or the bomb) as loadable pieces. Empty for cargo-only jobs. */
+export function passengersOf(job: Job): CargoDef[] {
+  return [...(job.special ? [job.special] : []), ...(job.animals ?? [])].map((p) => ({
+    id: p.shape,
+    shape: p.shape,
+    name: (p.count ?? 1) > 1 ? `${p.label}s` : p.label,
+    single: p.label.toLowerCase(),
+    limit: p.count ?? 1,
+    scale: p.scale,
+    mass: p.mass,
+    special: true,
+    ...(PET_NAMES[p.shape] ? { pet: PET_NAMES[p.shape] } : {}),
+  }));
 }
 
-/** Every piece the player must load, the passenger included. */
+/** The optional bonus crate every delivery offers. */
+export const bonusOf = (): CargoDef => ({
+  id: 'bonus',
+  shape: 'bonus',
+  name: 'Bonus crate',
+  single: 'bonus crate',
+  limit: 1,
+  scale: 0.5,
+  mass: 0.06,
+  bonus: true,
+});
+
+/** Every loadable piece of a job, in inventory order: cargo, passengers, then the bonus crate. */
+export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job), bonusOf()];
+
+/** How a piece is named in a sentence: "Toby the giraffe" or "the small carton". */
+export const called = (d: Pick<CargoDef, 'single' | 'pet'>): string => (d.pet ? `${d.pet} the ${d.single}` : `the ${d.single}`);
+
+/** The same, starting a sentence: "Toby the giraffe" or "The small carton". */
+export const calledCap = (d: Pick<CargoDef, 'single' | 'pet'>): string => {
+  const s = called(d);
+  return `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
+};
+
+/** The animals on board, leaving out the bomb. */
+export const animalsOf = (job: Job): CargoDef[] => passengersOf(job).filter((p) => p.shape !== 'bomb');
+
+/** Every piece the player must load, the passengers included. */
 export function totalPieces(job: Job): number {
-  return job.cargo.reduce((n, d) => n + d.limit, 0) + (job.special ? 1 : 0);
+  return [...job.cargo, ...passengersOf(job)].reduce((n, d) => n + d.limit, 0);
 }
 
-/** "7 pieces and a rabbit, 3.9 m bed" */
+/** "7 pieces and a rabbit, 3.9 m bed", or "4 pieces and 5 animals, 8.8 m bed" */
 export function describeJob(job: Job): string {
   const cargo = job.cargo.reduce((n, d) => n + d.limit, 0);
-  const passenger = job.special ? job.special.label.toLowerCase() : '';
-  const article = /^[aeiou]/.test(passenger) ? 'an' : 'a';
-  const load = passenger ? `${cargo} pieces and ${article} ${passenger}` : `${cargo} pieces`;
+  const riders = passengersOf(job);
+  const count = riders.reduce((n, d) => n + d.limit, 0);
+  const one = count === 1 ? (riders[0]?.single ?? '') : '';
+  const article = /^[aeiou]/.test(one) ? 'an' : 'a';
+  const load =
+    count > 1
+      ? `${cargo} pieces and ${count} animals`
+      : one
+        ? `${cargo} pieces and ${article} ${one}`
+        : `${cargo} pieces`;
   return `${load}, ${(job.w / 50).toFixed(1)} m bed`;
 }

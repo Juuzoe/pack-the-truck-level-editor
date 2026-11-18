@@ -31,6 +31,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a3 3 0 0 1-3 3M12 13v4M8 20h8M10 17h4" /></svg>
             <span>Leaderboard</span>
           </button>
+          <button id="sound" type="button" class="icon labelled" aria-label="Sound" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" /></svg>
+            <span>Sound</span>
+          </button>
           <button id="restart" type="button" class="icon labelled" aria-label="Reset this delivery">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" /></svg>
             <span>Reset</span>
@@ -44,13 +48,24 @@
       <div id="stage" class="stage">
         <div id="game-container"></div>
         <section id="result" class="result" aria-labelledby="result-title" hidden>
+          <div id="result-stars" class="stars" role="img" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" /></svg>
+          </div>
           <h2 id="result-title"></h2>
+          <p id="result-mission" class="mission" hidden></p>
           <p id="result-detail"></p>
-          <dl class="scores">
+          <dl id="result-scores" class="scores">
             <div><dt>Score</dt><dd id="result-points"></dd></div>
             <div><dt>Best</dt><dd id="result-best"></dd></div>
             <div><dt>Rank</dt><dd id="result-rank"></dd></div>
           </dl>
+          <ul id="result-stats" class="result-stats" hidden></ul>
+          <section id="result-reviews" class="reviews" aria-labelledby="reviews-title" hidden>
+            <h3 id="reviews-title">Passenger reviews</h3>
+            <ul></ul>
+          </section>
           <p id="result-note" class="muted"></p>
           <div id="result-actions" class="actions"></div>
         </section>
@@ -78,7 +93,10 @@
         </form>
       </header>
       <div id="board-body" class="board-body" aria-live="polite"></div>
-      <p class="muted">Each delivered piece scores up to 100 points, less any damage. Ties go to whoever got there first.</p>
+      <p class="muted">
+        Each delivered piece scores up to 100 points, less any damage, and the bonus crate adds up to 150. Ties go to
+        whoever got there first.
+      </p>
     </dialog>
 
     <script type="module" src="game.ts"></script>

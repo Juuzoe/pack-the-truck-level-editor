@@ -1,5 +1,8 @@
 import * as Phaser from 'phaser';
+import { bindSound } from './truck/sound';
 import { TruckScene, type View } from './truck/TruckScene';
+
+bindSound(document.getElementById('sound'));
 
 /** The prototype's two layouts: a wide desktop scene and a tall phone scene. */
 function pickView(): View {
@@ -13,7 +16,7 @@ const scene = new TruckScene(view);
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game-container',
-  backgroundColor: '#192527',
+  backgroundColor: '#56b4ec',
   width: view.W * view.dpr,
   height: view.H * view.dpr,
   scale: {
@@ -26,6 +29,11 @@ const game = new Phaser.Game({
   },
   scene: [scene],
 });
+
+// Only in `vite build --mode test`: lets a test drive the game loop directly, since a
+// background browser tab throttles requestAnimationFrame to almost nothing.
+declare const __TEST_HOOKS__: boolean;
+if (__TEST_HOOKS__) Object.assign(window, { __game: game, __scene: scene });
 
 // The stage shrinks once the inventory and stats fill in (and on any layout change),
 // which a window resize event does not report. Refit the canvas whenever it changes.

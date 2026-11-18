@@ -1,5 +1,5 @@
 import type * as Phaser from 'phaser';
-import type { Job } from '../../shared/levels';
+import { animalsOf, calledCap, type Job } from '../../shared/levels';
 import { M, meta, type Body, type BodyOptions } from './core';
 
 export type Bed = { f: number; cw: number; ch: number; ox: number; oy: number; left: number; right: number };
@@ -29,9 +29,9 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   const box = (x: number, y: number, w: number, h: number, color: string, opts: BodyOptions = {}) =>
     addBody(world, M.Bodies.rectangle(x, y, w, h, { isStatic: true, friction: 0.75, restitution: 0.05, ...opts }), color);
 
-  const floor = box(ox, oy + 9 * f, cw + 4 * f, 18 * f, '#638a82', { friction: 0.12 });
+  const floor = box(ox, oy + 9 * f, cw + 4 * f, 18 * f, '#5aa6a0', { friction: 0.12 });
   floor.frictionStatic = 0.3;
-  const front = box(right + 5 * f, oy - ch / 2, 10 * f, ch, '#638a82', { friction: 0.2 });
+  const front = box(right + 5 * f, oy - ch / 2, 10 * f, ch, '#5aa6a0', { friction: 0.2 });
   const walls: Body[] = [floor, front];
   const features: Body[] = [];
   const hints: string[] = [];
@@ -52,8 +52,8 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   const profile = level % 8;
   const matAt = profile === 2 ? 0.27 : profile === 7 ? 0.76 : profile % 2 ? 0.28 : 0.76;
   fixture('grip', left + cw * matAt, oy - 2 * f, cw * (profile === 2 ? 0.45 : 0.5), 4 * f);
-  const animal = job.special && job.special.shape !== 'bomb';
-  hints.push(animal ? 'The green mat grips cargo and calms an animal standing on it.' : 'The green mat stops cargo from sliding.');
+  const animals = animalsOf(job);
+  hints.push(animals.length ?'The green mat grips cargo and calms an animal standing on it.' : 'The green mat stops cargo from sliding.');
 
   if ([0, 3, 5].includes(profile)) {
     fixture('arch', left + cw * 0.53, oy - 8 * f, Math.min(36, job.w * 0.18) * f, 16 * f);
@@ -76,15 +76,24 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   }
 
   if (job.roof) {
-    walls.push(box(ox, oy - ch - 5 * f, cw + 10 * f, 10 * f, '#638a82', { friction: 0.2 }));
+    walls.push(box(ox, oy - ch - 5 * f, cw + 10 * f, 10 * f, '#5aa6a0', { friction: 0.2 }));
     hints.unshift('The roof is fixed, so turn tall pieces on their side.');
   }
 
   // Most important first: on phones the hint is clamped to three lines.
+  if (job.cargo.some((d) => d.shape === 'oil')) hints.unshift('If the oil bottle breaks, the floor around it turns slippery.');
+  if (job.light) hints.unshift('A traffic light turns red on the way: the truck brakes hard, then pulls away fast.');
+  const first = animals[0];
   if (job.special?.shape === 'bomb') hints.unshift('The bomb goes off if it takes a hard hit.');
-  else if (job.special) {
-    hints.unshift(`The ${job.special.label.toLowerCase()} stays put while you pack and starts moving once you drive. Leave it some room.`);
+  else if (animals.length > 1) {
+    hints.unshift('The animals stay put while you pack and start moving once you drive. Leave them some room.');
+  } else if (first?.shape === 'sloth') {
+    hints.unshift(`${calledCap(first)} sleeps through the ride unless something lands on it or the truck shakes hard. Then it gets grumpy.`);
+  } else if (first) {
+    hints.unshift(`${calledCap(first)} stays put while you pack and starts moving once you drive. Leave it some room.`);
   }
+  // A special mission comes before everything else.
+  if (job.mission) hints.unshift(job.mission.goal);
 
   return { walls, features, hints };
 }

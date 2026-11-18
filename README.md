@@ -2,7 +2,11 @@
 
 A physics packing game for Reddit, built with Devvit Web for Reddit's Game of the Day hackathon.
 
-Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 12 deliveries uses a different truck. Seven carry an animal, from a rabbit to an elephant, and one carries a bomb that goes off on a hard hit.
+Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 16 deliveries uses a different truck. The last three are special missions: get a wedding cake there in one piece, keep all four of Daisy the duck's ducklings on board, and don't crack a glass aquarium full of fish. Eight carry animals, from a rabbit to an elephant, and the second carries five at once. One carries a bomb that goes off on a hard hit. Every delivery also offers an optional bonus crate worth 150 points.
+
+The animals have names (Cody the elephant, Toby the giraffe) and react to the ride by size: small ones wobble, squash and leap on bumps, while big ones barely sway and shake the bed when they step. They panic with their mouths open near the open back and yelp when they fall out, but they never get hurt: they land on the road and run after the truck, offended. Those that arrive dance. Mo the sloth sleeps until something lands on it or the truck shakes hard, then climbs the stacks or throws cargo out. Some routes have a traffic light that makes the truck brake hard and pull away fast, and an oil bottle that breaks leaves a slippery puddle. Sound can be switched off in the header.
+
+In the Reddit post, every best score keeps a recording of the ride that others can watch from the leaderboard. After a delivery the passengers leave reviews of the ride, and the closest call is called out ("Close call: Toby the giraffe held on 3 pixels from the edge."). The result card also shows how often other drivers in the subreddit lost the same pieces, how you rank against them, how much the subreddit has delivered together, and a button to post your result as a comment.
 
 Every delivered piece scores up to 100 points, less any damage. Each delivery has its own leaderboard in the Reddit post. Outside Reddit the game keeps your best scores in the browser.
 

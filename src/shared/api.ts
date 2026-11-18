@@ -1,8 +1,12 @@
+import { isReplay, type Replay } from './replay.ts';
+
 export type LeaderboardEntry = {
   rank: number;
   username: string;
   points: number;
   delivered: number;
+  /** A recorded ride of this best score can be watched. */
+  replay?: boolean;
 };
 
 export type Leaderboard = {
@@ -15,9 +19,26 @@ export type Leaderboard = {
   you: LeaderboardEntry | null;
 };
 
+/** Of all runs of a level in this subreddit, how many lost or broke at least one piece of each kind. */
+export type PieceStat = { id: string; lost: number; broken: number };
+export type RunStats = { runs: number; pieces: PieceStat[] };
+
+/** The subreddit's totals across every delivery. */
+export type Community = { subreddit: string; delivered: number; runs: number };
+
 export type LeaderboardResponse = { type: 'leaderboard'; leaderboard: Leaderboard };
 
-export type ScoreResponse = { type: 'score'; improved: boolean; leaderboard: Leaderboard };
+export type ScoreResponse = {
+  type: 'score';
+  improved: boolean;
+  leaderboard: Leaderboard;
+  stats: RunStats;
+  community: Community;
+};
+
+export type ReplayResponse = { type: 'replay'; username: string; replay: Replay };
+
+export type CommentResponse = { type: 'comment' };
 
 export type ErrorResponse = { status: 'error'; message: string };
 
@@ -25,7 +46,14 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function isEntry(v: unknown): v is LeaderboardEntry {
-  return isRecord(v) && isNumber(v.rank) && typeof v.username === 'string' && isNumber(v.points) && isNumber(v.delivered);
+  return (
+    isRecord(v) &&
+    isNumber(v.rank) &&
+    typeof v.username === 'string' &&
+    isNumber(v.points) &&
+    isNumber(v.delivered) &&
+    (v.replay === undefined || typeof v.replay === 'boolean')
+  );
 }
 
 export function isLeaderboard(v: unknown): v is Leaderboard {
@@ -40,12 +68,36 @@ export function isLeaderboard(v: unknown): v is Leaderboard {
   );
 }
 
+const isPieceStat = (v: unknown): v is PieceStat =>
+  isRecord(v) && typeof v.id === 'string' && isNumber(v.lost) && isNumber(v.broken);
+
+export const isRunStats = (v: unknown): v is RunStats =>
+  isRecord(v) && isNumber(v.runs) && Array.isArray(v.pieces) && v.pieces.every(isPieceStat);
+
+export const isCommunity = (v: unknown): v is Community =>
+  isRecord(v) && typeof v.subreddit === 'string' && isNumber(v.delivered) && isNumber(v.runs);
+
 export function isLeaderboardResponse(v: unknown): v is LeaderboardResponse {
   return isRecord(v) && v.type === 'leaderboard' && isLeaderboard(v.leaderboard);
 }
 
 export function isScoreResponse(v: unknown): v is ScoreResponse {
-  return isRecord(v) && v.type === 'score' && typeof v.improved === 'boolean' && isLeaderboard(v.leaderboard);
+  return (
+    isRecord(v) &&
+    v.type === 'score' &&
+    typeof v.improved === 'boolean' &&
+    isLeaderboard(v.leaderboard) &&
+    isRunStats(v.stats) &&
+    isCommunity(v.community)
+  );
+}
+
+export function isReplayResponse(v: unknown): v is ReplayResponse {
+  return isRecord(v) && v.type === 'replay' && typeof v.username === 'string' && isReplay(v.replay);
+}
+
+export function isCommentResponse(v: unknown): v is CommentResponse {
+  return isRecord(v) && v.type === 'comment';
 }
 
 export function errorMessage(v: unknown): string | null {

@@ -12,7 +12,7 @@ export type Pair = {
   bodyB: Body;
   isActive: boolean;
   isSensor: boolean;
-  collision: { normal: Vec; depth: number };
+  collision: { normal: Vec; depth: number; supports?: Vec[] };
   friction: number;
   frictionStatic: number;
   restitution: number;
@@ -37,6 +37,42 @@ export type Brain = {
   progress?: number;
   label?: string;
   jumped?: boolean;
+  /** 0 calm to 1 terrified: near the open back, hanging over it, or falling. */
+  fear?: number;
+  /** Last gait phase, to find the moment a heavy foot comes down. */
+  gait?: number;
+  /** The piece a grumpy sloth is about to throw. */
+  victim?: Body | null;
+  /** When a woken sloth calms down and goes back to sleep. */
+  awakeUntil?: number;
+  thrown?: boolean;
+};
+
+/** A piece that left the truck, moving along the road outside the physics world. */
+export type Runner = {
+  /** Road-frame position and velocity: u along the route, v down. */
+  u: number;
+  v: number;
+  vu: number;
+  vv: number;
+  /** Angle in the road frame. */
+  a: number;
+  /** Centre to the bottom of the piece. */
+  foot: number;
+  landed: boolean;
+};
+
+/** Springs that make an animal's body react to the ride. */
+export type Lively = {
+  vx: number;
+  vy: number;
+  /** Upright angle the animal is easing towards, before the wobble. */
+  base: number;
+  tilt: number;
+  tiltV: number;
+  /** Positive is squashed flat, negative is stretched tall. */
+  squash: number;
+  squashV: number;
 };
 
 /** Game data stored on `body.plugin`, as in the original prototype. */
@@ -69,15 +105,46 @@ export type Meta = {
   justSpawned?: boolean;
   trunkDraw?: Vec[];
   surface?: string;
+  /** Animal size from 0 (rabbit) to 1 (elephant), on a log scale of mass. */
+  heft?: number;
+  lively?: Lively;
+  /** performance.now() when this animal starts its delivery dance. */
+  dancing?: number;
+  /** Splashed by a broken oil bottle: slippery against everything. */
+  oily?: boolean;
+  /** Set once the piece has left the truck and is on (or above) the road. */
+  runner?: Runner;
+  /** Replay only: the recorded fear and mood, since there is no brain. */
+  fear?: number;
+  mood?: number;
+  /** The aquarium's water surface tilt and its rate of change. */
+  slosh?: number;
+  sloshV?: number;
+  /** What happened to this piece on the drive, for reviews and the close-call stat. */
+  trip?: Trip;
+};
+
+export type Trip = {
+  /** Steps on the road, and of those, steps spent scared or calm on the mat. */
+  ticks: number;
+  scared: number;
+  calm: number;
+  /** Ever stood in oil or water, or got splashed. */
+  slid: boolean;
+  /** Times a sloth was woken up. */
+  woke: number;
+  /** The nearest it came to the open back, in bed units (50 per metre). */
+  closest: number;
 };
 
 export const meta = (b: Body): Meta => b.plugin;
 
 export const C = {
   bg: '#192527',
+  ink: '#17132b',
   text: '#edf1e8',
   muted: '#9db0ae',
-  gold: '#efc881',
+  gold: '#ffcb47',
   mint: '#a7d9bc',
   red: '#ee8c7a',
   blue: '#8ebbd2',

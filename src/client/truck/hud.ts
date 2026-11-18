@@ -11,6 +11,18 @@ export function say(s: string): void {
   el('msg').textContent = s;
 }
 
+/** A colour for each status chip, read from its text: losses red, a full load green. */
+function statKind(s: string): string {
+  if (/^(Lost|Broken) [1-9]/.test(s)) return 'bad';
+  const loaded = /^Loaded (\d+) of (\d+)$/.exec(s);
+  if (loaded && loaded[1] === loaded[2]) return 'good';
+  if (s.startsWith('Route')) return 'route';
+  if (s.startsWith('Bonus')) return 'bonus';
+  if (s.startsWith('Mission')) return 'mission';
+  if (s === 'Replay' || s === 'Paused') return 'tag';
+  return '';
+}
+
 export function status(...items: string[]): void {
   const host = el('stats');
   const text = items.join('|');
@@ -19,11 +31,58 @@ export function status(...items: string[]): void {
   host.replaceChildren(
     ...items.map((s) => {
       const item = document.createElement('span');
-      item.className = 'stat';
+      const kind = statKind(s);
+      item.className = kind ? `stat ${kind}` : 'stat';
+      const route = /^Route (\d+)%/.exec(s);
+      if (route) item.style.setProperty('--p', `${route[1]}%`);
       item.textContent = s;
       return item;
     })
   );
+}
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** Counts a number up to its value, so the score lands with a little drama. */
+function countUp(node: HTMLElement, to: number, suffix: string): void {
+  const done = () => (node.textContent = `${to}${suffix}`);
+  if (reducedMotion() || to <= 0) {
+    done();
+    return;
+  }
+  const start = performance.now();
+  const ms = 900;
+  const tick = () => {
+    if (!node.isConnected) return;
+    const t = Math.min(1, (performance.now() - start) / ms);
+    const eased = 1 - (1 - t) ** 3;
+    node.textContent = `${Math.round(to * eased)}${suffix}`;
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  tick();
+  // In a background tab animation frames may never come; land on the real number anyway.
+  window.setTimeout(done, ms + 200);
+}
+
+/** Paper confetti over the stage, for a three-star delivery. */
+function celebrate(): void {
+  if (reducedMotion()) return;
+  const colors = ['#ffcb47', '#ff7b5c', '#5cc8ff', '#84d977', '#e86bb0', '#fff4df'];
+  const layer = document.createElement('div');
+  layer.className = 'confetti';
+  layer.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 36; i++) {
+    const piece = document.createElement('i');
+    piece.style.left = `${(i * 37) % 100}%`;
+    piece.style.background = colors[i % colors.length] ?? '#ffcb47';
+    piece.style.setProperty('--d', `${(i % 9) * 0.07}s`);
+    piece.style.setProperty('--t', `${1.4 + (i % 5) * 0.18}s`);
+    piece.style.setProperty('--x', `${((i * 53) % 120) - 60}px`);
+    piece.style.setProperty('--r', `${360 + ((i * 97) % 540)}deg`);
+    layer.append(piece);
+  }
+  el('stage').append(layer);
+  window.setTimeout(() => layer.remove(), 2800);
 }
 
 export function hint(text: string): void {
@@ -38,9 +97,15 @@ export function level(index: number, count: number, name: string, details: strin
 
 export function reset(): void {
   el('inventory').replaceChildren();
+  showInventory(true);
   setControls([]);
   hideResult();
   say('');
+}
+
+/** Hides the cargo list altogether, for example while a replay plays. */
+export function showInventory(show: boolean): void {
+  el('inventory').hidden = !show;
 }
 
 /** The cargo list only does something while packing; otherwise it is dimmed and skipped by Tab. */
@@ -135,24 +200,97 @@ export type ResultView = {
   best: string;
   rank: string;
   note: string;
+  /** Short lines about how other drivers did, shown once the server answers. */
+  stats: string[];
   actions: Control[];
+  /** 0 to 3 stars; leave out for a card without a rating. */
+  stars?: number;
+  /** A special mission's outcome, shown as a banner under the title. */
+  mission?: { done: boolean; text: string };
+  /** What the passengers thought of the ride, out of five stars. */
+  reviews?: { who: string; stars: number; quote: string }[];
+  /** The score as numbers, so it can count up. `points` is used when this is missing. */
+  score?: { points: number; max: number };
 };
 
 export function showResult(view: ResultView): void {
   el('result-title').textContent = view.title;
   el('result-detail').textContent = view.detail;
+  el('result-scores').hidden = false;
+  const stars = el('result-stars');
+  stars.hidden = view.stars === undefined;
+  if (view.stars !== undefined) {
+    const n = view.stars;
+    stars.setAttribute('aria-label', `${n} of 3 stars`);
+    stars.querySelectorAll('svg').forEach((s, i) => s.classList.toggle('on', i < n));
+  }
+  const mission = el('result-mission');
+  mission.hidden = !view.mission;
+  mission.textContent = view.mission?.text ?? '';
+  mission.className = `mission ${view.mission?.done ? 'done' : 'failed'}`;
+  renderReviews(view.reviews ?? []);
   updateResult(view);
+  if (view.score) countUp(el('result-points'), view.score.points, ` of ${view.score.max}`);
+  // Replay the pop-in each time the card opens.
+  const card = el('result');
+  card.style.animation = 'none';
+  void card.offsetWidth;
+  card.style.animation = '';
+  if (view.stars === 3) celebrate();
   const actions = view.actions.map(makeButton);
   el('result-actions').replaceChildren(...actions);
   el('result').hidden = false;
   actions[0]?.focus({ preventScroll: true });
 }
 
-export function updateResult(view: Partial<Pick<ResultView, 'points' | 'best' | 'rank' | 'note'>>): void {
+export function updateResult(view: Partial<Pick<ResultView, 'points' | 'best' | 'rank' | 'note' | 'stats'>>): void {
   if (view.points !== undefined) el('result-points').textContent = view.points;
   if (view.best !== undefined) el('result-best').textContent = view.best;
   if (view.rank !== undefined) el('result-rank').textContent = view.rank;
   if (view.note !== undefined) el('result-note').textContent = view.note;
+  if (view.stats !== undefined) {
+    const list = el('result-stats');
+    list.replaceChildren(
+      ...view.stats.map((s) => {
+        const li = document.createElement('li');
+        li.textContent = s;
+        return li;
+      })
+    );
+    list.hidden = !view.stats.length;
+  }
+}
+
+function renderReviews(reviews: NonNullable<ResultView['reviews']>): void {
+  const host = el('result-reviews');
+  host.hidden = !reviews.length;
+  const list = host.querySelector('ul');
+  if (!list) return;
+  list.replaceChildren(
+    ...reviews.map((r) => {
+      const li = document.createElement('li');
+      const head = document.createElement('div');
+      head.className = 'review-head';
+      const who = document.createElement('b');
+      who.textContent = r.who;
+      const stars = document.createElement('span');
+      stars.className = 'review-stars';
+      stars.setAttribute('role', 'img');
+      stars.setAttribute('aria-label', `${r.stars} of 5 stars`);
+      stars.textContent = '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars);
+      head.append(who, stars);
+      const quote = document.createElement('q');
+      quote.textContent = r.quote;
+      li.append(head, quote);
+      return li;
+    })
+  );
+}
+
+/** A plain card for the end of a replay: title, one line and actions, no scores. */
+export function showMessageCard(title: string, detail: string, actions: Control[]): void {
+  showResult({ title, detail, points: '', best: '', rank: '', note: '', stats: [], reviews: [], actions });
+  el('result-scores').hidden = true;
 }
 
 /** Swaps the result actions, keeping keyboard focus on the same action if it survives. */
