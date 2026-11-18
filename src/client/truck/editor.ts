@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { called } from '../../shared/levels';
 import { M, bodyAt, clamp, hits, meta, setSensor, type Body, type Pair, type Vec } from './core';
-import { inventory, say, type Inventory } from './hud';
+import { inventory, say, type Inventory, type InventoryItem } from './hud';
 import { shapeIcon } from './shapes';
 
 export type PartDef = {
@@ -22,6 +22,8 @@ export type PartDef = {
 type EditorOptions = {
   world: Phaser.Physics.Matter.World;
   definitions: PartDef[];
+  tools?: (InventoryItem & { onPick: () => void })[];
+  onChooseCargo?: () => void;
   /** Where new pieces may be dropped: [minX, minY, maxX, maxY]. */
   bounds: readonly [number, number, number, number];
   /** Where a piece placed from the keyboard appears. */
@@ -57,14 +59,17 @@ export class Editor {
   constructor(private readonly o: EditorOptions) {
     this.chosen = o.definitions[0]?.id ?? '';
     this.inv = inventory(
-      o.definitions.map((d) => ({
+      [...o.definitions.map((d) => ({
         id: d.id,
         name: d.name,
         note: d.note,
         icon: shapeIcon(d.shape),
         count: () => d.limit - this.count(d.id),
-      })),
+      })), ...(o.tools ?? [])],
       (id) => {
+        const tool = o.tools?.find(t => t.id === id);
+        if (tool) { tool.onPick(); return; }
+        o.onChooseCargo?.();
         this.chosen = id;
         this.selected = null;
         const d = this.def(id);
@@ -91,6 +96,8 @@ export class Editor {
   private count(id: string): number {
     return this.bodies.filter((b) => meta(b).kind === id).length;
   }
+
+  refreshInventory(): void { this.inv.update(); }
 
   private changed(): void {
     this.inv.update();

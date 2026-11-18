@@ -32,18 +32,19 @@ export function defaultItemSettings(id: string): ItemSettings {
   if (!d) throw new Error(`Unknown item: ${id}`);
   const fragile = ['lamp', 'plant', 'oil', 'cake', 'aquarium', 'glass'].includes(d.shape);
   return {
-    weight: d.mass, score: d.shape === 'gravityorb' ? 0 : d.bonus ? BONUS_POINTS : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
+    weight: d.mass, score: ['gravityorb', 'glue'].includes(d.shape) ? 0 : d.bonus ? BONUS_POINTS : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
     size: 1, maxHealth: 100, resistance: id === 'medium' ? 1.8 : id === 'suitcase' ? 1.6 : id === 'cake' ? 0.675 : id === 'aquarium' ? 0.9 : 1.2,
     safeImpact: d.shape === 'glass' ? GLASS_IMPACT : 3, impactDamage: 9, friction: d.shape === 'ice' ? ICE_FRICTION : 0.55, staticFriction: d.shape === 'ice' ? 0 : 0.8, bounce: d.shape === 'ice' || d.shape === 'glass' ? 0 : 0.06,
     airDrag: ANIMALS.has(d.shape) ? 0.04 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
     pullRadius: 145, pullStrength: 0.00003,
     explosionRadius: 130, explosionDamage: 45, explosionPush: 0.006,
-    anchored: d.shape === 'statue', shatterOnImpact: d.shape === 'glass',
+    anchored: false, shatterOnImpact: d.shape === 'glass',
     fragile, invulnerable: ANIMALS.has(d.shape) || d.shape === 'statue', explosive: d.shape === 'bomb',
   };
 }
 /** Value grows with the footprint of this level's item, including custom size. */
 export function itemBasePoints(d: CargoDef, settings = defaultItemSettings(d.id)): number {
+  if (d.shape === 'glue') return 0;
   if (d.bonus) return Math.round(settings.score * settings.size ** 2);
   const standard = ITEM_CATALOG.get(d.id);
   return Math.round(settings.score * (d.scale / (standard?.scale ?? d.scale)) ** 2 * settings.size ** 2);

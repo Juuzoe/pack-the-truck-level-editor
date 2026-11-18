@@ -86,7 +86,7 @@ const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
 const NOTES: Record<string, string> = {
-  ice: 'Extremely slippery', glass: 'Breaks on the first impact', statue: 'Locks to the truck when driving', gravityorb: 'Gently pulls nearby cargo',
+  ice: 'Extremely slippery', glass: 'Breaks on the first impact', statue: 'Extremely heavy, but can slide and topple', gravityorb: 'Gently pulls nearby cargo',
   bomb: 'Goes off on a hard hit',
   sloth: 'Sleeps until disturbed',
   duckling: 'Follows Daisy',
@@ -241,7 +241,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   let closePreview: () => void = () => {};
   const showRoute = () => { closePreview(); closePreview = openRoutePreview(job, road, f, pieceDefs.find(d => d.bonus)?.name ?? 'Special cargo'); };
   const replayGrip = () => ({ pieces: ed.bodies.flatMap((b, i) => meta(b).gripCoated ? [i] : []), floor: floorGel.map(x => (x - left) / f) });
-  const defs: PartDef[] = pieceDefs.map((d) => ({
+  const defs: PartDef[] = pieceDefs.filter(d => d.shape !== 'glue').map((d) => ({
     id: d.id,
     name: d.pet ? calledCap(d) : d.name,
     single: d.single,
@@ -286,6 +286,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const ed = new Editor({
     world,
     definitions: defs,
+    tools: job.glue ? [{ id: 'bonus_glue', name: 'Bonus glue', note: 'Optional helper. Coat cargo or the floor. No points.',
+      icon: '<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M32 6h16l-2 18H34Z" fill="#e8755c"/><path d="M24 25h32l8 44H16Z" fill="#ffc137" stroke="#29233e" stroke-width="3"/><path d="M29 41h22v15H29Z" fill="#fff1c6"/><path d="M36 17h8" stroke="#29233e" stroke-width="3"/></svg>',
+      count: () => Math.max(0, gel.applications - gelUsed), emptyLabel: 'Used up', onPick: toggleGel }] : [],
+    onChooseCargo: () => { gelMode = false; },
     bounds: [left + 8 * f, oy - ch + 4 * f, right - 8 * f, oy - 4 * f],
     dropPoint: { x: ox, y: oy - ch * 0.7 },
     obstacles: walls,
@@ -443,11 +447,11 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   let controls = new Map<string, HTMLButtonElement>();
   function planControls(): void {
     hud.setPacking(true);
+    ed.refreshInventory();
     controls = hud.setControls([
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
       { key: 'route', label: 'View route', onClick: showRoute },
-      ...(job.glue ? [{ key: 'gel', label: gelMode ? 'Cancel glue' : `Glue (${Math.max(0, gel.applications - gelUsed)} left)`, pressed: gelMode, onClick: toggleGel }] : []),
       { key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) },
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
@@ -521,7 +525,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       editor: ed,
       cargo: job.cargo.map(d => ({ ...d, scale: d.scale * itemSettings(d.id).size })),
       passengers: passengers.map(d => ({ ...d, scale: d.scale * itemSettings(d.id).size })),
-      optional: pieceDefs.filter((d) => d.bonus),
+      optional: pieceDefs.filter((d) => d.bonus && d.shape !== 'glue'),
       walls,
       bed,
       ...(job.mission ? { precious: job.mission.piece } : {}),
@@ -1618,6 +1622,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       if (b && o.grip) { meta(b).gripCoated = true; gelUsed++; }
       if (b && meta(b).animal) M.Body.setAngle(b, 0);
     }
+    ed.refreshInventory();
   }
 
   if (watch && !replayOk) {

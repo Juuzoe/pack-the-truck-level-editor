@@ -13,7 +13,7 @@ void test('every route offers a special bonus that differs from its required loa
     assert.equal(bonus.limit, 1);
     assert.equal(ordinary.has(bonus.shape), false, job.name);
     assert.ok(!piecesOf(job).some(d => !d.bonus && d.shape === bonus.shape), job.name);
-    assert.equal(itemBasePoints(bonus), bonus.shape === 'gravityorb' ? 0 : BONUS_POINTS);
+    assert.equal(itemBasePoints(bonus), ['gravityorb', 'glue'].includes(bonus.shape) ? 0 : BONUS_POINTS);
   }
 });
 
@@ -21,11 +21,11 @@ void test('special behaviours and testing values are defined for ordinary and bo
   assert.equal(defaultItemSettings('ice').friction, ICE_FRICTION);
   assert.ok(defaultItemSettings('ice').friction < defaultItemSettings('oil').friction);
   assert.equal(defaultItemSettings('glass').shatterOnImpact, true);
-  assert.equal(defaultItemSettings('statue').anchored, true);
+  assert.equal(defaultItemSettings('statue').anchored, false);
   assert.equal(defaultItemSettings('gravityorb').pullRadius, 145);
   assert.equal(defaultItemSettings('bonus_ice').friction, ICE_FRICTION);
   assert.equal(defaultItemSettings('bonus_glass').shatterOnImpact, true);
-  assert.equal(defaultItemSettings('bonus_statue').anchored, true);
+  assert.equal(defaultItemSettings('bonus_statue').anchored, false);
   assert.ok(PUSH_WINDUP_TICKS >= 42);
 });
 
@@ -60,5 +60,26 @@ void test('default black hole pull is one quarter of the previous strength', () 
     assert.ok(Math.abs(pull.x - previous.x * 0.25) < 1e-12);
     assert.equal(pull.y, 0);
     assert.deepEqual(gravityPull(200, 0, settings.pullRadius, settings.pullStrength), { x: 0, y: 0 });
+  }
+});
+
+void test('glue occupies the optional bonus slot only on supplied routes', () => {
+  for (const job of JOBS) {
+    const bonus = bonusOf(job);
+    assert.equal(bonus.shape === 'glue', !!job.glue);
+    if (!job.glue) continue;
+    assert.equal(bonus.bonus, true);
+    assert.equal(itemBasePoints(bonus), 0);
+    assert.ok(!job.cargo.some(d => d.shape === 'glue'));
+  }
+});
+
+void test('statues are compact and very heavy but use dynamic physics', () => {
+  for (const job of JOBS) for (const d of piecesOf(job).filter(d => d.shape === 'statue')) {
+    const settings = defaultItemSettings(d.id);
+    assert.equal(settings.weight, 60);
+    assert.equal(settings.anchored, false);
+    assert.ok(d.scale <= (d.bonus ? 0.36 : 0.58));
+    assert.ok(settings.weight > defaultItemSettings('elephant').weight);
   }
 });
