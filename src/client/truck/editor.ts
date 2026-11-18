@@ -350,6 +350,11 @@ export class Editor {
     return true;
   }
 
+  /** The kind's plural name in a sentence: "small cartons". */
+  pluralName(b: Body): string {
+    return this.def(meta(b).kind)?.name.toLowerCase() ?? 'pieces';
+  }
+
   /** Whether a piece is optional, like the bonus crate. */
   isOptional(b: Body): boolean {
     return !!this.def(meta(b).kind)?.optional;

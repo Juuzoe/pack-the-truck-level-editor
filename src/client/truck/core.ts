@@ -73,6 +73,8 @@ export type Lively = {
   /** Positive is squashed flat, negative is stretched tall. */
   squash: number;
   squashV: number;
+  /** Which way it rocks on a vertical jolt: 1 or -1. */
+  side: number;
 };
 
 /** Game data stored on `body.plugin`, as in the original prototype. */
@@ -122,6 +124,8 @@ export type Meta = {
   sloshV?: number;
   /** What happened to this piece on the drive, for reviews and the close-call stat. */
   trip?: Trip;
+  /** A bit of a broken piece: physical for a moment, never counted as cargo. */
+  debris?: boolean;
 };
 
 export type Trip = {
@@ -135,6 +139,8 @@ export type Trip = {
   woke: number;
   /** The nearest it came to the open back, in bed units (50 per metre). */
   closest: number;
+  /** Whether it was asleep when it fell out (the sloth). */
+  asleep?: boolean;
 };
 
 export const meta = (b: Body): Meta => b.plugin;

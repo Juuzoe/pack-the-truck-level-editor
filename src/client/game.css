@@ -22,6 +22,8 @@
   --sky: #5cc8ff;
   --leaf: #84d977;
   --focus: #5cc8ff;
+  /* Sky blue is too pale against the cream cards (1.7:1); this blue keeps the ring above 5:1 there. */
+  --focus-on-paper: #1f5fc4;
   --tap: 44px;
   --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Arial Rounded MT Bold', 'Segoe UI', system-ui, -apple-system, Roboto,
     sans-serif;
@@ -80,6 +82,26 @@ button:focus-visible,
 canvas:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
+}
+
+.result,
+dialog {
+  --focus: var(--focus-on-paper);
+}
+
+/*
+ * The canvas fills the stage's height, so a ring around it is clipped by the stage and sits on
+ * sky of the same blue. Ring the whole stage instead, on the dark page where it shows.
+ */
+@supports selector(:has(*)) {
+  canvas:focus-visible {
+    outline: none;
+  }
+
+  .stage:has(canvas:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
 }
 
 button.primary {
@@ -228,25 +250,41 @@ h1 {
   color: var(--ink);
 }
 
-/* The route chip fills with a thin progress bar along its bottom edge. */
+/*
+ * The route chip fills with a thin progress bar along its bottom edge. It is wide enough for
+ * "Route 100%" from the start, so the chips after it don't shift as the number grows.
+ */
 .stat.route {
+  min-width: 7.7em;
+  text-align: center;
   background-image: linear-gradient(var(--sky), var(--sky));
   background-size: var(--p, 0%) 4px;
   background-position: left bottom;
   background-repeat: no-repeat;
 }
 
+/*
+ * A scroller clips whatever pokes out of it, so the padding leaves room for a card's focus ring
+ * (6 px) and its lift, and the negative margin keeps the cards where they were.
+ */
 .inventory {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 4px 3px 4px;
+  padding: 8px 8px;
+  margin: -4px -5px;
   scrollbar-width: thin;
+  scrollbar-color: var(--raised-hover) transparent;
   flex: none;
 }
 
 .inventory[inert] {
   opacity: 0.55;
+}
+
+/* Put away while driving and on the result card: the truck gets the room. */
+.inventory.stowed {
+  display: none;
 }
 
 .part {
@@ -336,10 +374,36 @@ h1 {
   border: 3px solid var(--ink);
   border-radius: 16px;
   overflow: hidden;
-  /* Matches the scene's sky and grass where the canvas leaves a margin. */
-  background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #cfe9c5 62%, #a3d38a 100%);
+  /*
+   * The canvas keeps its aspect ratio, so the stage shows beside it. These stops continue the
+   * scene's edge: its sky gradient, then grass from where the mountains meet it (73% of the
+   * height in the wide scene). The phone scene has its own stops below.
+   */
+  background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #d0eff4 73%, #c2e3b4 73%, #a4d48b 100%);
   box-shadow: 0 5px 0 var(--ink);
   margin-bottom: 5px;
+}
+
+/*
+ * On the road the camera rises with the truck in both scenes: the grass meets the sky at 72%
+ * and the road, with darker grass under it, runs at about 67% to 87%.
+ */
+#app:has(.inventory.stowed, .inventory[hidden]) .stage {
+  background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #d0eff4 72%, #c3e3b5 72%, #b9dfa9 76%, #79b55a 76%);
+}
+
+/* Dims the stage beside the canvas while paused, in the same ink wash the scene draws. */
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(23 19 43 / 0.45);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#app:has(.controls button[data-key='pause'][aria-pressed='true']) .stage::before {
+  opacity: 1;
 }
 
 #game-container {
@@ -364,6 +428,8 @@ h1 {
   max-height: calc(100% - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(23 19 43 / 0.35) transparent;
   border: 3px solid var(--ink);
   border-radius: 18px;
   background: var(--paper);
@@ -389,6 +455,11 @@ h1 {
 
 .result .muted {
   color: var(--ink-soft);
+}
+
+/* An empty note would still take a gap in the card's column. */
+.result p:empty {
+  display: none;
 }
 
 .stars {
@@ -446,6 +517,11 @@ h1 {
   background: #fff;
 }
 
+/* The score is the headline figure: it gets the sun sticker. */
+.scores div:first-child {
+  background: var(--sun);
+}
+
 .scores dt {
   font-size: 12px;
   font-weight: 700;
@@ -456,14 +532,46 @@ h1 {
   margin: 0;
   font-size: 19px;
   font-weight: 800;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
 }
 
+/* "of 950" after the number, and words such as "Not ranked" in place of one. */
+.scores dd small {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.scores dd.word {
+  font-size: 15px;
+  line-height: 1.66;
+  white-space: nowrap;
+}
+
+/*
+ * The actions are pinned to the bottom of the card, so Try again stays in reach however long the
+ * card gets. They bleed over the card's side and bottom padding; hud.ts adds `more` while
+ * content is hidden underneath, which draws their top edge.
+ */
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
+  margin: 4px -18px -12px;
+  padding: 8px 18px 8px;
+  position: sticky;
+  /* Sticky offsets count from inside the card's padding: this one reaches its bottom edge. */
+  bottom: -12px;
+  z-index: 1;
+  background: var(--paper);
+  border-top: 2px solid transparent;
+}
+
+.result.more .actions {
+  border-top-color: rgb(23 19 43 / 0.18);
+  box-shadow: 0 -10px 14px -10px rgb(23 19 43 / 0.35);
 }
 
 .scores[hidden],
@@ -539,10 +647,25 @@ h1 {
   gap: 8px;
 }
 
+/* Outlined like the big stars: gold on white alone was 2:1, too faint to read the rating. */
 .review-stars {
-  color: #e7a91c;
-  letter-spacing: 1px;
-  white-space: nowrap;
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  align-self: center;
+}
+
+.review-stars svg {
+  width: 15px;
+  height: 15px;
+  fill: #e3d9c5;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+.review-stars svg.on {
+  fill: var(--sun);
 }
 
 .reviews q {
@@ -571,7 +694,12 @@ h1 {
   animation: confetti-fall var(--t, 1.8s) cubic-bezier(0.3, 0.6, 0.5, 1) var(--d, 0s) both;
 }
 
+/*
+ * The hint and the message never shrink: on a short screen a squeezed flex item clips its
+ * text or lets it spill over the buttons. The stage gives way instead, then the page scrolls.
+ */
 .hint {
+  flex: none;
   font-size: 13px;
   line-height: 1.4;
   color: var(--muted);
@@ -579,6 +707,7 @@ h1 {
 
 /* The game's voice: a speech-bubble strip under the scene. */
 .msg {
+  flex: none;
   min-height: 2.9em;
   font-size: 14px;
   font-weight: 700;
@@ -596,13 +725,15 @@ h1 {
   visibility: hidden;
 }
 
+/* Like the cargo list, the padding keeps focus rings inside the scroller and the margin undoes it. */
 .controls {
   display: flex;
   gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
   flex: none;
-  padding: 0 2px;
+  padding: 7px 9px 5px;
+  margin: -7px -7px -5px;
 }
 
 .controls:empty {
@@ -613,8 +744,20 @@ h1 {
   flex: none;
 }
 
+/* While paused, Resume is the way on: it lights up like a primary button. */
+.controls button[aria-pressed='true'] {
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.controls button[aria-pressed='true']:hover {
+  background: var(--sun-hover);
+}
+
 dialog {
-  width: min(480px, calc(100vw - 24px));
+  width: min(480px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 24px);
   padding: 0;
   border: 3px solid var(--ink);
@@ -622,18 +765,26 @@ dialog {
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 6px 0 var(--ink);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(23 19 43 / 0.35) transparent;
 }
 
 dialog::backdrop {
   background: rgb(10 8 30 / 0.62);
 }
 
+/* Ten players and your own row can outgrow a phone: the list scrolls under the title and Close. */
 dialog > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 12px 6px 18px;
+  padding: 12px 12px 8px 18px;
+  background: var(--paper);
 }
 
 dialog h2 {
@@ -650,7 +801,7 @@ dialog .muted {
 }
 
 .board-body {
-  min-height: 160px;
+  min-height: 96px;
   padding: 4px 18px 12px;
   display: flex;
   flex-direction: column;
@@ -667,11 +818,15 @@ dialog .muted {
 
 .board-list li {
   display: grid;
-  /* Each row is its own grid, so every column has a fixed size to keep rows aligned. */
-  grid-template-columns: 2.6em minmax(0, 1fr) 4.6em 3em 4.6em;
+  /*
+   * Each row is its own grid, so every column has a fixed size to keep rows aligned, and every
+   * row is as tall as one with a Watch button.
+   */
+  grid-template-columns: 2.6em minmax(0, 1fr) 4.4em 98px;
   gap: 10px;
   align-items: center;
-  padding: 6px 10px;
+  min-height: 56px;
+  padding: 4px 8px 4px 10px;
   border-radius: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -690,9 +845,10 @@ dialog .muted {
   padding-top: 8px;
 }
 
-.board-list .rank,
-.board-list .delivered {
+.board-list .rank {
+  justify-self: start;
   color: var(--ink-soft);
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -718,34 +874,87 @@ dialog .muted {
   background: #e7a76f;
 }
 
+/* The name, with the pieces delivered on a small line under it. */
+.board-list .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
 .board-list .name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.board-list .handle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 700;
+}
+
+.board-list .you-tag {
+  flex: none;
+  padding: 0 7px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: var(--sun);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 15px;
+}
+
+.board-list .delivered {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
 }
 
 .board-list .points {
   font-weight: 800;
   text-align: right;
+  white-space: nowrap;
 }
 
-.board-list .delivered {
-  text-align: right;
-}
-
-.board-notice {
-  margin: 0 0 8px;
+.board-list .unit {
+  font-size: 12px;
   font-weight: 700;
-  color: #b4411f;
+  color: var(--ink-soft);
+}
+
+/* A short note above the list, for a ride that is loading or could not load. */
+.board-notice {
+  width: 100%;
+  margin: 0;
+  /* Clears the sticky title when the note is scrolled into view. */
+  scroll-margin-top: 120px;
+  padding: 7px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #ffe7a8;
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .board-list .watch {
-  min-height: 36px;
+  justify-self: end;
   margin-bottom: 3px;
-  padding: 3px 4px;
-  font-size: 13px;
+  font-size: 14px;
   box-shadow: 0 3px 0 var(--ink);
+}
+
+.board-list .watch:active {
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.board-list .watch svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke-width: 1.5;
 }
 
 .board-list .watch-none {
@@ -785,6 +994,13 @@ dialog .muted {
   }
 }
 
+/* A short phone keeps more of the controls on screen with a lower truck stage. */
+@media (max-height: 680px) {
+  .stage {
+    min-height: 170px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -820,15 +1036,72 @@ dialog .muted {
     flex: 1 1 14em;
   }
 
+  /*
+   * The phone scene (600 by 810) meets its grass at 73% of the height and has darker grass
+   * under the road from 91%. When the stage is taller than the scene, the strips above and
+   * below it take the first and last colour, which match the scene's sky and grass too.
+   */
+  .stage {
+    background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #d0eff4 72.8%, #c2e3b4 72.8%, #afd99a 90.8%, #79b55a 90.8%);
+  }
+
+  /* The Watch button shows only its icon here (see button.labelled), which leaves the name room. */
   .board-list li {
-    grid-template-columns: 2.2em minmax(0, 1fr) 4.2em 2.4em 4.2em;
+    grid-template-columns: 2.5em minmax(0, 1fr) 4em 44px;
     gap: 6px;
-    padding: 5px 8px;
+    padding: 4px 6px 4px 8px;
     font-size: 14px;
   }
 
+  .board-list .rank {
+    font-size: 13px;
+  }
+
+  dialog > header {
+    padding: 10px 10px 8px 14px;
+  }
+
+  .board-body {
+    padding: 4px 10px 12px;
+  }
+
+  dialog > p {
+    padding: 0 14px 14px;
+  }
+
+  .scores {
+    gap: 6px;
+  }
+
+  .scores div {
+    padding: 6px 8px;
+  }
+
   .scores dd {
-    font-size: 16px;
+    font-size: 17px;
+  }
+
+  .scores dd small {
+    font-size: 12px;
+  }
+
+  .scores dd.word {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* Five actions take three rows here; they share each row evenly so the stack looks deliberate. */
+  .actions {
+    gap: 6px;
+    margin: 4px -14px -10px;
+    padding: 8px 14px 6px;
+    bottom: -10px;
+  }
+
+  .actions button {
+    flex: 1 1 auto;
+    padding: 6px 10px;
+    font-size: 14px;
   }
 
   .stars svg {
@@ -888,10 +1161,15 @@ dialog .muted {
     font-size: 13px;
   }
 
-  /* Start, Auto-pack and three icon buttons fit a 375 px phone in one row. */
+  /*
+   * Start, Auto-pack and three icon buttons fit a 375 px phone in one row. On a narrower phone
+   * they wrap rather than hide Remove off the edge of a scroller with no scrollbar.
+   */
   .controls {
+    flex-wrap: wrap;
     gap: 5px;
-    padding: 0;
+    padding: 7px 7px 4px;
+    margin: -7px -7px -4px;
   }
 
   .controls button:not(.icon) {
@@ -917,5 +1195,17 @@ dialog .muted {
 
   .result h2 {
     font-size: 20px;
+  }
+}
+
+/* Common 360 px Android phones: slightly tighter buttons keep the packing controls on one row. */
+@media (max-width: 370px) {
+  .controls {
+    gap: 4px;
+  }
+
+  .controls button:not(.icon) {
+    padding: 6px 8px;
+    font-size: 13px;
   }
 }

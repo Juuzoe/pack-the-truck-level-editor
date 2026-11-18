@@ -40,10 +40,11 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
     const grip = kind === 'grip';
     const b = box(x, y, w, h, grip ? '#78b69b' : kind === 'shelf' ? '#829da1' : '#c59a65', {
       angle,
-      friction: grip ? 1.2 : 0.3,
+      friction: grip ? 1 : 0.3,
       restitution: grip ? 0.02 : 0.08,
     });
-    b.frictionStatic = grip ? 2 : 0.5;
+    // Static friction well above 1 made tall pieces flip off the mat (see delivery.ts).
+    b.frictionStatic = grip ? 1.2 : 0.5;
     meta(b).surface = kind;
     features.push(b);
     walls.push(b);

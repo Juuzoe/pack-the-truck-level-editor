@@ -24,6 +24,8 @@ export type Job = {
   roof?: boolean;
   /** A traffic light on the route turns red as the truck comes up, so it brakes hard. */
   light?: boolean;
+  /** How bumpy the road is, 1 being the roughest; by default it depends on the level number. */
+  bumpy?: number;
   /** One unusual passenger (or the impact bomb) loaded on top of the cargo. */
   special?: Passenger;
   /** Several animals riding together. Each shape may appear once. */
@@ -106,6 +108,8 @@ export const JOBS: readonly Job[] = [
     name: 'Rabbit relocation',
     w: 195,
     h: 150,
+    // The first delivery is a gentle road, so a careful first try can win.
+    bumpy: 0.6,
     special: passenger('rabbit', 'Rabbit', 0.27, 0.035),
     cargo: [cartons(3), suitcases(1, 0.6), furniture('basket', 1, 0.7), furniture('bench', 1, 0.65), plant(1, 0.65)],
   },
@@ -179,13 +183,16 @@ export const JOBS: readonly Job[] = [
     w: 165,
     h: 185,
     roof: true,
+    // A tall stack in a short bed tips out on a steep hill; the road is kinder here.
+    bumpy: 0.55,
     cargo: [cartons(3), suitcases(2, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
   },
   {
     name: 'Long open flatbed',
     w: 390,
     h: 105,
-    cargo: [cartons(4, 0.6), furniture('barrel', 3, 0.75), furniture('bicycle', 2, 0.9), furniture('bench', 2, 0.8)],
+    // Two full-size bicycles and two benches never fitted: smaller bikes and one bench do.
+    cargo: [cartons(4, 0.6), furniture('barrel', 3, 0.75), furniture('bicycle', 2, 0.75), furniture('bench', 1, 0.8)],
   },
   {
     name: 'Workshop shuffle',
@@ -237,6 +244,9 @@ export const JOBS: readonly Job[] = [
     w: 280,
     h: 160,
     roof: true,
+    // The roughest road, and a red light: the tank has to survive real bumps.
+    bumpy: 1.1,
+    light: true,
     mission: {
       piece: 'aquarium',
       goal: 'Mission: the aquarium must not break. It is heavy glass, full of water and fish.',

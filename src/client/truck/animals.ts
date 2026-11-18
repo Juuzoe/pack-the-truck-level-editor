@@ -131,7 +131,9 @@ function slothBrain(b: Body, brain: Brain, nearby: Body[], pairs: Pair[], jolt: 
     });
     // awakeUntil doubles as "asleep at least until" while it sleeps.
     const drowsy = age < (brain.awakeUntil ?? 0);
-    if (driving && !drowsy && (landedOn || Math.abs(jolt) > 0.6 * f)) {
+    // Only the hardest jolts wake it, and none at all while it naps on the soft grip mat.
+    const shaken = Math.abs(jolt) > 0.75 * f && !brain.calm;
+    if (driving && !drowsy && (landedOn || shaken)) {
       brain.state = 'grumpy';
       brain.started = age;
       brain.until = age + 50;
@@ -418,14 +420,25 @@ function lively(b: Body, ride: Ride): void {
   const m = meta(b);
   const f = m.packScale ?? 1;
   const loose = 1 - (m.heft ?? 0.5);
-  const l = m.lively ?? (m.lively = { vx: b.velocity.x, vy: b.velocity.y, base: b.angle, tilt: 0, tiltV: 0, squash: 0, squashV: 0 });
+  // Each animal rocks its own way on a vertical jolt, so a row of them doesn't sway in step.
+  // The side comes from where it was loaded (not the body id), so a replayed load matches.
+  const l =
+    m.lively ??
+    (m.lively = {
+      vx: b.velocity.x,
+      vy: b.velocity.y,
+      base: b.angle,
+      tilt: 0,
+      tiltV: 0,
+      squash: 0,
+      squashV: 0,
+      side: Math.round(b.position.x / f / 7) % 2 ? 1 : -1,
+    });
   const dvx = (b.velocity.x - l.vx) / f;
   const landing = Math.max(0, l.vy - b.velocity.y) / f;
   l.vx = b.velocity.x;
   l.vy = b.velocity.y;
-  // Each animal rocks its own way on a vertical jolt, so a row of them doesn't sway in step.
-  const side = b.id % 2 ? 1 : -1;
-  const kick = (-dvx * 0.05 - (ride.ax / f) * 0.6 + (ride.jolt / f) * 0.06 * side) * loose;
+  const kick = (-dvx * 0.05 - (ride.ax / f) * 0.6 + (ride.jolt / f) * 0.06 * l.side) * loose;
   l.tiltV += kick - l.tilt * lerp(0.22, 0.05, loose) - l.tiltV * 0.1;
   const most = 0.05 + 0.4 * loose;
   l.tilt = clamp(l.tilt + l.tiltV, -most, most);

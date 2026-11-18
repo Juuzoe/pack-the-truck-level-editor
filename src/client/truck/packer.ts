@@ -26,22 +26,28 @@ type PackInput = {
 export function autoPack({ world, editor, cargo, passengers, optional, walls, bed, precious }: PackInput, seed = 1): number {
   const { f, cw, ch, ox, oy, left, right } = bed;
   editor.clear();
-  // Passengers go down first, side by side along the floor from one end of the bed.
+  // Passengers go down first, side by side along the floor. On odd seeds the animals go by
+  // the open back, as in the original packer: they keep the cargo in like a wall, which
+  // loses far less than cargo stacked at the back. The bomb always goes by the cab, since
+  // at the back it simply falls out.
   const riders: Body[] = [];
-  const side = seed % 2 ? 1 : -1;
-  let cursor = side > 0 ? left + 6 * f : right - 6 * f;
+  let atCab = right - 6 * f;
+  let atBack = left + 6 * f;
   for (const p of passengers.flatMap((d) => Array.from({ length: d.limit }, () => d))) {
     const rider = editor.add(p.id, { x: ox, y: oy - ch * 0.5 });
     if (!rider) continue;
+    const back = p.shape !== 'bomb' && seed % 2 === 1;
     M.Body.translate(rider, {
-      x: side > 0 ? cursor - rider.bounds.min.x : cursor - rider.bounds.max.x,
+      x: back ? atBack - rider.bounds.min.x : atCab - rider.bounds.max.x,
       y: oy - rider.bounds.max.y - f,
     });
     for (let up = 0; up < 45 && hits(rider, [...walls, ...riders]); up++) M.Body.translate(rider, { x: 0, y: -f });
     M.Body.setStatic(rider, true);
     meta(rider).planningFrozen = true;
     riders.push(rider);
-    cursor += side * (rider.bounds.max.x - rider.bounds.min.x + 8 * f);
+    const width = rider.bounds.max.x - rider.bounds.min.x + 8 * f;
+    if (back) atBack += width;
+    else atCab -= width;
   }
   const animal = riders.find((b) => meta(b).shape === 'elephant');
 

@@ -17,30 +17,41 @@ function parts() {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>';
+
+function span(className: string, text: string): HTMLSpanElement {
+  const s = document.createElement('span');
+  s.className = className;
+  s.textContent = text;
+  return s;
+}
+
+/**
+ * One player: rank, name with the pieces delivered under it, points, and a Watch button when
+ * the ride was recorded. Every row has the same columns and height, with or without a button.
+ */
 function row(e: LeaderboardEntry, total: number, you: string | null): HTMLLIElement {
   const li = document.createElement('li');
-  if (e.username === you) li.className = 'you';
-  const rank = document.createElement('span');
-  rank.className = 'rank';
-  rank.textContent = `#${e.rank}`;
+  const mine = e.username === you;
+  if (mine) li.className = 'you';
+  const who = document.createElement('span');
+  who.className = 'who';
   const name = document.createElement('span');
   name.className = 'name';
-  name.textContent = e.username === you ? `u/${e.username} (you)` : `u/${e.username}`;
-  name.title = `u/${e.username}`;
-  const points = document.createElement('span');
-  points.className = 'points';
-  points.textContent = `${e.points} pts`;
-  const delivered = document.createElement('span');
-  delivered.className = 'delivered';
-  delivered.textContent = `${e.delivered}/${total}`;
-  delivered.title = `${e.delivered} of ${total} pieces delivered`;
-  li.append(rank, name, points, delivered);
+  const handle = span('handle', `u/${e.username}`);
+  handle.title = `u/${e.username}`;
+  name.append(handle);
+  if (mine) name.append(span('you-tag', 'You'));
+  who.append(name, span('delivered', `${e.delivered} of ${total} delivered`));
+  const points = span('points', String(e.points));
+  points.append(' ', span('unit', 'pts'));
+  li.append(span('rank', `#${e.rank}`), who, points);
   const onWatch = watch;
   if (e.replay && onWatch) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'watch';
-    button.textContent = 'Watch';
+    button.className = 'watch icon labelled';
+    button.innerHTML = `${PLAY_ICON}<span>Watch</span>`;
     button.setAttribute('aria-label', `Watch the ride of u/${e.username}`);
     button.onclick = () => onWatch(e.username);
     li.append(button);
@@ -151,5 +162,8 @@ export function leaderboardMessage(text: string): void {
   const ui = parts();
   if (!ui?.dialog.open) return;
   ui.body.querySelector('.board-notice')?.remove();
-  ui.body.prepend(paragraph(text, 'board-notice'));
+  const notice = paragraph(text, 'board-notice');
+  ui.body.prepend(notice);
+  // The Watch button pressed may be far down a long list: bring the note into view.
+  notice.scrollIntoView({ block: 'nearest' });
 }

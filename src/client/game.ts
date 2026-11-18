@@ -39,6 +39,9 @@ if (__TEST_HOOKS__) Object.assign(window, { __game: game, __scene: scene });
 // which a window resize event does not report. Refit the canvas whenever it changes.
 const container = document.getElementById('game-container');
 if (container) new ResizeObserver(() => game.scale.refresh()).observe(container);
+// The canvas moves when the cargo list shows or hides; make sure a tap right after that
+// lands where the player sees it, not where the canvas was a moment ago.
+window.addEventListener('pointerdown', () => game.scale.updateBounds(), { capture: true });
 
 let resizeTimer = 0;
 window.addEventListener('resize', () => {

@@ -6,12 +6,13 @@ import { MAX_REPLAY_FRAMES, REPLAY_STEP, type Replay } from '../../shared/replay
 import { POINTS_PER_PIECE, bonusPoints, piecePoints, type DeliveryResult, type Loss } from '../../shared/score';
 import { animateCargoAnimal, elephantPose, elephantTrunkPoints, heftOf, updateCargoBrains } from './animals';
 import { fetchReplay, postComment, submitScore, type Saved } from './api';
-import { C, M, clamp, dist, lerp, meta, type Body, type Pair, type Vec } from './core';
+import { C, M, clamp, dist, hits, lerp, meta, type Body, type Pair, type Vec } from './core';
 import { Editor, ROTATE_STEP, type PartDef } from './editor';
 import { addBody, buildTruck, type Bed } from './fixtures';
 import * as hud from './hud';
 import { closeLeaderboard, leaderboardMessage, openLeaderboard } from './leaderboard';
 import { autoPack } from './packer';
+import { ON_WHEELS, materialOf } from './materials';
 import { measure, type Painter } from './painter';
 import { ROUTE, SIGNS, createRoad, speedAt } from './road';
 import { drawBody, drawCargo, drawHitFlash, drawOily, makeShape } from './shapes';
@@ -61,6 +62,8 @@ const LIGHT_CODES = { green: 0, amber: 1, red: 2 } as const;
 const DANCE_MS = 2000;
 const INK = C.ink;
 const MAX_PUFFS = 70;
+/** The grip mat's static friction. */
+const MAT_STATIC = 1.2;
 
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" /></svg>`;
 const ICONS = {
@@ -121,7 +124,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const cw = job.w * f;
   const ch = job.h * f;
   const ox = (W - 110 * f) / 2;
-  const oy = H * 0.74;
+  // Leave a strip of road and grass under the wheels on big layouts, where the truck is
+  // drawn large. Only where the bed sits on screen changes, not the physics.
+  const oy = Math.min(H * 0.74, H - 100 * f);
   const left = ox - cw / 2;
   const right = ox + cw / 2;
   const bed: Bed = { f, cw, ch, ox, oy, left, right };
@@ -160,7 +165,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const cabFront = right + 110 * f - ox;
 
   const { walls, features, hints } = buildTruck(world, job, level, bed);
-  const road = createRoad({ level, f, ox, left, right, cw });
+  const road = createRoad({ level, f, ox, left, right, cw, ...(job.bumpy !== undefined ? { bumpy: job.bumpy } : {}) });
   let pose = road.roadPose(0);
 
   const passengers = passengersOf(job);
@@ -182,8 +187,14 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       m.health = 100;
       m.packScale = f;
       M.Body.setMass(b, d.mass);
-      b.friction = 0.55;
-      b.frictionStatic = 0.8;
+      // Tall, top-heavy pieces get extra resistance to turning: on the grippy mat, Matter's
+      // solver otherwise spins them on landing and they flip over for no visible reason.
+      if (d.shape === 'plant' || d.shape === 'lamp') M.Body.setInertia(b, b.inertia * 3);
+      // What it is made of decides how it grips, bounces and breaks.
+      const material = materialOf(d.id);
+      b.friction = material.friction;
+      b.frictionStatic = material.frictionStatic;
+      b.restitution = material.restitution;
       b.frictionAir = 0.002;
       if (m.animal) {
         M.Body.setInertia(b, Infinity);
@@ -217,11 +228,23 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const required = (b: Body) => !ed.isOptional(b);
   const missionChip = job.mission ? [job.mission.chip] : [];
 
-  /** Messages from one physics step, announced together in after() so none is lost. */
-  const said: string[] = [];
-  const announce = (s: string) => {
-    if (!said.includes(s)) said.push(s);
+  /**
+   * Messages from one physics step, announced together in after() so none is lost. The
+   * same thing happening to several pieces of a kind is counted: "2 small cartons broke."
+   */
+  type Said = { text: string; count: number; key?: string; many?: string };
+  const said: Said[] = [];
+  const announce = (text: string, group?: { key: string; many: string }) => {
+    const same = said.find((s) => (group ? s.key === group.key : !s.key && s.text === text));
+    if (same) {
+      same.count++;
+      return;
+    }
+    said.push({ text, count: 1, ...(group ? { key: group.key, many: group.many } : {}) });
   };
+  /** Groups an event about piece `b` by its kind: `many` uses {n} and the plural name. */
+  const event = (b: Body, what: string, text: string, many: string) =>
+    announce(text, { key: `${what}:${meta(b).kind ?? ''}`, many: many.replace('{name}', ed.pluralName(b)) });
   const loadedRequired = () => ed.bodies.filter(required).length;
 
   // ---------------------------------------------------------------- replays
@@ -293,11 +316,24 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     const baseA = 5 + n * 2;
     const baseB = 5 + (b[4] ?? 0) * 2;
+    const told: string[] = [];
+    const nameOf = (g: Body) => {
+      const d = pieceDefs.find((x) => x.id === meta(g).kind);
+      return d ? calledCap(d) : 'A piece';
+    };
     ghosts.forEach((g, j) => {
       const m = meta(g);
       const code = a[baseA + j * 4 + 3] ?? 0;
+      const wasDead = !!m.dead;
+      const wasLost = !!m.lost;
       m.dead = code === 0;
-      if (m.dead) return;
+      // The replay tells what happens, as the ride did.
+      if (m.dead) {
+        if (!wasDead && age > 1) told.push(`${nameOf(g)} broke.`);
+        return;
+      }
+      const lostNow = Math.floor((code - 1) / 10) === 1 || Math.floor((code - 1) / 10) === 2;
+      if (lostNow && !wasLost && age > 1) told.push(`${nameOf(g)} fell out the back.`);
       const blend = (b[baseB + j * 4 + 3] ?? 0) === 0 ? 0 : t;
       const val = (k: number) => lerp(a[baseA + j * 4 + k] ?? 0, b[baseB + j * 4 + k] ?? 0, blend);
       M.Body.setPosition(g, { x: left + (val(0) / 10) * f, y: oy + (val(1) / 10) * f });
@@ -307,6 +343,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       m.lost = m.mood === 1 || m.mood === 2;
       m.animalTime = age;
     });
+    if (told.length) hud.say(told.join(' '));
     return true;
   }
 
@@ -390,9 +427,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   const save = (): Placement[] => ed.bodies.map((b) => ({ id: meta(b).kind ?? '', p: { x: b.position.x, y: b.position.y }, a: b.angle }));
 
-  /** Whether a piece is resting inside the bed and under the load limit. */
+  /** Whether a piece is resting inside the bed, not hanging out the back, and under the load limit. */
   const settledIn = (b: Body) =>
-    b.bounds.min.y <= oy + 35 * f && b.bounds.max.x >= left - 8 * f && b.bounds.min.x <= right + 22 * f && b.bounds.min.y >= oy - ch - 3 * f;
+    b.bounds.max.y <= oy + 4 * f && b.bounds.min.x >= left - 3 * f && b.bounds.max.x <= right + 3 * f && b.bounds.min.y >= oy - ch - 3 * f;
 
   /**
    * Tries the packer's layout variants until one stays put once it settles, since a piece
@@ -415,7 +452,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     let packed = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       packed = autoPack(input, seed);
-      for (let i = 0; i < 45; i++) world.step(STEP_MS);
+      for (let i = 0; i < 90; i++) world.step(STEP_MS);
       const stable = ed.bodies.filter(settledIn);
       const value = stable.filter(required).length * 10 + (stable.length - stable.filter(required).length);
       if (value > best.value) best = { seed, value };
@@ -426,7 +463,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     if (best.value !== Infinity) {
       packed = autoPack(input, best.seed);
-      for (let i = 0; i < 45; i++) world.step(STEP_MS);
+      for (let i = 0; i < 90; i++) world.step(STEP_MS);
     }
     update();
     hud.say(
@@ -447,7 +484,33 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       hud.say('Something sticks up above the dashed line. Lower it before you drive.');
       return;
     }
-    blueprint = save();
+    // Try again with an untouched load starts from exactly the same state as last time:
+    // the pieces go back to the saved spots, at rest, with no contacts carried over. Then
+    // the same load gives the same ride, however long the player waited before starting.
+    const same =
+      !!savedLoad &&
+      savedLoad.length === ed.bodies.length &&
+      ed.bodies.every((b, i) => {
+        const p = savedLoad[i];
+        return !!p && meta(b).kind === p.id && dist(b.position, p.p) < 3 * f && Math.abs(b.angle - p.a) < 0.05;
+      });
+    if (same && savedLoad) {
+      // Rebuilt, not moved back: moving a body leaves rounding in its corners that depends
+      // on where it had settled, and the bumps would blow that up into a different ride.
+      ed.clear();
+      restore(savedLoad);
+    }
+    for (const b of ed.bodies) {
+      M.Body.setVelocity(b, { x: 0, y: 0 });
+      M.Body.setAngularVelocity(b, 0);
+      // The solver keeps its own memory of past corrections in each body; forget it too.
+      for (const part of b.parts) {
+        part.positionImpulse.x = 0;
+        part.positionImpulse.y = 0;
+      }
+    }
+    M.Pairs.clear(world.engine.pairs);
+    blueprint = same && savedLoad ? savedLoad : save();
     ed.activate();
     for (const b of ed.bodies) {
       const m = meta(b);
@@ -526,7 +589,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const nearest = arrived
       .map((b) => ({ b, gap: meta(b).trip?.closest ?? Infinity }))
       .sort((a, c) => a.gap - c.gap)[0];
-    if (!nearest || nearest.gap >= 12) return [];
+    // A piece far over the edge isn't a close call, it is resting on something; skip it.
+    if (!nearest || nearest.gap >= 12 || nearest.gap < -15) return [];
     const n = Math.round(nearest.gap);
     // Mid-sentence after the colon: "Close call: the aquarium…" or "Close call: Toby the giraffe…".
     const who = ed.called(nearest.b);
@@ -558,7 +622,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       if (d.id === 'duck' && lostOf('duckling') > 0) say(1, 'I counted my ducklings at the door and came up short. Quack.');
       else if (group && gone > 0) say(2, `${gone} of us fell out and had to run after the truck. Peep.`);
       else if (group) say(5, 'Peep peep! Best ride ever, and Mum was right there.');
-      else if (gone > 0 && d.shape === 'sloth') say(1, 'Fell out while napping and woke up on the road. Rude.');
+      else if (gone > 0 && d.shape === 'sloth' && trips.some((t) => t.asleep)) say(1, 'Fell out while napping and woke up on the road. Rude.');
+      else if (gone > 0 && d.shape === 'sloth') say(1, 'I was already cross, and then I fell out. Unbelievable.');
       else if (gone > 0) say(1, 'Fell out the back and had to chase the truck. Never again.');
       else if (trips.some((t) => t.woke > 0)) say(2, 'Somebody woke me up. Then I had to tidy the cargo myself.');
       else if (scared > 0.35) say(2, 'Spent the whole trip staring at the open back.');
@@ -620,14 +685,32 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     // Stars rate the required load only, so three are possible without the bonus crate.
     // A failed mission caps them at one.
     const share = (points - bonus) / (total * POINTS_PER_PIECE);
-    const earned = share >= 0.9 ? 3 : share >= 0.65 ? 2 : share >= 0.35 ? 1 : 0;
-    const stars = mission && !missionDone ? Math.min(earned, 1) : earned;
+    const STAR_AT = [0.35, 0.65, 0.9];
+    const earned = STAR_AT.filter((at) => share >= at).length;
+    // A completed mission is worth at least one star; a failed one at most one.
+    const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
+    // Say where the points went, and what the next star needs.
+    const damaged = pieces
+      .filter((b) => !meta(b).animal && (meta(b).health ?? 100) < 99.5)
+      .map((b) => ({ b, cost: POINTS_PER_PIECE - piecePoints(meta(b).health ?? 100) }))
+      .sort((a, c) => c.cost - a.cost);
+    const damageCost = damaged.reduce((n, d) => n + d.cost, 0);
+    const worst = damaged
+      .slice(0, 2)
+      .map((d) => `${ed.called(d.b)} (${d.cost})`)
+      .join(' and ');
+    const damageLine = damageCost > 0 ? ` Damage cost ${damageCost} points, mostly ${worst}.` : '';
+    const next = STAR_AT[earned];
+    const starLine =
+      next !== undefined && stars === earned
+        ? ` ${['One star', 'A second star', 'A third star'][earned]} needs ${Math.ceil(next * total * POINTS_PER_PIECE)} points without the bonus.`
+        : '';
     localLines = closeCall(arrived);
     const show = () => {
       if (disposed) return;
       hud.showResult({
         title,
-        detail: detail + tip,
+        detail: detail + damageLine + starLine + tip,
         stars,
         ...(missionView ? { mission: missionView } : {}),
         reviews: reviews(),
@@ -751,20 +834,24 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   // ---------------------------------------------------------------- damage and oil
 
-  function damage(b: Body, amount: number): void {
+  /** `crush` is slow damage from the weight on top: no hit flash, its own message. */
+  function damage(b: Body, amount: number, crush = false): void {
     const m = meta(b);
     if (m.dead || m.lost || m.animal) return;
-    const strength =
-      m.kind === 'medium' ? 1.8 : m.kind === 'suitcase' ? 1.6 : m.cargo === 'cake' ? 0.45 : m.cargo === 'aquarium' ? 0.6 : m.fragile ? 0.8 : 1.2;
+    // The aquarium's thick glass is a little tougher than a lamp's.
+    const strength = m.cargo === 'aquarium' ? 0.5 : materialOf(m.kind).strength;
     m.health = (m.health ?? 100) - amount / strength;
-    m.hitFlashUntil = performance.now() + 200;
+    if (!crush) m.hitFlashUntil = performance.now() + 200;
     if (m.health <= 0) {
+      m.health = 0;
       m.dead = true;
       if (required(b)) {
         broken++;
         tally(b, 'broken');
       }
       world.remove(b);
+      shatter(b);
+      if (m.bomb) blast(b);
       if (m.cargo === 'oil') spill(b, 'oil');
       if (m.cargo === 'cake') spill(b, 'cream');
       if (m.cargo === 'aquarium') {
@@ -774,17 +861,103 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
           fishes.push({ x: clamp(b.position.x + dx * f, left + 8 * f, right - 8 * f), y: oy - 3 * f, phase: dx, color });
         }
       }
-      announce(
-        m.bomb
-          ? 'The bomb went off.'
-          : m.cargo === 'oil'
-            ? 'The oil bottle broke. Oil is spreading across the floor.'
-            : m.cargo === 'cake'
-              ? 'The wedding cake was squashed. There is cream everywhere.'
-              : m.cargo === 'aquarium'
-                ? 'The aquarium broke. Water and fish are all over the floor.'
-                : `${ed.calledCap(b)} broke.`
-      );
+      if (m.bomb) announce('The bomb went off.');
+      else if (m.cargo === 'oil') announce('The oil bottle broke. Oil is spreading across the floor.');
+      else if (m.cargo === 'cake') announce('The wedding cake was squashed. There is cream everywhere.');
+      else if (m.cargo === 'aquarium') announce('The aquarium broke. Water and fish are all over the floor.');
+      else if (crush) event(b, 'crushed', `${ed.calledCap(b)} was crushed under the load.`, '{n} {name} were crushed under the load.');
+      else event(b, 'broke', `${ed.calledCap(b)} broke.`, '{n} {name} broke.');
+    }
+  }
+
+  /** Bits of a broken piece: physical, short-lived, and not counted as cargo. */
+  const bits: { body: Body; life: number }[] = [];
+
+  function shatter(b: Body): void {
+    const { count, color, round } = materialOf(meta(b).kind).debris;
+    const size = clamp(Math.sqrt(b.area) * 0.22, 4 * f, 15 * f);
+    for (let i = 0; i < count && bits.length < 40; i++) {
+      const at = { x: b.position.x + (i - count / 2) * size * 0.6, y: b.position.y - size };
+      const shape = round
+        ? M.Bodies.circle(at.x, at.y, size * (0.35 + (i % 3) * 0.1), { friction: 0.6, restitution: 0.15 })
+        : M.Bodies.polygon(at.x, at.y, 3 + (i % 2), size * (0.45 + (i % 3) * 0.12), { friction: 0.6, restitution: 0.15 });
+      const bit = addBody(world, shape, color);
+      M.Body.setMass(bit, 0.004);
+      meta(bit).debris = true;
+      // Fan out upwards and backwards, each at its own angle.
+      const a = -Math.PI * (0.15 + (0.7 * i) / Math.max(1, count - 1));
+      const v = (1.4 + (i % 3) * 0.6) * f;
+      M.Body.setVelocity(bit, { x: b.velocity.x + Math.cos(a) * v, y: b.velocity.y + Math.sin(a) * v });
+      M.Body.setAngularVelocity(bit, (i % 2 ? 1 : -1) * 0.2);
+      bits.push({ body: bit, life: 150 + i * 12 });
+    }
+  }
+
+  function moveBits(): void {
+    for (const bit of bits) {
+      bit.life--;
+      if (bit.life <= 0 || bit.body.position.y > oy + 260 * f) world.remove(bit.body);
+    }
+    for (let i = bits.length - 1; i >= 0; i--) {
+      const bit = bits[i];
+      if (bit && (bit.life <= 0 || bit.body.position.y > oy + 260 * f)) bits.splice(i, 1);
+    }
+  }
+
+  function drawBits(P: Painter): void {
+    for (const bit of bits) {
+      P.alpha = Math.min(1, bit.life / 30);
+      drawBody(P, bit.body);
+    }
+    P.alpha = 1;
+  }
+
+  /** The impact bomb throws everything near it outwards and upwards. */
+  function blast(b: Body): void {
+    const reach = 150 * f;
+    for (const o of ed.bodies) {
+      const m = meta(o);
+      if (o === b || o.isStatic || m.dead || m.lost) continue;
+      const d = dist(o.position, b.position);
+      if (d > reach) continue;
+      const k = 1 - d / reach;
+      const away = M.Vector.normalise(M.Vector.sub(o.position, b.position));
+      M.Body.setVelocity(o, { x: o.velocity.x + away.x * 7 * f * k, y: o.velocity.y + (away.y - 0.6) * 7 * f * k });
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      puff(b.position.x + Math.cos(a) * 18 * f, b.position.y + Math.sin(a) * 18 * f, 1, 2);
+    }
+  }
+
+  /**
+   * Weight crushes what is underneath: each crushable piece (cartons, the wicker basket,
+   * the cake) carries so much, and more than that slowly squashes it. Weight passes down
+   * a stack, shared between the pieces something rests on.
+   */
+  function crush(): void {
+    const below = new Map<Body, Body[]>();
+    for (const pair of env.pairs()) {
+      if (!pair.isActive || pair.isSensor || Math.abs(pair.collision.normal.y) < 0.6) continue;
+      const a = pair.bodyA.parent;
+      const c = pair.bodyB.parent;
+      const [top, under] = a.position.y < c.position.y ? [a, c] : [c, a];
+      if (!ed.bodies.includes(top) || !ed.bodies.includes(under) || meta(top).animal) continue;
+      const list = below.get(top) ?? [];
+      if (!list.includes(under)) list.push(under);
+      below.set(top, list);
+    }
+    const load = new Map<Body, number>();
+    // Top of the stack first, so each piece passes on its own weight plus what it carries.
+    for (const top of [...below.keys()].sort((a, c) => a.position.y - c.position.y)) {
+      const unders = below.get(top) ?? [];
+      const share = (top.mass + (load.get(top) ?? 0)) / Math.max(1, unders.length);
+      for (const u of unders) load.set(u, (load.get(u) ?? 0) + share);
+    }
+    for (const [b, weight] of load) {
+      const extra = weight - materialOf(meta(b).kind).carries;
+      // Gentle enough that a carton under a little too much weight survives a short trip.
+      if (extra > 0) damage(b, Math.min(0.25, extra * 0.6), true);
     }
   }
 
@@ -855,8 +1028,20 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         b.frictionStatic = puddle ? SPILLS[puddle.kind].frictionStatic : 0.06;
         continue;
       }
-      b.friction = onMat ? 1.05 : 0.55;
-      b.frictionStatic = onMat ? 2 : 0.8;
+      // Upright on its wheels, a suitcase or bicycle rolls; tipped over, it grips.
+      const tilt = Math.abs((((b.angle % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      // Only on the road: while packing, a parked bike stays where it is put.
+      if (st.phase === 'run' && ON_WHEELS.has(m.kind ?? '') && tilt < 0.35 && !m.animal) {
+        const roll = m.kind === 'bicycle' ? 0.12 : 0.08;
+        b.friction = onMat ? roll * 2 : roll;
+        b.frictionStatic = onMat ? roll * 2.5 : roll * 1.3;
+        continue;
+      }
+      const material = m.animal ? { friction: 0.55, frictionStatic: 0.8 } : materialOf(m.kind);
+      // Static friction far above 1 made tall compound pieces (the potted plant) flip and
+      // fly off the mat, so the mat grips hard but stays within what Matter handles well.
+      b.friction = onMat ? Math.max(1, material.friction) : material.friction;
+      b.frictionStatic = onMat ? MAT_STATIC : material.frictionStatic;
     }
   });
 
@@ -872,9 +1057,11 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         const at = pair.collision.supports?.[0] ?? { x: (a.position.x + b.position.x) / 2, y: Math.max(a.bounds.max.y, b.bounds.max.y) };
         puff(at.x, at.y, 2, Math.min(1.6, impact / 6));
       }
+      if (meta(a).debris || meta(b).debris) continue;
       for (const [part, other] of [[a, b], [b, a]] as const) {
         if (!ed.bodies.includes(part) || meta(part).animal || touched.has(part)) continue;
-        const cushion = meta(other).surface === 'grip' ? 0.25 : 1;
+        // Landing on the grip mat, a rug or an armchair hurts much less than on metal or glass.
+        const cushion = meta(other).surface === 'grip' ? 0.25 : ed.bodies.includes(other) && !meta(other).animal ? materialOf(meta(other).kind).cushion : 1;
         damage(part, cushion * (impact - 3) * 9 * Math.min(2, Math.sqrt(other.mass / part.mass || 1)));
         touched.add(part);
       }
@@ -885,7 +1072,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     for (const pair of ev.pairs) {
       if (meta(pair.bodyA.parent).surface === 'grip' || meta(pair.bodyB.parent).surface === 'grip') {
         pair.friction = 0.95;
-        pair.frictionStatic = 2;
+        pair.frictionStatic = MAT_STATIC;
         pair.restitution = 0.02;
       }
     }
@@ -995,6 +1182,41 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     return cruise;
   }
 
+  /**
+   * On an open truck, anything sticking up above the cab catches the wind: drag grows with
+   * the exposed area and the square of the speed, so big light pieces (a rug on top, the
+   * lamp, an empty basket) get pushed towards the open back, most of all in the air.
+   */
+  const WIND = 6e-8;
+  /** The top of the cab: everything below it is sheltered. */
+  const shelter = oy - 68 * f;
+  function blowWind(): void {
+    if (job.roof || speed < 1.5 * f) return;
+    const v = speed / f;
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (b.isStatic || m.dead || m.lost) continue;
+      const tall = b.bounds.max.y - b.bounds.min.y;
+      const exposed = clamp((shelter - b.bounds.min.y) / Math.max(1, tall), 0, 1);
+      if (!exposed) continue;
+      const drag = WIND * (b.area / (f * f)) * exposed * v * v * f * (m.animal ? 0.5 : 1);
+      M.Body.applyForce(b, b.position, { x: -drag / STEP_MS ** 2, y: 0 });
+    }
+  }
+
+  /** Streaks of wind over the bed on an open truck at speed, so the push is visible. */
+  function drawWind(P: Painter): void {
+    if (job.roof || speed < 2.5 * f || st.phase !== 'run') return;
+    const span = cw + 160 * f;
+    P.alpha = clamp((speed / f - 2.5) / 2, 0, 0.6);
+    for (let i = 0; i < 7; i++) {
+      const x = right + 60 * f - ((((age * speed * 1.6 + i * 131 * f) % span) + span) % span);
+      const y = shelter - 14 * f - ((i * 37) % 5) * 14 * f;
+      P.line(x, y, x + 34 * f, y, '#ffffff', 2.2 * f);
+    }
+    P.alpha = 1;
+  }
+
   /** A piece that fell out leaves the physics world and continues along the road. */
   function toRoad(b: Body): void {
     const m = meta(b);
@@ -1049,6 +1271,16 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     M.Body.setPosition(b, { x: ox + rel.x, y: oy + rel.y });
     M.Body.setAngle(b, r.a - pose.angle);
     if (thud) puff(b.position.x, b.bounds.max.y, 3, 1.2);
+    // The impact bomb doesn't survive a fall onto the road.
+    if (thud && m.bomb && !m.dead) {
+      m.dead = true;
+      shatter(b);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        puff(b.position.x + Math.cos(a) * 18 * f, b.position.y + Math.sin(a) * 18 * f, 1, 2);
+      }
+      announce('The bomb went off on the road behind the truck.');
+    }
   }
 
   // ---------------------------------------------------------------- the step
@@ -1063,22 +1295,38 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     for (const b of ed.bodies) {
       const m = meta(b);
+      // While packing, a piece that has come to rest stays at rest: small sideways and
+      // rocking motion is damped, so tall pieces like the potted plant don't creep off.
+      if (st.phase === 'plan' && b !== ed.held && !b.isStatic && !m.animal) {
+        if (Math.hypot(b.velocity.x, b.velocity.y) < 1.2 * f && Math.abs(b.angularVelocity) < 0.05) {
+          M.Body.setVelocity(b, { x: b.velocity.x * 0.8, y: b.velocity.y });
+          M.Body.setAngularVelocity(b, b.angularVelocity * 0.8);
+        }
+      }
       if (!m.animal) continue;
       m.planningFrozen = st.phase === 'plan';
       if (m.planningFrozen) {
         m.animalTime = 0;
-        if (ed.held !== b) M.Body.setStatic(b, true);
+        if (ed.held !== b) {
+          // An animal let go in mid-air drops onto whatever is below, then stands still.
+          M.Body.translate(b, { x: 0, y: 4 });
+          const resting = hits(b, [...walls, ...ed.bodies.filter((o) => o !== b)]);
+          M.Body.translate(b, { x: 0, y: -4 });
+          M.Body.setStatic(b, resting);
+        }
       }
     }
     if (st.phase === 'run') {
-      const woken = updateCargoBrains(ed.bodies, features, { left, right, airborne }, st.tick, true, lastJolt, env.pairs());
+      // Steps since the drive began, not since the page loaded: the same load then plays
+      // out the same way however long the player spent packing.
+      const woken = updateCargoBrains(ed.bodies, features, { left, right, airborne }, age, true, lastJolt, env.pairs());
       for (const b of woken) {
         tripOf(b).woke++;
         announce(`${ed.calledCap(b)} woke up and is grumpy.`);
         playGrumble();
       }
     }
-    for (const b of ed.bodies) if (meta(b).animal) animateCargoAnimal(b, st.tick, { ax: lastAx, jolt: lastJolt });
+    for (const b of ed.bodies) if (meta(b).animal) animateCargoAnimal(b, age, { ax: lastAx, jolt: lastJolt });
     syncTrunks();
     if (st.phase !== 'run') return;
 
@@ -1132,6 +1380,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     for (const b of ed.bodies) moveRunner(b);
     movePuffs();
+    moveBits();
+    blowWind();
     // The aquarium's water sloshes against the truck's acceleration, then settles.
     for (const b of ed.bodies) {
       const m = meta(b);
@@ -1169,7 +1419,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       for (const b of [...ed.bodies]) {
         const m = meta(b);
         const fell = b.bounds.min.y > oy + 35 * f || b.bounds.max.x < left - 8 * f || b.bounds.min.x > right + 22 * f;
-        if (!m.animal && b !== ed.held && fell) {
+        if (b !== ed.held && fell && (!m.animal || !b.isStatic)) {
           const name = ed.calledCap(b);
           if (ed.returnItem(b)) returned.push(name);
         }
@@ -1189,18 +1439,25 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
           }
           toRoad(b);
           if (m.animal) {
-            announce(`${ed.calledCap(b)} fell out the back and is running after the truck.`);
+            tripOf(b).asleep = m.brain?.state === 'sleep';
+            event(
+              b,
+              'lost',
+              `${ed.calledCap(b)} fell out the back and is running after the truck.`,
+              '{n} {name} fell out the back and are running after the truck.'
+            );
             playFall(m.shape ?? '', m.heft ?? 0.5);
           } else {
-            announce(`${ed.calledCap(b)} fell out the back.`);
+            event(b, 'lost', `${ed.calledCap(b)} fell out the back.`, '{n} {name} fell out the back.');
           }
         }
       }
       if (age % REPLAY_STEP === 0) record();
+      crush();
       noteTrips();
     }
     if (said.length) {
-      hud.say(said.join(' '));
+      hud.say(said.map((s) => (s.count > 1 && s.many ? s.many.replace('{n}', String(s.count)) : s.text)).join(' '));
       said.length = 0;
     }
     if (st.tick % 30 === 0) update();
@@ -1227,14 +1484,28 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   // ---------------------------------------------------------------- drawing
 
+  /** Routine activity isn't labelled while driving: only moods worth noticing are. */
+  const QUIET_LABELS = new Set(['looking around', 'sniffing', 'hopping', 'waddling', 'exploring', 'taking a step', 'nuzzling', 'curious trunk', 'settled']);
+
   function labelOf(b: Body): string | undefined {
     const m = meta(b);
     if (!m.animal || m.dead) return undefined;
-    if (m.runner?.landed || m.mood === 2) return 'offended';
-    if (m.lost) return undefined;
-    if (m.dancing !== undefined) return 'dancing';
-    if (m.brain) return m.brain.label;
-    return m.mood === 3 ? 'asleep' : m.mood === 4 ? 'grumpy' : undefined;
+    const raw =
+      m.runner?.landed || m.mood === 2
+        ? 'offended'
+        : m.lost
+          ? undefined
+          : m.dancing !== undefined
+            ? 'dancing'
+            : m.brain
+              ? m.brain.label
+              : m.mood === 3
+                ? 'asleep'
+                : m.mood === 4
+                  ? 'grumpy'
+                  : undefined;
+    if (!raw || (st.phase === 'run' && QUIET_LABELS.has(raw))) return undefined;
+    return cap(raw);
   }
 
   function drawTruck(P: Painter): void {
@@ -1281,6 +1552,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       P.poly([{ x: -6 * f, y: 0 }, { x: -11 * f, y: -4 * f }, { x: -11 * f, y: 4 * f }], fish.color, INK, f);
       P.restore();
     }
+    if (!watching) drawWind(P);
     const now = performance.now();
     const pieces = shown();
     for (const b of pieces) {
@@ -1298,8 +1570,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         P.line(x + 2 * f, y, x - 3 * f, y + 9 * f, C.red, 2 * f);
       }
     }
+    drawBits(P);
     // Labels above the animals. Where two would overlap, the later one moves up a row.
-    const size = 13 * f;
+    // The truck layer is scaled by the camera zoom; undo that so labels stay readable.
+    const size = (labelSize * 0.8) / zoom;
     const boxes: { x0: number; x1: number; y: number }[] = [];
     const labelled = pieces
       .map((b) => ({ b, label: labelOf(b) }))
@@ -1315,7 +1589,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       while (boxes.some((o) => x0 < o.x1 && x1 > o.x0 && Math.abs(o.y - y) < size * 1.7)) y -= size * 1.7;
       boxes.push({ x0, x1, y });
       P.rect(x0, y - size * 1.05, x1 - x0, size * 1.6, 'rgba(23,19,43,.88)', 7 * f);
-      P.text(label, x, y, size, m.brain?.calm ? C.mint : label === 'offended' ? C.red : C.gold, 'center');
+      P.text(label, x, y, size, m.brain?.calm ? C.mint : label === 'Offended' ? C.red : C.gold, 'center');
     }
     const sel = ed.selected;
     if (sel && st.phase === 'plan') {
@@ -1453,9 +1727,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       drawPuffs(truck);
       if (st.phase === 'run' && !st.sim) {
         fg.rect(0, 0, W, H, 'rgba(23,19,43,.45)');
-        fg.text('PAUSED', W / 2, H * 0.4, labelSize * 2.4, '#ffffff', 'center');
+        fg.text('Paused', W / 2, H * 0.4, labelSize * 2.4, '#ffffff', 'center');
       }
-      if (watching) signPlate(fg, 60, 46, 'REPLAY', C.red);
+      if (watching) signPlate(fg, 60, 46, 'Replay', C.red);
     }
     bg.end();
     truck.end();

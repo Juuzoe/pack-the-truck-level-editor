@@ -17,12 +17,12 @@ export function speedAt(distance: number): number {
 
 export type Pose = { x: number; y: number; angle: number };
 
-type Geometry = { level: number; f: number; ox: number; left: number; right: number; cw: number };
+type Geometry = { level: number; f: number; ox: number; left: number; right: number; cw: number; bumpy?: number };
 
 export type Road = ReturnType<typeof createRoad>;
 
-export function createRoad({ level, f, ox, left, right, cw }: Geometry) {
-  const amplitude = AMPLITUDE[level % AMPLITUDE.length] ?? 1;
+export function createRoad({ level, f, ox, left, right, cw, bumpy }: Geometry) {
+  const amplitude = bumpy ?? AMPLITUDE[level % AMPLITUDE.length] ?? 1;
   const wheelX = [left + cw * 0.19 - ox, right - cw * 0.14 - ox, right + 66 * f - ox];
   const wheelY = 49 * f;
   const radius = 29 * f;

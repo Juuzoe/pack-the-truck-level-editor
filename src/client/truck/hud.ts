@@ -43,9 +43,25 @@ export function status(...items: string[]): void {
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
+/**
+ * Writes a result figure. "715 of 950" shows the number large and "of 950" small, so the
+ * three score boxes stay one line high on a phone; words such as "Not ranked" are set smaller.
+ */
+function figure(node: HTMLElement, text: string): void {
+  const parts = /^(\S+) (of .+)$/.exec(text);
+  node.classList.toggle('word', !parts && !/^[#\d]/.test(text));
+  if (!parts) {
+    node.textContent = text;
+    return;
+  }
+  const rest = document.createElement('small');
+  rest.textContent = parts[2] ?? '';
+  node.replaceChildren(parts[1] ?? '', ' ', rest);
+}
+
 /** Counts a number up to its value, so the score lands with a little drama. */
 function countUp(node: HTMLElement, to: number, suffix: string): void {
-  const done = () => (node.textContent = `${to}${suffix}`);
+  const done = () => figure(node, `${to}${suffix}`);
   if (reducedMotion() || to <= 0) {
     done();
     return;
@@ -56,7 +72,7 @@ function countUp(node: HTMLElement, to: number, suffix: string): void {
     if (!node.isConnected) return;
     const t = Math.min(1, (performance.now() - start) / ms);
     const eased = 1 - (1 - t) ** 3;
-    node.textContent = `${Math.round(to * eased)}${suffix}`;
+    figure(node, `${Math.round(to * eased)}${suffix}`);
     if (t < 1) requestAnimationFrame(tick);
   };
   tick();
@@ -108,9 +124,14 @@ export function showInventory(show: boolean): void {
   el('inventory').hidden = !show;
 }
 
-/** The cargo list only does something while packing; otherwise it is dimmed and skipped by Tab. */
+/**
+ * The cargo list only does something while packing. On the road and on the result card it is
+ * put away, which gives the truck that space, and it stays out of the Tab order.
+ */
 export function setPacking(packing: boolean): void {
-  el('inventory').inert = !packing;
+  const host = el('inventory');
+  host.inert = !packing;
+  host.classList.toggle('stowed', !packing);
 }
 
 export type Control = {
@@ -239,14 +260,37 @@ export function showResult(view: ResultView): void {
   if (view.stars === 3) celebrate();
   const actions = view.actions.map(makeButton);
   el('result-actions').replaceChildren(...actions);
-  el('result').hidden = false;
+  watchResultScroll(card);
+  card.hidden = false;
+  // A card opened earlier may have been scrolled; each result starts at its title.
+  card.scrollTop = 0;
+  syncResultScroll();
   actions[0]?.focus({ preventScroll: true });
 }
 
+let resultScrollWatched = false;
+
+/** Keeps the `more` class on the result card in step with its scroll position and size. */
+function watchResultScroll(card: HTMLElement): void {
+  if (resultScrollWatched) return;
+  resultScrollWatched = true;
+  card.addEventListener('scroll', syncResultScroll, { passive: true });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(syncResultScroll).observe(card);
+}
+
+/**
+ * The result actions stay pinned to the bottom of the card. While more of the card is
+ * hidden under them, they get a top edge so the cut-off content reads as scrollable.
+ */
+function syncResultScroll(): void {
+  const card = el('result');
+  card.classList.toggle('more', !card.hidden && card.scrollTop + card.clientHeight < card.scrollHeight - 2);
+}
+
 export function updateResult(view: Partial<Pick<ResultView, 'points' | 'best' | 'rank' | 'note' | 'stats'>>): void {
-  if (view.points !== undefined) el('result-points').textContent = view.points;
-  if (view.best !== undefined) el('result-best').textContent = view.best;
-  if (view.rank !== undefined) el('result-rank').textContent = view.rank;
+  if (view.points !== undefined) figure(el('result-points'), view.points);
+  if (view.best !== undefined) figure(el('result-best'), view.best);
+  if (view.rank !== undefined) figure(el('result-rank'), view.rank);
   if (view.note !== undefined) el('result-note').textContent = view.note;
   if (view.stats !== undefined) {
     const list = el('result-stats');
@@ -259,6 +303,17 @@ export function updateResult(view: Partial<Pick<ResultView, 'points' | 'best' | 
     );
     list.hidden = !view.stats.length;
   }
+  syncResultScroll();
+}
+
+const STAR_PATH = 'M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z';
+
+/** Five small outlined stars, drawn like the big ones so the empty ones stay visible on white. */
+function reviewStars(n: number): string {
+  return Array.from(
+    { length: 5 },
+    (_, i) => `<svg viewBox="0 0 24 24" aria-hidden="true"${i < n ? ' class="on"' : ''}><path d="${STAR_PATH}" /></svg>`
+  ).join('');
 }
 
 function renderReviews(reviews: NonNullable<ResultView['reviews']>): void {
@@ -277,7 +332,7 @@ function renderReviews(reviews: NonNullable<ResultView['reviews']>): void {
       stars.className = 'review-stars';
       stars.setAttribute('role', 'img');
       stars.setAttribute('aria-label', `${r.stars} of 5 stars`);
-      stars.textContent = '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars);
+      stars.innerHTML = reviewStars(Math.max(0, Math.min(5, Math.round(r.stars))));
       head.append(who, stars);
       const quote = document.createElement('q');
       quote.textContent = r.quote;
@@ -300,8 +355,10 @@ export function resultActions(actions: Control[]): void {
   const buttons = actions.map(makeButton);
   host.replaceChildren(...buttons);
   buttons.find((b) => b.dataset.key === focused)?.focus({ preventScroll: true });
+  syncResultScroll();
 }
 
 export function hideResult(): void {
   el('result').hidden = true;
+  syncResultScroll();
 }
