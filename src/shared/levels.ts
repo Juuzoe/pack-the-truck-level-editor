@@ -174,27 +174,27 @@ export const JOBS: readonly Job[] = [
     w: 275,
     h: 95,
     roof: true,
-    cargo: [cartons(3, 0.52), mediums(2, 0.7), furniture('longcrate', 2, 0.8), furniture('rug', 2, 0.7)],
+    cargo: [cartons(5, 0.52), mediums(2, 0.7), furniture('longcrate', 3, 0.8), furniture('rug', 2, 0.7)],
   },
   {
     name: 'Short tall box truck',
     w: 165,
     h: 185,
     roof: true,
-    cargo: [cartons(3), suitcases(2, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
+    cargo: [cartons(5), suitcases(3, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
   },
   {
     name: 'Long open flatbed', glue: 2,
     w: 390,
     h: 105,
-    cargo: [cartons(4, 0.6), furniture('barrel', 3, 0.75), furniture('bicycle', 2, 0.9), furniture('bench', 2, 0.8)],
+    cargo: [cartons(6, 0.6), furniture('barrel', 4, 0.75), furniture('bicycle', 2, 0.9), furniture('bench', 2, 0.8), suitcases(2, 0.68)],
   },
   {
     name: 'Workshop shuffle',
     w: 315,
     h: 140,
     roof: true,
-    cargo: [cartons(3, 0.55), furniture('longcrate', 2, 0.9), furniture('bicycle', 1, 0.9), furniture('barrel', 2, 0.8), furniture('ladder', 1, 0.75)],
+    cargo: [cartons(5, 0.55), furniture('longcrate', 3, 0.9), furniture('bicycle', 1, 0.9), furniture('barrel', 2, 0.8), furniture('ladder', 1, 0.75), suitcases(2, 0.62)],
   },
   {
     // Added at the end so the earlier levels keep their numbers, trucks and leaderboards.
@@ -203,7 +203,7 @@ export const JOBS: readonly Job[] = [
     h: 170,
     light: true,
     special: passenger('sloth', 'Sloth', 0.5, 0.4),
-    cargo: [cartons(3, 0.55), mediums(2, 0.72), suitcases(1, 0.66), plant(1, 0.65)],
+    cargo: [cartons(5, 0.55), mediums(3, 0.72), suitcases(2, 0.66), plant(1, 0.65), furniture('basket', 1, 0.65)],
   },
   // Special missions: one piece (or family) that must all arrive.
   {
@@ -218,7 +218,7 @@ export const JOBS: readonly Job[] = [
       done: 'Mission complete: the wedding cake arrived in one piece.',
       failed: "Mission failed: the wedding cake didn't make it.",
     },
-    cargo: [cake(0.75), cartons(3, 0.5), suitcases(1, 0.62), furniture('basket', 1, 0.65)],
+    cargo: [cake(0.75), cartons(5, 0.5), suitcases(2, 0.62), furniture('basket', 2, 0.65), furniture('rug', 1, 0.65)],
   },
   {
     name: 'Duck family',
@@ -232,7 +232,7 @@ export const JOBS: readonly Job[] = [
       done: 'Mission complete: all four ducklings arrived with Daisy.',
       failed: 'Mission failed: not every duckling made it.',
     },
-    cargo: [cartons(3, 0.52), mediums(1, 0.7), furniture('rug', 1, 0.75)],
+    cargo: [cartons(5, 0.52), mediums(2, 0.7), furniture('rug', 2, 0.75), furniture('basket', 1, 0.65)],
   },
   {
     name: 'Fragile aquarium',
@@ -246,12 +246,12 @@ export const JOBS: readonly Job[] = [
       done: 'Mission complete: the aquarium arrived without a crack.',
       failed: 'Mission failed: the aquarium broke.',
     },
-    cargo: [aquarium(0.8), cartons(2, 0.52), mediums(2, 0.7), suitcases(1, 0.62)],
+    cargo: [aquarium(0.8), cartons(5, 0.52), mediums(3, 0.7), suitcases(2, 0.62), furniture('rug', 1, 0.65)],
   },
-  { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(3), suitcases(1)] },
-  { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(3), furniture('rug', 1, 0.7)] },
-  { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Immovable statue', 'immovable statue', 1, 0.85, 1.2), cartons(3), furniture('basket', 1, 0.65)] },
-  { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(3), furniture('barrel', 1, 0.75), suitcases(1)] },
+  { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(5), suitcases(3), mediums(2, 0.72), furniture('basket', 1, 0.65), furniture('rug', 1, 0.7)] },
+  { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(5), furniture('rug', 2, 0.7), mediums(2, 0.72), suitcases(2, 0.62), furniture('basket', 1, 0.65)] },
+  { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Immovable statue', 'immovable statue', 1, 0.85, 1.2), cartons(5), furniture('basket', 2, 0.65), mediums(3, 0.72), suitcases(2, 0.65), furniture('barrel', 1, 0.65)] },
+  { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(6), furniture('barrel', 2, 0.75), suitcases(3), mediums(2, 0.72), furniture('rug', 1, 0.7)] },
 ];
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */

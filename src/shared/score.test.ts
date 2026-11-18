@@ -14,9 +14,9 @@ void test('level indexes wrap in both directions', () => {
 void test('piece totals include the passenger', () => {
   assert.equal(totalPieces(jobAt(0)), 8); // rabbit job: 7 cargo + rabbit
   assert.equal(totalPieces(jobAt(5)), 14); // elephant job: 13 cargo + elephant
-  assert.equal(totalPieces(jobAt(8)), 9); // low-clearance van: cargo only
+  assert.equal(totalPieces(jobAt(8)), 12); // low-clearance van: cargo only
   assert.equal(totalPieces(jobAt(1)), 9); // petting zoo: 4 cargo + 5 animals
-  assert.equal(totalPieces(jobAt(12)), 8); // sleepy sloth: 7 cargo + sloth
+  assert.equal(totalPieces(jobAt(12)), 13); // sleepy sloth: 12 cargo + sloth
   assert.equal(maxPoints(0), 1550 + BONUS_POINTS); // the bonus crate is on top
 });
 
@@ -41,8 +41,8 @@ void test('special missions name a piece the job really carries', () => {
 void test('a family of animals counts every member', () => {
   const ducks = jobAt(14);
   assert.equal(ducks.name, 'Duck family');
-  assert.equal(totalPieces(ducks), 10); // 5 cargo + Daisy + 4 ducklings
-  assert.equal(describeJob(ducks), '5 pieces and 5 animals, 6.0 m bed');
+  assert.equal(totalPieces(ducks), 15); // 10 cargo + Daisy + 4 ducklings
+  assert.equal(describeJob(ducks), '10 pieces and 5 animals, 6.0 m bed');
   const ducklings = passengersOf(ducks).find((p) => p.id === 'duckling');
   assert.equal(ducklings?.limit, 4);
   assert.equal(ducklings?.name, 'Ducklings');
@@ -66,7 +66,7 @@ void test('jobs are described in plain words', () => {
   assert.equal(describeJob(jobAt(0)), '7 pieces and a rabbit, 3.9 m bed');
   assert.equal(describeJob(jobAt(5)), '13 pieces and an elephant, 9.6 m bed');
   assert.equal(describeJob(jobAt(7)), '7 pieces and an impact bomb, 5.8 m bed');
-  assert.equal(describeJob(jobAt(8)), '9 pieces, 5.5 m bed');
+  assert.equal(describeJob(jobAt(8)), '12 pieces, 5.5 m bed');
   assert.equal(describeJob(jobAt(1)), '4 pieces and 5 animals, 8.8 m bed');
 });
 

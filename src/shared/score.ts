@@ -1,5 +1,5 @@
 import { itemBasePoints } from './items.ts';
-import { BONUS_POINTS, JOBS, jobAt, piecesOf, totalPieces } from './levels.ts';
+import { BONUS_POINTS, JOBS, bonusOf, jobAt, piecesOf, totalPieces } from './levels.ts';
 
 /** How many of one kind of piece were lost or broken on a run. */
 export type Loss = { id: string; lost: number; broken: number };
@@ -32,7 +32,7 @@ export function pieceValues(level: number, losses: Loss[] = []): number[] {
     return Array.from({ length: d.limit - (loss?.lost ?? 0) - (loss?.broken ?? 0) }, () => itemBasePoints(d));
   }).sort((a, b) => b - a);
 }
-export const maxPoints = (level: number) => pieceValues(level).reduce((sum, value) => sum + value, 0) + BONUS_POINTS;
+export const maxPoints = (level: number) => pieceValues(level).reduce((sum, value) => sum + value, 0) + itemBasePoints(bonusOf(jobAt(level)));
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
@@ -70,7 +70,7 @@ export function parseResult(input: unknown): { ok: true; value: DeliveryResult }
   }
   const total = totalPieces(jobAt(level));
   if (delivered + broken + lost !== total) return { ok: false, error: `This delivery has ${total} pieces.` };
-  if (bonus > BONUS_POINTS || bonus > points) return { ok: false, error: 'The bonus is too high.' };
+  if (bonus > itemBasePoints(bonusOf(jobAt(level))) || bonus > points) return { ok: false, error: 'The bonus is too high.' };
   const losses = parseLosses(fields.losses, level, lost, broken);
   if (!losses) return { ok: false, error: 'The list of losses does not match the result.' };
   if (points - bonus > pieceValues(level, losses).slice(0, delivered).reduce((sum, value) => sum + value, 0)) return { ok: false, error: 'Points exceed what was delivered.' };

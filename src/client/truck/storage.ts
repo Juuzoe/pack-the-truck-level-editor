@@ -3,7 +3,7 @@
 export type Best = { points: number; delivered: number };
 
 import { settingsProfile } from './item-settings';
-const key = () => 'pack-the-truck:best:v5:' + settingsProfile();
+const key = () => 'pack-the-truck:best:v6:' + settingsProfile();
 
 function readAll(): Record<string, Best> {
   try {

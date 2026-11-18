@@ -13,7 +13,7 @@ void test('every route offers a special bonus that differs from its required loa
     assert.equal(bonus.limit, 1);
     assert.equal(ordinary.has(bonus.shape), false, job.name);
     assert.ok(!piecesOf(job).some(d => !d.bonus && d.shape === bonus.shape), job.name);
-    assert.equal(itemBasePoints(bonus), BONUS_POINTS);
+    assert.equal(itemBasePoints(bonus), bonus.shape === 'gravityorb' ? 0 : BONUS_POINTS);
   }
 });
 
@@ -50,4 +50,15 @@ void test('replays preserve valid grip coatings and reject unsafe indices and fl
   const replay = { v: 1, level: 0, step: 3, pieces: ['carton'], frames: [[0, 0, 0, 0, 0, 10, 20, 0, 1]] };
   assert.equal(isReplay({ ...replay, grip: { pieces: [0], floor: [25.5] } }), true);
   for (const grip of [{ pieces: [1], floor: [] }, { pieces: [0], floor: [NaN] }, { pieces: [], floor: [-2] }, { pieces: [], floor: Array(11).fill(1) }]) assert.equal(isReplay({ ...replay, grip }), false);
+});
+
+void test('default black hole pull is one quarter of the previous strength', () => {
+  for (const id of ['gravityorb', 'bonus_gravityorb']) {
+    const settings = defaultItemSettings(id);
+    const pull = gravityPull(60, 0, settings.pullRadius, settings.pullStrength);
+    const previous = gravityPull(60, 0, settings.pullRadius, 0.00012);
+    assert.ok(Math.abs(pull.x - previous.x * 0.25) < 1e-12);
+    assert.equal(pull.y, 0);
+    assert.deepEqual(gravityPull(200, 0, settings.pullRadius, settings.pullStrength), { x: 0, y: 0 });
+  }
 });
