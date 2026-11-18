@@ -90,8 +90,8 @@ dialog {
 }
 
 /*
- * The canvas fills the stage's height, so a ring around it is clipped by the stage and sits on
- * sky of the same blue. Ring the whole stage instead, on the dark page where it shows.
+ * The canvas fills the stage, so a ring around it is clipped by the stage and sits on sky of
+ * the same blue. Ring the whole stage instead, on the dark page where it shows.
  */
 @supports selector(:has(*)) {
   canvas:focus-visible {
@@ -374,36 +374,10 @@ h1 {
   border: 3px solid var(--ink);
   border-radius: 16px;
   overflow: hidden;
-  /*
-   * The canvas keeps its aspect ratio, so the stage shows beside it. These stops continue the
-   * scene's edge: its sky gradient, then grass from where the mountains meet it (73% of the
-   * height in the wide scene). The phone scene has its own stops below.
-   */
-  background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #d0eff4 73%, #c2e3b4 73%, #a4d48b 100%);
+  /* Matches the scene's sky and grass until the canvas has drawn. */
+  background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #cfe9c5 62%, #a3d38a 100%);
   box-shadow: 0 5px 0 var(--ink);
   margin-bottom: 5px;
-}
-
-/*
- * On the road the camera rises with the truck in both scenes: the grass meets the sky at 72%
- * and the road, with darker grass under it, runs at about 67% to 87%.
- */
-#app:has(.inventory.stowed, .inventory[hidden]) .stage {
-  background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #d0eff4 72%, #c3e3b5 72%, #b9dfa9 76%, #79b55a 76%);
-}
-
-/* Dims the stage beside the canvas while paused, in the same ink wash the scene draws. */
-.stage::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(23 19 43 / 0.45);
-  opacity: 0;
-  pointer-events: none;
-}
-
-#app:has(.controls button[data-key='pause'][aria-pressed='true']) .stage::before {
-  opacity: 1;
 }
 
 #game-container {
@@ -1036,15 +1010,6 @@ dialog .muted {
     flex: 1 1 14em;
   }
 
-  /*
-   * The phone scene (600 by 810) meets its grass at 73% of the height and has darker grass
-   * under the road from 91%. When the stage is taller than the scene, the strips above and
-   * below it take the first and last colour, which match the scene's sky and grass too.
-   */
-  .stage {
-    background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #d0eff4 72.8%, #c2e3b4 72.8%, #afd99a 90.8%, #79b55a 90.8%);
-  }
-
   /* The Watch button shows only its icon here (see button.labelled), which leaves the name room. */
   .board-list li {
     grid-template-columns: 2.5em minmax(0, 1fr) 4em 44px;
@@ -1209,3 +1174,19 @@ dialog .muted {
     font-size: 13px;
   }
 }
+
+.item-settings { width: min(620px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.item-settings::backdrop { background: #071415bb; }
+.item-settings select { width: 100%; min-height: 44px; margin: 12px 0 16px; }
+.item-fields { display: grid; gap: 10px; }
+.item-fields label { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.item-fields input { width: 120px; min-height: 44px; }
+.item-settings .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+
+.route-preview { width: min(1000px, calc(100vw - 20px)); max-height: 92dvh; overflow: auto; padding: 22px; color: var(--text); background: var(--panel); border: 2px solid var(--line); border-radius: 16px; }
+.route-preview::backdrop { background: #12152abb; }
+.route-preview svg { display: block; width: 100%; min-height: 170px; margin: 16px 0; }
+.route-preview p { margin: 10px 0; }
+.route-preview button { margin-top: 12px; }
+
+@media (max-width: 600px) { .route-preview { padding: 18px; } .route-preview svg { min-height: 0; } }

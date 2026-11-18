@@ -2,13 +2,13 @@
 
 A physics packing game for Reddit, built with Devvit Web for Reddit's Game of the Day hackathon.
 
-Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 16 deliveries uses a different truck. The last three are special missions: get a wedding cake there in one piece, keep all four of Daisy the duck's ducklings on board, and don't crack a glass aquarium full of fish. Eight carry animals, from a rabbit to an elephant, and the second carries five at once. One carries a bomb that goes off on a hard hit. Every delivery also offers an optional bonus crate worth 150 points.
+Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 20 deliveries uses a different truck. Three deliveries are special missions: get a wedding cake there in one piece, keep all four of Daisy the duck's ducklings on board, and don't crack a glass aquarium full of fish. Eight carry animals, from a rabbit to an elephant, and the second carries five at once. One carries a bomb that goes off on a hard hit. Every delivery offers an optional special bonus worth 150 points, including ice, glass, statues, gravity orbs, animals and mission objects. Ordinary bonus blocks have been removed.
 
-The animals have names (Cody the elephant, Toby the giraffe) and react to the ride by size: small ones wobble, squash and leap on bumps, while big ones barely sway and shake the bed when they step. They panic with their mouths open near the open back and yelp when they fall out, but they never get hurt: they land on the road and run after the truck, offended. Those that arrive dance. Mo the sloth sleeps until something lands on it or the truck shakes hard, then climbs the stacks or throws cargo out. Every piece is made of something (cardboard, wood, metal, fabric, glass, ceramic) that decides how it grips, bounces and breaks: heavy stacks crush cartons, soft pieces cushion falls, upright suitcases and bicycles roll on their wheels, wind on open trucks pushes whatever sticks up above the cab, and broken pieces scatter debris. The same load always gives the same ride, so Try again is a fair rematch. Some routes have a traffic light that makes the truck brake hard and pull away fast, and an oil bottle that breaks leaves a slippery puddle. Sound can be switched off in the header.
+The animals have names (Cody the elephant, Toby the giraffe) and react to the ride by size: small ones wobble, squash and leap on bumps, while big ones barely sway and shake the bed when they step. They panic with their mouths open near the open back and yelp when they fall out, but they never get hurt: they land on the road and run after the truck, offended. Those that arrive dance. Mo the sloth sleeps until something lands on it or the truck shakes hard, then climbs the stacks or throws cargo out. Every piece is made of something (cardboard, wood, metal, fabric, glass, ceramic, stone, ice) that sets how it grips, bounces and breaks, and these are the starting values in Item settings: heavy stacks crush cartons, soft pieces cushion falls, upright suitcases and bicycles roll on their wheels, wind on open trucks pushes whatever sticks up above the cab, and broken pieces scatter debris. The same load always gives the same ride, so Try again is a fair rematch. Some routes have a traffic light that makes the truck brake hard and pull away fast, and an oil bottle that breaks leaves a slippery puddle. Sound can be switched off in the header.
 
 In the Reddit post, every best score keeps a recording of the ride that others can watch from the leaderboard. After a delivery the passengers leave reviews of the ride, and the closest call is called out ("Close call: Toby the giraffe held on 3 pixels from the edge."). The result card also shows how often other drivers in the subreddit lost the same pieces, how you rank against them, how much the subreddit has delivered together, and a button to post your result as a comment.
 
-Every delivered piece scores up to 100 points, less any damage. Each delivery has its own leaderboard in the Reddit post. Outside Reddit the game keeps your best scores in the browser.
+Delivered pieces score by their size multiplied by remaining condition. At the end of the route the camera zooms onto the truck and counts cargo one at a time, with damage colours and longer animations for valuable items. The Item settings button during packing edits weight, score, size, health, damage, friction, animal forces and bomb effects. Settings persist in this browser. Custom runs have separate local bests and do not enter the standard leaderboard. Size-based scores use a new leaderboard version. Each delivery has its own leaderboard in the Reddit post. Outside Reddit the game keeps your best scores in the browser.
 
 ## Playing
 
@@ -31,7 +31,7 @@ You need Node 24 or newer.
 | `npm run deploy` | Type-check, lint, test and upload a new app version |
 | `npm run launch` | Deploy and submit the app for review |
 
-The client is Phaser 4 with its built-in Matter.js physics, bundled by Vite. The server is a small Hono app on Devvit, and leaderboards are Redis sorted sets. `vercel.json` publishes the client alone as a web demo, where leaderboards are switched off.
+The client is Phaser 4 with its built-in Matter.js physics, bundled by Vite. The server is a small Hono app on Devvit, and leaderboards are Redis sorted sets. `vercel.json` publishes the client alone as a web demo at https://pack-the-truck.vercel.app, where leaderboards are switched off. Vercel deploys every push to `main` once type-check, lint and tests pass, and gives other branches a preview link.
 
 ```
 src/shared/            level data, scoring rules and API types, used by both sides
@@ -57,3 +57,16 @@ tools/serve.mjs        static server for `npm run preview`
 ```
 
 The game began as a single-file prototype written with HTML and matter-js. Its physics, levels and tuning carry over unchanged.
+
+
+## Special cargo and route planning
+
+Every fresh delivery opens a full route preview with the actual hills, bumps, slow zones, any traffic light, and the delivery depot. View route opens it again while packing. A physical depot and finish sign mark the end of the drive.
+
+Ice cubes have the lowest friction. Glass panels shatter on their first driving impact. Statues can be moved while packing and lock to the truck when driving. Contained gravity orbs gently pull nearby movable cargo. Four extra deliveries introduce these items after the existing sixteen.
+
+Glue is a placement tool, supplied only on selected deliveries, with two or three applications by default. Select Glue and tap cargo or the floor to coat it. Keyboard players can select cargo, press G, then Enter; with nothing selected Enter coats the centre of the floor. Coatings increase contact grip, remain visible, survive repacking retries and appear in replays. Auto-pack starts a fresh load and refills the glue.
+
+All cargo, bonus variants and the glue tool appear in Item settings. Alongside the existing values, testing controls include locking to the truck, first-impact breakage, orb radius and strength, glue applications, contact grip and patch radius. Custom settings keep scores separate from the competitive leaderboard. Animals move a little more, have no behaviour labels above their heads, and crouch and lean back for 0.8 seconds before pushing.
+
+Each delivery has its own road profile. The first is almost flat; later routes mix long climbs, raised summits, valleys and trains of small hills. Bulky animal loads and fragile missions receive smoother routes. Glue is supplied on deliveries 4, 6, 11, 14, 17 and 20 only. Its testing application setting scales the per-delivery allowance. Road signs and previews use the same profile as driving. Route changes use a new leaderboard and personal-best version.

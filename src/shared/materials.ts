@@ -2,7 +2,8 @@
  * What each piece is made of, and how that changes its physics: how much it grips, how
  * much it bounces, how hard it is to break, how much it softens a blow to whatever hits
  * it, how much weight it can carry before it starts to crush, and what flies off when
- * it breaks.
+ * it breaks. Grip, bounce and strength are the defaults in Item settings (see items.ts);
+ * the rest is used by the delivery directly.
  */
 export type Material = {
   friction: number;
@@ -111,6 +112,25 @@ export const MATERIALS = {
     carries: Infinity,
     debris: { count: 5, color: '#8a5a3c', round: true },
   }),
+  /** Ice keeps its own near-zero grip from specials.ts; this sets how it hits and breaks. */
+  ice: M({
+    friction: 0.001,
+    frictionStatic: 0,
+    restitution: 0,
+    strength: 1.2,
+    cushion: 1.1,
+    carries: Infinity,
+    debris: { count: 6, color: '#dff4fb', round: false },
+  }),
+  stone: M({
+    friction: 0.6,
+    frictionStatic: 0.9,
+    restitution: 0.02,
+    strength: 3,
+    cushion: 1.2,
+    carries: Infinity,
+    debris: { count: 5, color: '#a9a39a', round: false },
+  }),
   /** The impact bomb's casing: as sensitive as before, with dark shrapnel. */
   bomb: M({
     friction: 0.55,
@@ -134,18 +154,19 @@ export const MATERIALS = {
 
 export type MaterialName = keyof typeof MATERIALS;
 
-/** By piece kind (its id), falling back to its shape. */
+/** By piece id first, then by shape, so the special bonus versions match their originals. */
 const BY_KIND: Record<string, MaterialName> = {
   carton: 'cardboard',
   medium: 'sturdyCardboard',
-  bonus: 'wood',
   suitcase: 'leather',
   lamp: 'glass',
   oil: 'glass',
   aquarium: 'glass',
+  glass: 'glass',
   plant: 'ceramic',
   cake: 'cake',
   barrel: 'metal',
+  gravityorb: 'metal',
   // Rubber feet: a ladder grips like wood, it doesn't skate like a barrel.
   ladder: 'wood',
   longcrate: 'wood',
@@ -155,12 +176,18 @@ const BY_KIND: Record<string, MaterialName> = {
   armchair: 'fabric',
   rug: 'fabric',
   basket: 'wicker',
+  ice: 'ice',
+  statue: 'stone',
   bomb: 'bomb',
 };
 
-export function materialOf(kind: string | undefined): Material {
-  return MATERIALS[BY_KIND[kind ?? ''] ?? 'cardboard'];
+export function materialOf(id: string | undefined, shape?: string): Material {
+  return MATERIALS[BY_KIND[id ?? ''] ?? BY_KIND[shape ?? ''] ?? 'cardboard'];
 }
 
-/** Pieces that roll on wheels while they stand upright: much less grip, until tipped over. */
+/** The aquarium's thick glass is a little weaker than a lamp's against a hard knock. */
+export const strengthOf = (id: string | undefined, shape?: string): number =>
+  shape === 'aquarium' || id === 'aquarium' ? 0.5 : materialOf(id, shape).strength;
+
+/** Shapes that roll on wheels while they stand upright: much less grip, until tipped over. */
 export const ON_WHEELS = new Set(['suitcase', 'bicycle']);

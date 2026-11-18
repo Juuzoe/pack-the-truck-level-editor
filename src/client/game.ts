@@ -35,10 +35,22 @@ const game = new Phaser.Game({
 declare const __TEST_HOOKS__: boolean;
 if (__TEST_HOOKS__) Object.assign(window, { __game: game, __scene: scene });
 
-// The stage shrinks once the inventory and stats fill in (and on any layout change),
-// which a window resize event does not report. Refit the canvas whenever it changes.
+// The canvas takes the stage's own shape, in device pixels, and the scene fills it edge to
+// edge around the play area. The stage shrinks once the inventory and stats fill in (and on
+// any layout change), which a window resize event does not report, so watch it directly.
 const container = document.getElementById('game-container');
-if (container) new ResizeObserver(() => game.scale.refresh()).observe(container);
+function fitCanvas(): void {
+  if (!container || !game.isBooted) return;
+  const w = Math.max(1, Math.round(container.clientWidth * view.dpr));
+  const h = Math.max(1, Math.round(container.clientHeight * view.dpr));
+  // Phaser fits the canvas to the container size it measured last and only measures again
+  // afterwards, so a stage that just grew would keep the old, smaller fit.
+  game.scale.getParentBounds();
+  if (w !== game.scale.width || h !== game.scale.height) game.scale.setGameSize(w, h);
+  else game.scale.refresh();
+}
+game.events.once(Phaser.Core.Events.READY, fitCanvas);
+if (container) new ResizeObserver(fitCanvas).observe(container);
 // The canvas moves when the cargo list shows or hides; make sure a tap right after that
 // lands where the player sees it, not where the canvas was a moment ago.
 window.addEventListener('pointerdown', () => game.scale.updateBounds(), { capture: true });
@@ -50,7 +62,7 @@ window.addEventListener('resize', () => {
     const next = pickView();
     if (next.W === view.W && next.dpr === view.dpr) return;
     Object.assign(view, next);
-    game.scale.setGameSize(view.W * view.dpr, view.H * view.dpr);
+    fitCanvas();
     scene.relayout();
   }, 250);
 });

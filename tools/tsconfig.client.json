@@ -5,7 +5,9 @@
     "tsBuildInfoFile": "../dist/types/client/tsconfig.tsbuildinfo",
     "customConditions": ["browser"],
     "rootDir": "../src/client",
-    "strictPropertyInitialization": false
+    "strictPropertyInitialization": false,
+    "types": ["node"],
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["../src/client/**/*"],
   "exclude": [],

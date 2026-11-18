@@ -24,14 +24,14 @@ export type Job = {
   roof?: boolean;
   /** A traffic light on the route turns red as the truck comes up, so it brakes hard. */
   light?: boolean;
-  /** How bumpy the road is, 1 being the roughest; by default it depends on the level number. */
-  bumpy?: number;
   /** One unusual passenger (or the impact bomb) loaded on top of the cargo. */
   special?: Passenger;
   /** Several animals riding together. Each shape may appear once. */
   animals?: Passenger[];
   /** A special mission: one kind of piece must all arrive. */
   mission?: Mission;
+  /** Glue is supplied only on these deliveries. Testing settings scale this allowance. */
+  glue?: number;
   cargo: CargoDef[];
 };
 
@@ -108,8 +108,6 @@ export const JOBS: readonly Job[] = [
     name: 'Rabbit relocation',
     w: 195,
     h: 150,
-    // The first delivery is a gentle road, so a careful first try can win.
-    bumpy: 0.6,
     special: passenger('rabbit', 'Rabbit', 0.27, 0.035),
     cargo: [cartons(3), suitcases(1, 0.6), furniture('basket', 1, 0.7), furniture('bench', 1, 0.65), plant(1, 0.65)],
   },
@@ -137,7 +135,7 @@ export const JOBS: readonly Job[] = [
     cargo: [cartons(2, 0.55), suitcases(1, 0.66), furniture('longcrate', 2, 0.75), furniture('basket', 1, 0.7), plant(1, 0.65)],
   },
   {
-    name: 'Apartment move',
+    name: 'Apartment move', glue: 2,
     w: 280,
     h: 170,
     special: passenger('sheep', 'Sheep', 0.55, 0.7),
@@ -151,7 +149,7 @@ export const JOBS: readonly Job[] = [
     cargo: [cartons(3, 0.48), mediums(2, 0.72), furniture('bicycle', 1, 0.8), furniture('bench', 1, 0.9), furniture('barrel', 2, 0.65)],
   },
   {
-    name: 'Elephant house move',
+    name: 'Elephant house move', glue: 3,
     w: 480,
     h: 210,
     special: passenger('elephant', 'Elephant', 1.55, 40),
@@ -183,12 +181,10 @@ export const JOBS: readonly Job[] = [
     w: 165,
     h: 185,
     roof: true,
-    // A tall stack in a short bed tips out on a steep hill; the road is kinder here.
-    bumpy: 0.55,
     cargo: [cartons(3), suitcases(2, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
   },
   {
-    name: 'Long open flatbed',
+    name: 'Long open flatbed', glue: 2,
     w: 390,
     h: 105,
     // Two full-size bicycles and two benches never fitted: smaller bikes and one bench do.
@@ -212,7 +208,7 @@ export const JOBS: readonly Job[] = [
   },
   // Special missions: one piece (or family) that must all arrive.
   {
-    name: 'Wedding cake',
+    name: 'Wedding cake', glue: 2,
     w: 260,
     h: 150,
     light: true,
@@ -244,8 +240,7 @@ export const JOBS: readonly Job[] = [
     w: 280,
     h: 160,
     roof: true,
-    // The roughest road, and a red light: the tank has to survive real bumps.
-    bumpy: 1.1,
+    // A red light: the tank has to survive braking hard as well as the long climb.
     light: true,
     mission: {
       piece: 'aquarium',
@@ -256,6 +251,10 @@ export const JOBS: readonly Job[] = [
     },
     cargo: [aquarium(0.8), cartons(2, 0.52), mediums(2, 0.7), suitcases(1, 0.62)],
   },
+  { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(3), suitcases(1)] },
+  { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(3), furniture('rug', 1, 0.7)] },
+  { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Immovable statue', 'immovable statue', 1, 0.85, 1.2), cartons(3), furniture('basket', 1, 0.65)] },
+  { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(3), furniture('barrel', 1, 0.75), suitcases(1)] },
 ];
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */
@@ -285,20 +284,29 @@ export function passengersOf(job: Job): CargoDef[] {
   }));
 }
 
-/** The optional bonus crate every delivery offers. */
-export const bonusOf = (): CargoDef => ({
-  id: 'bonus',
-  shape: 'bonus',
-  name: 'Bonus crate',
-  single: 'bonus crate',
-  limit: 1,
-  scale: 0.5,
-  mass: 0.06,
-  bonus: true,
-});
+/** Special bonus cargo, selected per route and never an ordinary carton. */
+const BONUS_CARGO: readonly [string, string, number, number][] = [
+  ['ice', 'Ice cube', 0.62, 0.18], ['glass', 'Glass panel', 0.52, 0.09],
+  ['statue', 'Immovable statue', 0.52, 1.2], ['gravityorb', 'Gravity orb', 0.7, 0.28],
+  ['rabbit', 'Rabbit', 0.46, 0.035], ['penguin', 'Penguin', 0.52, 0.3],
+  ['tortoise', 'Tortoise', 0.5, 0.5], ['sheep', 'Sheep', 0.5, 0.65],
+  ['crocodile', 'Crocodile', 0.48, 0.8], ['elephant', 'Elephant', 0.36, 3],
+  ['giraffe', 'Giraffe', 0.38, 1.2], ['sloth', 'Sloth', 0.5, 0.18],
+  ['duck', 'Duck', 0.52, 0.12], ['bomb', 'Impact bomb', 0.5, 0.25],
+  ['cake', 'Wedding cake', 0.5, 0.1], ['aquarium', 'Aquarium', 0.5, 0.35],
+];
+/** Each route gets one recognisable optional passenger or special object. */
+export function bonusOf(job: Job = JOBS[0]!): CargoDef {
+  const occupied = new Set([...job.cargo, ...passengersOf(job)].map(d => d.shape));
+  const index = Math.max(0, JOBS.indexOf(job));
+  const candidates = [...BONUS_CARGO.slice(index % BONUS_CARGO.length), ...BONUS_CARGO.slice(0, index % BONUS_CARGO.length)];
+  const choice = candidates.find(([shape]) => !occupied.has(shape)) ?? BONUS_CARGO[0]!;
+  const [shape, label, scale, mass] = choice;
+  return { id: 'bonus_' + shape, shape, name: 'Bonus ' + label.toLowerCase(), single: label.toLowerCase(), limit: 1, scale, mass, bonus: true, ...(PET_NAMES[shape] ? { pet: PET_NAMES[shape] } : {}) };
+}
 
-/** Every loadable piece of a job, in inventory order: cargo, passengers, then the bonus crate. */
-export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job), bonusOf()];
+/** Cargo, passengers and that route's unique bonus. */
+export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job), bonusOf(job)];
 
 /** How a piece is named in a sentence: "Toby the giraffe" or "the small carton". */
 export const called = (d: Pick<CargoDef, 'single' | 'pet'>): string => (d.pet ? `${d.pet} the ${d.single}` : `the ${d.single}`);

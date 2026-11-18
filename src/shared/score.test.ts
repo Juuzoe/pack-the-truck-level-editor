@@ -17,7 +17,7 @@ void test('piece totals include the passenger', () => {
   assert.equal(totalPieces(jobAt(8)), 9); // low-clearance van: cargo only
   assert.equal(totalPieces(jobAt(1)), 9); // petting zoo: 4 cargo + 5 animals
   assert.equal(totalPieces(jobAt(12)), 8); // sleepy sloth: 7 cargo + sloth
-  assert.equal(maxPoints(0), 800 + BONUS_POINTS); // the bonus crate is on top
+  assert.equal(maxPoints(0), 1550 + BONUS_POINTS); // the bonus crate is on top
 });
 
 void test('the original twelve levels keep their place', () => {
@@ -101,7 +101,7 @@ void test('impossible results are rejected', () => {
     'score',
     { level: 99, delivered: 8, broken: 0, lost: 0, points: 800 },
     { level: 0, delivered: 8, broken: 1, lost: 0, points: 800 },
-    { level: 0, delivered: 7, broken: 0, lost: 1, points: 701 },
+    { level: 0, delivered: 7, broken: 0, lost: 1, points: maxPoints(0) + 1 },
     { level: 0, delivered: 7.5, broken: 0, lost: 0.5, points: 700 },
     { level: 0, delivered: -1, broken: 9, lost: 0, points: 0 },
     { level: 0, delivered: 8, broken: 0, lost: 0 },

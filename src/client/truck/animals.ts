@@ -1,3 +1,4 @@
+import { PUSH_WINDUP_TICKS } from '../../shared/specials';
 import { C, M, clamp, dist, lerp, meta, partsOf, type Body, type Brain, type Pair, type Vec } from './core';
 import type { Painter } from './painter';
 
@@ -258,18 +259,18 @@ export function updateCargoBrains(
     }
     // A mat settles an animal, but pressure from a close barricade still builds.
     brain.pressure = Math.max(0, (brain.pressure ?? 0) + (crowded ? (mat ? 0.35 : 1) : -0.7));
-    if (driving && crowded && brain.pressure > 65 && brain.state !== 'push') {
+    if (driving && crowded && brain.pressure > 65 && brain.state !== 'push' && brain.state !== 'windup') {
       const front = blockers.find((o) => o.position.x > b.position.x) ?? (crowded.position.x > b.position.x ? crowded : null);
       brain.dir = front ? 1 : -1;
       if (b.bounds.min.x < deck.left + 18 * f) brain.dir = 1;
       if (b.bounds.max.x > deck.right - 18 * f) brain.dir = -1;
-      brain.state = 'push';
+      brain.state = 'windup';
       brain.started = age;
-      brain.until = age + 110;
+      brain.until = age + PUSH_WINDUP_TICKS;
       brain.pressure = 0;
       brain.actionCount++;
     }
-    if (driving && brain.state !== 'push' && Math.abs(jolt) > 0.16 * f && age - brain.startled > 100) {
+    if (driving && brain.state !== 'push' && brain.state !== 'windup' && Math.abs(jolt) > 0.16 * f && age - brain.startled > 100) {
       brain.state = 'brace';
       brain.started = age;
       brain.until = age + 48;
@@ -277,9 +278,11 @@ export function updateCargoBrains(
       brain.actionCount++;
       // Small, jumpy animals leap in surprise; big ones just plant their feet.
       const leap = (JUMPY[k] ?? 0) * (1 - (m.heft ?? 1));
-      if (leap > 0.05 && brain.grounded) M.Body.setVelocity(b, { x: b.velocity.x, y: -2.2 * f * leap });
+      if (leap > 0.05 && brain.grounded) M.Body.setVelocity(b, { x: b.velocity.x, y: -2.2 * f * leap * (m.tuning?.moveStrength ?? 1) });
     }
-    if (age >= brain.until) {
+    if (brain.state === 'windup' && age >= brain.until) {
+      brain.state = 'push'; brain.started = age; brain.until = age + 110;
+    } else if (age >= brain.until) {
       brain.cycle++;
       brain.actionCount++;
       brain.started = age;
@@ -290,7 +293,7 @@ export function updateCargoBrains(
       brain.state = move ? (MOVE_STATE[k]?.(brain.cycle) ?? 'step') : (REST_STATE[k] ?? 'look');
       brain.until =
         age +
-        (move ? (k === 'elephant' ? 85 : k === 'rabbit' ? 48 : 72) : 80) +
+        (move ? (k === 'elephant' ? 78 : k === 'rabbit' ? 44 : 64) : 60) +
         ((brain.cycle * 23) % 55) +
         (brain.calm ? 90 : 0);
     }
@@ -299,7 +302,7 @@ export function updateCargoBrains(
     if (k === 'duckling') {
       const mother = bodies.find((o) => meta(o).shape === 'duck' && !meta(o).lost && !meta(o).dead);
       const dx = mother ? mother.position.x - b.position.x : 0;
-      if (mother && Math.abs(dx) > 30 * f && brain.state !== 'push' && brain.state !== 'brace') {
+      if (mother && Math.abs(dx) > 30 * f && brain.state !== 'push' && brain.state !== 'windup' && brain.state !== 'brace') {
         brain.dir = dx > 0 ? 1 : -1;
         if (brain.state !== 'waddle') {
           brain.state = 'waddle';
@@ -352,7 +355,7 @@ function actCargoAnimal(b: Body): boolean {
     const side = victim.position.x > b.position.x ? 1 : -1;
     const below = b.bounds.max.y > victim.bounds.min.y + 2 * f;
     const lift = below && Math.abs(victim.position.x - b.position.x) < (victim.bounds.max.x - victim.bounds.min.x) / 2 + 40 * f;
-    M.Body.applyForce(b, b.position, {
+    animalForce(b, {
       x: b.mass * side * (lift ? 0.0004 : 0.0005) * f,
       y: lift && b.velocity.y > -1.2 * f ? -b.mass * 0.00135 * f : 0,
     });
@@ -363,29 +366,30 @@ function actCargoAnimal(b: Body): boolean {
     q.thrown = true;
   }
   if (q.state === 'hop' && p > 0.12 && !q.jumped && q.grounded) {
-    M.Body.setVelocity(b, { x: q.dir * 0.8 * f, y: -2.7 * f });
+    M.Body.setVelocity(b, { x: q.dir * 0.8 * f * (m.tuning?.moveStrength ?? 1), y: -2.7 * f * (m.tuning?.moveStrength ?? 1) });
     q.jumped = true;
   }
   if (q.state !== 'hop' || p < 0.05) q.jumped = false;
   if (moving && q.grounded) {
     const speed = (k === 'tortoise' ? 0.16 : k === 'elephant' ? 0.34 : 0.4) * f * Math.sin(p * Math.PI);
     const push = q.dir * 0.00046 * f + (q.dir * speed - b.velocity.x) * 0.0011;
-    M.Body.applyForce(b, b.position, { x: b.mass * push, y: 0 });
+    animalForce(b, { x: b.mass * push, y: 0 });
   }
   if (q.state === 'push' && q.grounded && p > 0.18) {
     const effort = Math.sin(((p - 0.18) / 0.82) * Math.PI);
-    const power = PUSH_POWER[k] ?? 0.0024;
+    const power = (PUSH_POWER[k] ?? 0.0024) * (m.tuning?.pushStrength ?? 1);
     const target = q.dir * (k === 'elephant' ? 0.7 : 0.85) * f * effort;
     // Drive through contact using mass and traction; never teleport or delete cargo.
     const traction = Math.max(0, power * f * effort - Math.max(0, q.dir * b.velocity.x - Math.abs(target)) * 0.004);
-    M.Body.applyForce(b, b.position, { x: b.mass * (q.dir * traction + (target - b.velocity.x) * 0.0018), y: 0 });
+    animalForce(b, { x: b.mass * (q.dir * traction + (target - b.velocity.x) * 0.0018), y: 0 });
   }
   // A scared animal scrambles away from the open back and leans away from it.
   const fear = q.fear ?? 0;
   if (fear > 0.78 && q.grounded && q.state !== 'push') {
-    M.Body.applyForce(b, b.position, { x: b.mass * 0.0009 * f * fear * (1 - (m.heft ?? 0) * 0.5), y: 0 });
+    animalForce(b, { x: b.mass * 0.0009 * f * fear * (1 - (m.heft ?? 0) * 0.5), y: 0 });
   }
   const targetAngle =
+    (q.state === 'windup' ? -q.dir * 0.09 * Math.sin(p * Math.PI / 2) : 0) +
     fear * 0.08 +
     (q.state === 'push'
       ? q.dir * 0.035 * Math.sin(p * Math.PI)
@@ -405,7 +409,7 @@ function actCargoAnimal(b: Body): boolean {
       M.Body.setAngle(b, lerp(b.angle, targetAngle, 0.15));
     }
   }
-  b.frictionAir = q.state === 'hop' ? 0.012 : 0.025;
+  b.frictionAir = m.tuning?.airDrag ?? 0.025;
   return true;
 }
 
@@ -450,7 +454,7 @@ function lively(b: Body, ride: Ride): void {
 export function animateCargoAnimal(b: Body, age: number, ride: Ride = { ax: 0, jolt: 0 }): void {
   const m = meta(b);
   if (m.planningFrozen) {
-    m.animalTime = 0;
+    m.animalTime = age;
     return;
   }
   m.animalTime = age;
@@ -462,16 +466,16 @@ export function animateCargoAnimal(b: Body, age: number, ride: Ride = { ax: 0, j
     const p = elephantPose(age);
     if (p.walking && Math.abs(b.velocity.y) < 0.4 * f) {
       const desired = p.dir * 0.36 * f * Math.sin(p.walk * Math.PI);
-      M.Body.applyForce(b, b.position, { x: b.mass * (p.dir * 0.00065 * f + (desired - b.velocity.x) * 0.001), y: 0 });
+      animalForce(b, { x: b.mass * (p.dir * 0.00065 * f + (desired - b.velocity.x) * 0.001), y: 0 });
     }
   } else {
     const cycle = age % 390;
     const dir = Math.floor(age / 390) % 2 ? 1 : -1;
     if (cycle > 220 && cycle < 239 && Math.abs(b.velocity.y) < 0.4 * f) {
-      M.Body.applyForce(b, b.position, { x: b.mass * 0.00095 * f * dir, y: 0 });
+      animalForce(b, { x: b.mass * 0.00095 * f * dir, y: 0 });
     }
   }
-  b.frictionAir = 0.04;
+  b.frictionAir = m.tuning?.airDrag ?? 0.04;
 }
 
 /** Idle animation follows the same scale and centre of mass as the collision shape. */
@@ -489,17 +493,17 @@ export function drawAnimal(P: Painter, b: Body): void {
   // Off the truck and back on its feet: it runs after the truck, offended.
   const running = !!m.runner?.landed || m.mood === 2;
   const flying = (!!m.runner && !m.runner.landed) || m.mood === 1;
-  const state = brain?.state ?? (m.mood === 3 ? 'sleep' : m.mood === 4 ? 'grumpy' : undefined);
+  const state = brain?.state ?? (m.mood === 3 ? 'sleep' : m.mood === 4 ? 'grumpy' : m.mood === 5 ? 'windup' : m.mood === 6 ? 'push' : undefined);
   const asleep = k === 'sloth' && !dancing && !running && !flying && (state === 'sleep' || state === undefined);
   const sulking = running || (k === 'sloth' && !asleep && !dancing);
   // Small animals breathe quickly, big ones slowly.
-  const breath = Math.sin(t * lerp(3.4, 1.4, heft));
+  const breath = Math.sin(t * lerp(3.8, 1.6, heft)) * 1.35;
   const step = dancing ? Math.sin(beat * 2) : running ? Math.sin(t * 14) : Math.sin(t * 2.7);
   const s = m.visualScale ?? 1;
   const o = m.visualOffset ?? { x: 0, y: 0 };
   const col = m.color;
-  const activity = brain?.state;
-  const progress = brain?.progress ?? 0;
+  const activity = state;
+  const progress = brain?.progress ?? (m.mood === 5 ? 0.6 : 0);
   const look = dancing ? Math.sin(beat) * 0.8 : (brain?.look ?? 0);
   const active = dancing
     ? Math.abs(Math.sin(beat))
@@ -511,7 +515,7 @@ export function drawAnimal(P: Painter, b: Body): void {
     P.polyline(pts.map(([x, y]) => ({ x, y })), width, color);
   const eye = (x: number, y: number) => {
     // A cross brow, slanting down towards the nose.
-    if (sulking) P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, '#182b2b', 1.8);
+    if (sulking || activity === 'windup') P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, '#182b2b', 1.8);
     if (asleep) {
       P.polyline([{ x: x - 3, y: y - 1 }, { x, y: y + 1.5 }, { x: x + 3, y: y - 1 }], 1.6, '#182b2b');
     } else if (fear > 0.3) {
@@ -539,6 +543,12 @@ export function drawAnimal(P: Painter, b: Body): void {
   P.rotate(b.angle);
   P.translate(-o.x, -o.y);
   P.scale(s);
+  const windup = activity === 'windup' ? Math.sin(progress * Math.PI / 2) : 0;
+  if (windup) {
+    P.translate(-(brain?.dir ?? 1) * 5 * windup, foot);
+    P.scale(1 + windup * 0.09, 1 - windup * 0.12); P.translate(0, -foot);
+    for (const side of [-1, 1]) P.polyline([{ x: side * 42, y: foot - 9 }, { x: side * 48, y: foot - 5 }, { x: side * 45, y: foot - 1 }], 2.5, '#e8a94b');
+  }
   const squash = dancing ? (1 - Math.abs(Math.sin(beat))) * 0.12 : (m.lively?.squash ?? 0);
   if (running) P.translate(0, -Math.abs(Math.sin(t * 7)) * 6);
   if (dancing || squash) {
@@ -554,7 +564,7 @@ export function drawAnimal(P: Painter, b: Body): void {
       p.walk = progress;
       p.dir = brain.dir;
       p.reach = activity === 'reach' ? active : 0;
-      p.ear += activity === 'brace' || activity === 'push' ? 0.18 : Math.sin(t * 2.7) * 0.07;
+      p.ear += activity === 'brace' || activity === 'push' || activity === 'windup' ? 0.18 : Math.sin(t * 2.7) * 0.07;
     }
     if (dancing) {
       // Trunk up, ears flapping, feet stepping in place.
@@ -751,4 +761,10 @@ export function drawAnimal(P: Painter, b: Body): void {
     }
     P.alpha = alpha;
   }
+}
+
+function animalForce(b: Body, force: Vec): void {
+  const m = meta(b);
+  const multiplier = m.brain?.state === 'push' ? 1 : (m.tuning?.moveStrength ?? 1);
+  M.Body.applyForce(b, b.position, { x: force.x * multiplier, y: force.y * multiplier });
 }

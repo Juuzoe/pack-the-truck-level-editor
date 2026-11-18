@@ -92,7 +92,8 @@ export function autoPack({ world, editor, cargo, passengers, optional, walls, be
 
   /** Moves `b` to the first supported free spot on this row, trying each rotation. */
   const tryRow = (b: Body, row: number): boolean => {
-    for (const turn of [0, Math.PI / 2, -Math.PI / 2]) {
+    // Animals (a bonus passenger, say) always stand on their feet.
+    for (const turn of meta(b).animal ? [0] : [0, Math.PI / 2, -Math.PI / 2]) {
       M.Body.setAngle(b, turn);
       const bw = width(b);
       const bh = height(b);
