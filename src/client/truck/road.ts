@@ -26,7 +26,7 @@ export const ROUTES: readonly RouteProfile[] = [
   { name: 'Aquarium pass', description: 'A long mountain climb and descent test the heavy glass without sharp bumps.', hills: [[500, 2750, 142, 0.47]], ripples: [], slow: [2400] },
   { name: 'Frozen ridge', description: 'A long exposed ridge followed by repeated bumps. Use the supplied glue carefully.', hills: [[500, 1850, 136, 0.46]], ripples: [[2050, 2750, 35, 4]], slow: [1950] },
   { name: 'Glassworks bypass', description: 'A deep smooth valley followed by a high climb. There are no sharp bumps, but the first impact still breaks glass.', hills: [[500, 1600, -102, 0.5], [1650, 2800, 148, 0.5]], ripples: [], slow: [1600] },
-  { name: 'Museum switchbacks', description: 'Three substantial hills keep testing everything around the locked statue.', hills: [[500, 1200, 100, 0.5], [1300, 2000, 118, 0.5], [2100, 2800, 138, 0.5]], ripples: [], slow: [2000] },
+  { name: 'Museum switchbacks', description: 'Three substantial hills keep testing everything around the heavy statue.', hills: [[500, 1200, 100, 0.5], [1300, 2000, 118, 0.5], [2100, 2800, 138, 0.5]], ripples: [], slow: [2000] },
   { name: 'Gravity gauntlet', description: 'A high ridge, a deep valley and a final train of small hills combine the earlier challenges.', hills: [[500, 1400, 154, 0.5], [1450, 2100, -88, 0.5]], ripples: [[2200, 2800, 38, 4]], slow: [2100] },
 ];
 export const routeAt = (level: number): RouteProfile => ROUTES[((level % ROUTES.length) + ROUTES.length) % ROUTES.length]!;

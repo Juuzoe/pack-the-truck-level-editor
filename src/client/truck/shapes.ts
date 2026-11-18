@@ -416,7 +416,7 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
       P.line(-17, -30, -7, -32, '#515965', 3); P.line(7, -32, 17, -30, '#515965', 3);
       P.line(0, -29, -3, -13, '#5f6771', 2); P.line(-8, -7, 8, -7, '#616772', 2);
       P.rect(-22, 5, 44, 7, '#bbc0c7', 2); P.rect(-34, 37, 68, 7, '#c6c9cc', 2);
-      for (const x of [-27, 27]) { P.circle(x, 48, 5, '#525c68'); P.line(x - 2, 46, x + 2, 50, '#e2e4e7', 1.5); }
+      P.line(-29, 48, 29, 48, '#747c88', 2);
       P.line(-10, 17, 8, 28, '#747c88', 2);
     } else {
       const phase = tick / 45;

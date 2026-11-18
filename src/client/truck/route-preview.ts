@@ -46,7 +46,7 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     svg.append(mark);
   }
   const note = document.createElement('p');
-  note.textContent = `${job.light ? 'The traffic light makes the truck brake hard. ' : ''}${bonus} is the optional bonus. ${job.glue ? `Glue is supplied for this delivery (${job.glue} applications by default). Apply it to cargo or the truck floor.` : 'No glue is supplied for this delivery.'}`;
+  note.textContent = `${job.light ? 'The traffic light makes the truck brake hard. ' : ''}${bonus} is the optional bonus. ${job.glue ? `Select Bonus glue from the inventory for this delivery (${job.glue} applications by default). Apply it to cargo or the truck floor.` : 'No glue is supplied for this delivery.'}`;
   const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
   const button = document.createElement('button'); button.type = 'button'; button.className = 'primary'; button.textContent = 'Pack the truck'; button.onclick = close;
   dialog.addEventListener('cancel', () => dialog.remove());

@@ -5,8 +5,8 @@ let gelConfig = { ...DEFAULT_GRIP };
 try { gelConfig = parseGripSettings(JSON.parse(localStorage.getItem('pack-the-truck:grip-gel:v1') ?? 'null')); } catch { /* Use the defaults. */ }
 export const gripSettings = (): GripSettings => ({ ...gelConfig });
 const customGel = () => (Object.keys(DEFAULT_GRIP) as (keyof GripSettings)[]).some(key => gelConfig[key] !== DEFAULT_GRIP[key]);
-const KEY = 'pack-the-truck:item-settings:v3';
-const LEGACY_KEY = 'pack-the-truck:item-settings:v2';
+const KEY = 'pack-the-truck:item-settings:v4';
+const LEGACY_KEY = 'pack-the-truck:item-settings:v3';
 type NumericKey = { [K in keyof ItemSettings]: ItemSettings[K] extends number ? K : never }[keyof ItemSettings];
 type Field = [NumericKey, string, number, number, string?];
 const FIELDS: Field[] = [
@@ -23,7 +23,7 @@ const FIELDS: Field[] = [
 let overrides: Record<string, ItemSettings> = {};
 try {
   const current = localStorage.getItem(KEY);
-  const saved: unknown = JSON.parse(current ?? localStorage.getItem(LEGACY_KEY) ?? '{}');
+  const saved: unknown = JSON.parse(current ?? localStorage.getItem(LEGACY_KEY) ?? localStorage.getItem('pack-the-truck:item-settings:v2') ?? '{}');
   if (typeof saved === 'object' && saved !== null) {
     for (const [id, raw] of Object.entries(saved)) {
       if (!ITEM_CATALOG.has(id) || typeof raw !== 'object' || raw === null) continue;
@@ -39,6 +39,11 @@ try {
       if (current === null && ITEM_CATALOG.get(id)?.shape === 'gravityorb') {
         if (config.pullStrength === 0.00012) config.pullStrength = defaultItemSettings(id).pullStrength;
         if (config.score === (ITEM_CATALOG.get(id)?.bonus ? 150 : 260)) config.score = 0;
+      }
+      if (current === null && ITEM_CATALOG.get(id)?.shape === 'statue') {
+        if (config.weight === 1.2) config.weight = 60;
+        if (!ITEM_CATALOG.get(id)?.bonus && config.score === 620) config.score = defaultItemSettings(id).score;
+        config.anchored = false;
       }
       overrides[id] = config;
     }
@@ -62,7 +67,7 @@ export function openItemSettings(onApply: () => void): void {
   description.textContent = 'Values are saved in this browser. Applying restarts the delivery. Custom runs use local scores. Size also changes score.';
   const select = document.createElement('select'); select.setAttribute('aria-label', 'Cargo type');
   const draft = Object.fromEntries([...ITEM_CATALOG.keys()].map((id) => [id, itemSettings(id)]));
-  for (const [id, d] of ITEM_CATALOG) select.add(new Option(d.name, id));
+  for (const [id, d] of ITEM_CATALOG) if (d.shape !== 'glue') select.add(new Option(d.name, id));
   select.add(new Option('Glue (placement tool)', '__gel'));
   const gelDraft = gripSettings();
   const fields = document.createElement('form'); fields.className = 'item-fields';

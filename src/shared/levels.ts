@@ -250,7 +250,7 @@ export const JOBS: readonly Job[] = [
   },
   { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(5), suitcases(3), mediums(2, 0.72), furniture('basket', 1, 0.65), furniture('rug', 1, 0.7)] },
   { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(5), furniture('rug', 2, 0.7), mediums(2, 0.72), suitcases(2, 0.62), furniture('basket', 1, 0.65)] },
-  { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Immovable statue', 'immovable statue', 1, 0.85, 1.2), cartons(5), furniture('basket', 2, 0.65), mediums(3, 0.72), suitcases(2, 0.65), furniture('barrel', 1, 0.65)] },
+  { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.58, 60), cartons(5), furniture('basket', 2, 0.65), mediums(3, 0.72), suitcases(2, 0.65), furniture('barrel', 1, 0.65)] },
   { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(6), furniture('barrel', 2, 0.75), suitcases(3), mediums(2, 0.72), furniture('rug', 1, 0.7)] },
 ];
 
@@ -284,7 +284,7 @@ export function passengersOf(job: Job): CargoDef[] {
 /** Special bonus cargo, selected per route and never an ordinary carton. */
 const BONUS_CARGO: readonly [string, string, number, number][] = [
   ['ice', 'Ice cube', 0.62, 0.18], ['glass', 'Glass panel', 0.52, 0.09],
-  ['statue', 'Immovable statue', 0.52, 1.2], ['gravityorb', 'Gravity orb', 0.7, 0.28],
+  ['statue', 'Heavy statue', 0.36, 60], ['gravityorb', 'Gravity orb', 0.7, 0.28],
   ['rabbit', 'Rabbit', 0.46, 0.035], ['penguin', 'Penguin', 0.52, 0.3],
   ['tortoise', 'Tortoise', 0.5, 0.5], ['sheep', 'Sheep', 0.5, 0.65],
   ['crocodile', 'Crocodile', 0.48, 0.8], ['elephant', 'Elephant', 0.36, 3],
@@ -294,6 +294,7 @@ const BONUS_CARGO: readonly [string, string, number, number][] = [
 ];
 /** Each route gets one recognisable optional passenger or special object. */
 export function bonusOf(job: Job = JOBS[0]!): CargoDef {
+  if (job.glue) return { id: 'bonus_glue', shape: 'glue', name: 'Bonus glue', single: 'glue', limit: 1, scale: 1, mass: 0, bonus: true };
   const occupied = new Set([...job.cargo, ...passengersOf(job)].map(d => d.shape));
   const index = Math.max(0, JOBS.indexOf(job));
   const candidates = [...BONUS_CARGO.slice(index % BONUS_CARGO.length), ...BONUS_CARGO.slice(0, index % BONUS_CARGO.length)];
