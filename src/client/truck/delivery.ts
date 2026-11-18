@@ -25,11 +25,20 @@ export type Placement = { id: string; p: Vec; a: number };
 /** A recorded ride to play back. `who` is null for the player's own ride. */
 export type Watch = { replay: Replay; who: string | null; back?: Placement[] };
 
+/** A rectangle in game units, by its edges. */
+export type Bounds = { x0: number; y0: number; x1: number; y1: number };
+
 /** What a delivery needs from the scene that runs it. */
 export type Env = {
   world: Phaser.Physics.Matter.World;
+  /** The play area. Everything that matters stays inside it, and the physics scale comes from it. */
   W: number;
   H: number;
+  /**
+   * What the canvas shows: the play area plus whatever margin the stage's shape adds on
+   * two sides. The scene updates it in place when the stage is resized.
+   */
+  visible: Bounds;
   level: number;
   bg: Painter;
   truck: Painter;
@@ -116,7 +125,7 @@ type Puff = { x: number; y: number; vx: number; vy: number; r: number; life: num
  * it plays back a recorded ride instead.
  */
 export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch): Delivery {
-  const { world, W, H, state: st, level } = env;
+  const { world, W, H, visible: view, state: st, level } = env;
   const job = jobAt(level);
   const gravity = world.localWorld.gravity;
   const f = Math.min(2.2, (W - 70) / (job.w + 125));
@@ -1403,16 +1412,25 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
   }
 
-  /** A bright moving day: sky, sun, drifting clouds and two layers of hills at different depths. */
+  /**
+   * A bright moving day: sky, sun, drifting clouds and two layers of hills at different
+   * depths. It covers everything the canvas shows, not only the play area.
+   */
   function paintSky(P: Painter): void {
-    P.gradient(0, 0, W, H * 0.62, '#56b4ec', '#bfe7f3');
+    const { x0, y0, x1, y1 } = view;
+    const vw = x1 - x0;
+    if (y0 < 0) P.rect(x0, y0, vw, -y0 + 1, '#56b4ec');
+    P.gradient(x0, 0, vw, H * 0.62, '#56b4ec', '#bfe7f3');
     // Below the horizon: meadow, so the packing view sits in a field rather than in haze.
-    P.gradient(0, H * 0.62, W, H * 0.38 + 1, '#cfe9c5', '#a3d38a');
+    P.gradient(x0, H * 0.62, vw, H * 0.38 + 1, '#cfe9c5', '#a3d38a');
+    if (y1 > H) P.rect(x0, H, vw, y1 - H + 1, '#a3d38a');
     P.circle(W * 0.82, 92, 60, 'rgba(255,243,196,.45)');
     P.circle(W * 0.82, 92, 40, '#ffd45c', INK, 3);
-    const wrap = (x: number, span: number) => ((((x % span) + span) % span) - 120);
-    for (let i = 0; i < 5; i++) {
-      const x = wrap(i * 271 - travel * 0.04, W + 260);
+    const wrap = (x: number, span: number) => x0 + ((((x % span) + span) % span) - 120);
+    // At the play area's own shape this is the prototype's five clouds and eight hills.
+    const cloudSpan = vw + 260;
+    for (let i = 0; i < Math.ceil(cloudSpan / 271); i++) {
+      const x = wrap(i * 271 - travel * 0.04, cloudSpan);
       const y = 52 + (i % 3) * 40;
       const s = 0.8 + (i % 2) * 0.35;
       P.rect(x - 34 * s, y, 104 * s, 22 * s, '#ffffff', 11 * s);
@@ -1424,9 +1442,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       [0.07, '#a9d8c9', 0.66, 0.4],
       [0.15, '#7fbf9c', 0.72, 0.46],
     ] as const) {
-      const span = W + 240;
-      for (let i = 0; i < 8; i++) {
-        const x = ((((i * 193 + depth * 900 - travel * depth) % span) + span) % span) - 100;
+      const span = vw + 240;
+      for (let i = 0; i < Math.max(8, Math.ceil(span / 155)); i++) {
+        const x = x0 + ((((i * 193 + depth * 900 - travel * depth) % span) + span) % span) - 100;
         P.poly([{ x: x - 150, y: H * base }, { x: x + 10, y: H * peak + (i % 3) * 40 }, { x: x + 180, y: H * base }], color);
       }
     }
@@ -1437,7 +1455,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const first = top[0];
     const last = top[top.length - 1];
     if (!first || !last) return;
-    P.poly([...top, { x: last.x, y: H + 10 }, { x: first.x, y: H + 10 }], '#79b55a');
+    P.poly([...top, { x: last.x, y: view.y1 + 10 }, { x: first.x, y: view.y1 + 10 }], '#79b55a');
     P.polyline(
       top.map((p) => ({ x: p.x, y: p.y + 5 * zoom })),
       12 * zoom,
@@ -1478,7 +1496,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (!light) return;
     const at = LIGHT_AT * f + 14 * f;
     const sx = tx + (at - travel) * zoom;
-    if (sx < -40 || sx > W + 40) return;
+    if (sx < view.x0 - 40 || sx > view.x1 + 40) return;
     const sy = ty + (road.roadY(at) - pose.y) * zoom;
     const s = zoom * f;
     const line = tx + (LIGHT_AT * f - travel) * zoom;
@@ -1504,7 +1522,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       truckLayer.setPosition(0, 0).setRotation(0).setScale(1);
       const base = road.roadPose(0).y;
       const ground: Vec[] = [];
-      for (let x = -5; x <= W + 5; x += 5) ground.push({ x, y: oy + road.roadY(x - ox) - base });
+      for (let x = Math.floor(view.x0) - 5; x <= view.x1 + 5; x += 5) ground.push({ x, y: oy + road.roadY(x - ox) - base });
       paintGround(bg, ground);
       drawTruck(truck);
       planMarkers(fg);
@@ -1516,12 +1534,14 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       const tx = lerp(W * 0.34, W * 0.47, ease);
       const ty = lerp(H * 0.62, H * 0.75, ease);
       const ground: Vec[] = [];
-      for (let sx = -10; sx <= W + 10; sx += 3) ground.push({ x: sx, y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom });
+      for (let sx = Math.floor(view.x0) - 10; sx <= view.x1 + 10; sx += 3) {
+        ground.push({ x: sx, y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom });
+      }
       paintGround(bg, ground);
       // Signs stand behind the truck, so they never cover the cargo.
       for (const sign of SIGNS) {
         const sx = tx + (sign.at * f - travel) * zoom;
-        if (sx <= tx || sx >= W - 15) continue;
+        if (sx <= tx || sx >= view.x1 - 15) continue;
         const sy = ty + (road.roadY(sign.at * f) - pose.y) * zoom;
         bg.line(sx, sy, sx, sy - 52, '#4a4458', 4);
         signPlate(bg, sx, sy - 50, sign.label);
@@ -1534,10 +1554,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       drawScoring(truck);
       drawPuffs(truck);
       if (st.phase === 'run' && !st.sim) {
-        fg.rect(0, 0, W, H, 'rgba(23,19,43,.45)');
+        fg.rect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0, 'rgba(23,19,43,.45)');
         fg.text('PAUSED', W / 2, H * 0.4, labelSize * 2.4, '#ffffff', 'center');
       }
-      if (watching) signPlate(fg, 60, 46, 'REPLAY', C.red);
+      if (watching) signPlate(fg, view.x0 + 60, view.y0 + 46, 'REPLAY', C.red);
     }
     bg.end();
     truck.end();

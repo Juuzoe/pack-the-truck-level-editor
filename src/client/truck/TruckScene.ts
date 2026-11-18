@@ -1,12 +1,12 @@
 import * as Phaser from 'phaser';
 import { levelIndex } from '../../shared/levels';
 import { bindMatter, type Vec } from './core';
-import { createDelivery, type Delivery, type Env, type Placement, type Watch } from './delivery';
+import { createDelivery, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
 import * as hud from './hud';
 import { closeLeaderboard } from './leaderboard';
 import { Painter } from './painter';
 
-/** Logical canvas size (the prototype's 1000×680 desktop or 600×810 phone layout) and pixel ratio. */
+/** The play area in game units (the prototype's 1000×680 desktop or 600×810 phone layout) and the pixel ratio. */
 export type View = { W: number; H: number; dpr: number };
 type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch };
 
@@ -19,9 +19,26 @@ export class TruckScene extends Phaser.Scene {
   private state: Env['state'];
   private level = 0;
   private acc = 0;
+  private readonly visible: Bounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
   constructor(private readonly view: View) {
     super('truck');
+  }
+
+  /**
+   * Shows the whole play area as large as the canvas allows, centred, and records how far
+   * the canvas reaches past it so the scenery can be drawn out to the edges.
+   */
+  private fit(): void {
+    const { W, H } = this.view;
+    const pw = this.scale.width;
+    const ph = this.scale.height;
+    // Device pixels per game unit. The canvas is sized in device pixels, so this includes the pixel ratio.
+    const zoom = Math.min(pw / W, ph / H);
+    const x0 = (W - pw / zoom) / 2;
+    const y0 = (H - ph / zoom) / 2;
+    this.cameras.main.setSize(pw, ph).setOrigin(0, 0).setZoom(zoom).setScroll(x0, y0);
+    Object.assign(this.visible, { x0, y0, x1: W - x0, y1: H - y0 });
   }
 
   create(data: SceneData): void {
@@ -38,8 +55,10 @@ export class TruckScene extends Phaser.Scene {
     world.engine.constraintIterations = 6;
     world.engine.enableSleeping = false;
 
-    // Draw in logical units; the camera zoom maps them onto a sharp, device-pixel canvas.
-    this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setBackgroundColor('#56b4ec');
+    // Draw in game units; the camera maps them onto a device-pixel canvas the size of the stage.
+    this.cameras.main.setBackgroundColor('#56b4ec');
+    this.fit();
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);
 
     const truckLayer = this.add.container(0, 0).setDepth(2);
     this.state = { sim: false, tick: 0, phase: 'plan', pointerDown: false };
@@ -50,6 +69,7 @@ export class TruckScene extends Phaser.Scene {
         world,
         W,
         H,
+        visible: this.visible,
         level: this.level,
         bg: new Painter(this, null, 0, dpr),
         truck: new Painter(this, truckLayer, 0, dpr),
@@ -100,6 +120,7 @@ export class TruckScene extends Phaser.Scene {
     };
     window.addEventListener('keydown', onKey);
     this.events.once('shutdown', () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.fit, this);
       window.removeEventListener('keydown', onKey);
       this.delivery.dispose();
     });

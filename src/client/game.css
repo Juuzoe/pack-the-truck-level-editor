@@ -336,7 +336,7 @@ h1 {
   border: 3px solid var(--ink);
   border-radius: 16px;
   overflow: hidden;
-  /* Matches the scene's sky and grass where the canvas leaves a margin. */
+  /* Matches the scene's sky and grass until the canvas has drawn. */
   background: linear-gradient(#56b4ec 0%, #bfe7f3 62%, #cfe9c5 62%, #a3d38a 100%);
   box-shadow: 0 5px 0 var(--ink);
   margin-bottom: 5px;
