@@ -8,7 +8,7 @@ export function applyGravityFields(bodies: Body[], f: number): void {
     if (m.shape !== 'gravityorb' || m.dead || m.lost) continue;
     for (const b of bodies) {
       if (b === orb || b.isStatic || meta(b).dead || meta(b).lost) continue;
-      const pull = gravityPull((orb.position.x - b.position.x) / f, (orb.position.y - b.position.y) / f, m.tuning?.pullRadius ?? 145, m.tuning?.pullStrength ?? 0.00012);
+      const pull = gravityPull((orb.position.x - b.position.x) / f, (orb.position.y - b.position.y) / f, m.tuning?.pullRadius ?? 145, m.tuning?.pullStrength ?? 0.00003);
       M.Body.applyForce(b, b.position, { x: pull.x * b.mass * f, y: pull.y * b.mass * f });
     }
   }
