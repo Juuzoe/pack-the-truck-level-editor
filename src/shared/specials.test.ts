@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { defaultItemSettings, itemBasePoints } from './items.ts';
+import { BONUS_POINTS, JOBS, bonusOf, piecesOf } from './levels.ts';
+import { isReplay } from './replay.ts';
+import { DEFAULT_GRIP, ICE_FRICTION, PUSH_WINDUP_TICKS, gravityPull, parseGripSettings } from './specials.ts';
+
+void test('every route offers a special bonus that differs from its required load', () => {
+  const ordinary = new Set(['box', 'bonus', 'suitcase', 'longcrate']);
+  for (const job of JOBS) {
+    const bonus = bonusOf(job);
+    assert.equal(bonus.bonus, true);
+    assert.equal(bonus.limit, 1);
+    assert.equal(ordinary.has(bonus.shape), false, job.name);
+    assert.ok(!piecesOf(job).some(d => !d.bonus && d.shape === bonus.shape), job.name);
+    assert.equal(itemBasePoints(bonus), BONUS_POINTS);
+  }
+});
+
+void test('special behaviours and testing values are defined for ordinary and bonus versions', () => {
+  assert.equal(defaultItemSettings('ice').friction, ICE_FRICTION);
+  assert.ok(defaultItemSettings('ice').friction < defaultItemSettings('oil').friction);
+  assert.equal(defaultItemSettings('glass').shatterOnImpact, true);
+  assert.equal(defaultItemSettings('statue').anchored, true);
+  assert.equal(defaultItemSettings('gravityorb').pullRadius, 145);
+  assert.equal(defaultItemSettings('bonus_ice').friction, ICE_FRICTION);
+  assert.equal(defaultItemSettings('bonus_glass').shatterOnImpact, true);
+  assert.equal(defaultItemSettings('bonus_statue').anchored, true);
+  assert.ok(PUSH_WINDUP_TICKS >= 42);
+});
+
+void test('the gravity field is weak, directional and finite, without pulling distant cargo', () => {
+  const pull = gravityPull(30, -40, 145, 0.00012);
+  assert.ok(pull.x > 0 && pull.y < 0);
+  assert.ok(Math.hypot(pull.x, pull.y) < 0.00012);
+  assert.deepEqual(gravityPull(0, 0, 145, 0.00012), { x: 0, y: 0 });
+  assert.deepEqual(gravityPull(200, 0, 145, 0.00012), { x: 0, y: 0 });
+  assert.deepEqual(gravityPull(30, 0, 0, 0.00012), { x: 0, y: 0 });
+  assert.deepEqual(gravityPull(30, 0, 145, 0), { x: 0, y: 0 });
+  assert.deepEqual(gravityPull(Number.NaN, 0, 145, 0.00012), { x: 0, y: 0 });
+});
+
+void test('gel testing values are bounded and cannot corrupt contact physics', () => {
+  assert.deepEqual(parseGripSettings(null), DEFAULT_GRIP);
+  assert.deepEqual(parseGripSettings({ applications: 99, friction: -5, staticFriction: Infinity, radius: 0 }), { applications: 10, friction: 0, staticFriction: 5, radius: 5 });
+  assert.deepEqual(parseGripSettings({ applications: 2.8, friction: 2, radius: 50 }), { applications: 2, friction: 2, staticFriction: 5, radius: 50 });
+});
+
+void test('replays preserve valid grip coatings and reject unsafe indices and floor positions', () => {
+  const replay = { v: 1, level: 0, step: 3, pieces: ['carton'], frames: [[0, 0, 0, 0, 0, 10, 20, 0, 1]] };
+  assert.equal(isReplay({ ...replay, grip: { pieces: [0], floor: [25.5] } }), true);
+  for (const grip of [{ pieces: [1], floor: [] }, { pieces: [0], floor: [NaN] }, { pieces: [], floor: [-2] }, { pieces: [], floor: Array(11).fill(1) }]) assert.equal(isReplay({ ...replay, grip }), false);
+});

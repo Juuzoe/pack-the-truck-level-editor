@@ -255,6 +255,14 @@ function special(kind: string, x: number, y: number, size: number): Body {
       R(-1, 30, 44, 10);
       color = '#a68b6c';
       break;
+    case 'ice':
+      R(0, 0, 58, 58); color = '#a5e8fa'; break;
+    case 'glass':
+      R(0, 0, 16, 126); color = '#b2e2eb'; break;
+    case 'statue':
+      R(0, 42, 76, 26); R(0, 13, 43, 38); D(0, -25, 25); color = '#959ba4'; break;
+    case 'gravityorb':
+      D(0, 0, 30); R(0, 27, 54, 10); color = '#513a78'; break;
     case 'bomb':
       D(0, 5, 28);
       R(0, -24, 19, 17);
@@ -392,6 +400,32 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
   if (KEEPSAKES.has(k)) {
     drawKeepsake(P, b, k, tick);
     return;
+  }
+  if (['ice', 'glass', 'statue', 'gravityorb'].includes(k)) {
+    const scale = m.visualScale ?? 1, offset = m.visualOffset ?? { x: 0, y: 0 };
+    P.save(); P.translate(b.position.x, b.position.y); P.rotate(b.angle); P.translate(-offset.x, -offset.y); P.scale(scale);
+    if (k === 'ice') {
+      P.strokeRect(-24, -24, 48, 48, '#edfcff', 3);
+      P.poly([{ x: -27, y: -27 }, { x: 27, y: -27 }, { x: 17, y: -16 }, { x: -17, y: -16 }], '#dbf8ff');
+      P.line(-17, 12, 10, -15, '#ffffff', 4); P.line(-5, 22, 20, -3, '#dcf6ff', 2);
+    } else if (k === 'glass') {
+      P.strokeRect(-7, -62, 14, 124, '#e8fcff', 2);
+      P.line(-4, -44, 4, -19, '#ffffff', 3); P.line(-4, 9, 4, 34, '#ffffff', 2);
+      for (const y of [-60, 56]) P.rect(-10, y, 20, 5, '#688f9b', 1);
+    } else if (k === 'statue') {
+      P.line(-17, -30, -7, -32, '#515965', 3); P.line(7, -32, 17, -30, '#515965', 3);
+      P.line(0, -29, -3, -13, '#5f6771', 2); P.line(-8, -7, 8, -7, '#616772', 2);
+      P.rect(-22, 5, 44, 7, '#bbc0c7', 2); P.rect(-34, 37, 68, 7, '#c6c9cc', 2);
+      for (const x of [-27, 27]) { P.circle(x, 48, 5, '#525c68'); P.line(x - 2, 46, x + 2, 50, '#e2e4e7', 1.5); }
+      P.line(-10, 17, 8, 28, '#747c88', 2);
+    } else {
+      const phase = tick / 45;
+      P.circle(0, 0, 24, '#251536', '#bb8bff', 2);
+      P.circle(0, 0, 12, '#100b1c', '#e0c8ff', 2);
+      P.ellipse(0, 0, 34, 10, null, '#b99aee', 3);
+      for (let i = 0; i < 3; i++) { const a = phase + i * Math.PI * 2 / 3; P.circle(Math.cos(a) * 27, Math.sin(a) * 11, 3, '#e3bfff'); }
+    }
+    P.restore(); return;
   }
   if (k === 'oil') {
     // The body's centre of mass sits about 5 units above the middle of the bottle.

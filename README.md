@@ -2,7 +2,7 @@
 
 A physics packing game for Reddit, built with Devvit Web for Reddit's Game of the Day hackathon.
 
-Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 16 deliveries uses a different truck. The last three are special missions: get a wedding cake there in one piece, keep all four of Daisy the duck's ducklings on board, and don't crack a glass aquarium full of fish. Eight carry animals, from a rabbit to an elephant, and the second carries five at once. One carries a bomb that goes off on a hard hit. Every delivery also offers an optional bonus crate worth 150 points.
+Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 20 deliveries uses a different truck. Three deliveries are special missions: get a wedding cake there in one piece, keep all four of Daisy the duck's ducklings on board, and don't crack a glass aquarium full of fish. Eight carry animals, from a rabbit to an elephant, and the second carries five at once. One carries a bomb that goes off on a hard hit. Every delivery offers an optional special bonus worth 150 points, including ice, glass, statues, gravity orbs, animals and mission objects. Ordinary bonus blocks have been removed.
 
 The animals have names (Cody the elephant, Toby the giraffe) and react to the ride by size: small ones wobble, squash and leap on bumps, while big ones barely sway and shake the bed when they step. They panic with their mouths open near the open back and yelp when they fall out, but they never get hurt: they land on the road and run after the truck, offended. Those that arrive dance. Mo the sloth sleeps until something lands on it or the truck shakes hard, then climbs the stacks or throws cargo out. Some routes have a traffic light that makes the truck brake hard and pull away fast, and an oil bottle that breaks leaves a slippery puddle. Sound can be switched off in the header.
 
@@ -57,3 +57,14 @@ tools/serve.mjs        static server for `npm run preview`
 ```
 
 The game began as a single-file prototype written with HTML and matter-js. Its physics, levels and tuning carry over unchanged.
+
+
+## Special cargo and route planning
+
+Every fresh delivery opens a full route preview with the actual hills, bumps, slow zones, any traffic light, and the delivery depot. View route opens it again while packing. A physical depot and finish sign mark the end of the drive.
+
+Ice cubes have the lowest friction. Glass panels shatter on their first driving impact. Statues can be moved while packing and lock to the truck when driving. Contained gravity orbs gently pull nearby movable cargo. Four extra deliveries introduce these items after the existing sixteen.
+
+Grip gel is a placement tool, with three free applications by default. Select Grip gel and tap cargo or the floor to coat it. Keyboard players can select cargo, press G, then Enter; with nothing selected Enter coats the centre of the floor. Coatings increase contact grip, remain visible, survive repacking retries and appear in replays. Auto-pack starts a fresh load and refills the gel.
+
+All cargo, bonus variants and the gel tool appear in Item settings. Alongside the existing values, testing controls include locking to the truck, first-impact breakage, orb radius and strength, gel applications, contact grip and patch radius. Custom settings keep scores separate from the competitive leaderboard. Animals move a little more, have no behaviour labels above their heads, and crouch and lean back for 0.8 seconds before pushing.
