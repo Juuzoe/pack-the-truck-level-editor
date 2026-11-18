@@ -3,3 +3,5 @@ reference/
 .playwright-mcp/
 dist/
 node_modules/
+.env*
+.vercel/

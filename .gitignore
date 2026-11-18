@@ -7,3 +7,4 @@ reference/
 .playwright-mcp/
 .claude/
 .vercel/
+.env*
