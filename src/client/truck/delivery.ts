@@ -1,28 +1,100 @@
+import {
+  illustratedTruck,
+  illustratedTruckSurface,
+  illustratedSky,
+  illustratedGround,
+  illustratedDepot,
+} from './world-art';
 import { itemBasePoints, type ItemSettings } from '../../shared/items';
 import { ON_WHEELS, materialOf } from '../../shared/materials';
-import { customItems, gripSettings, itemSettings, openItemSettings } from './item-settings';
+import {
+  customItems,
+  gripSettings,
+  itemSettings,
+  openItemSettings,
+} from './item-settings';
 import type * as Phaser from 'phaser';
 import { showForm, showToast } from '@devvit/web/client';
 import type { Leaderboard } from '../../shared/api';
 import { cleanName } from '../../shared/player';
-import { JOBS, called, calledCap, describeJob, jobAt, passengersOf, piecesOf, totalPieces, type CargoDef } from '../../shared/levels';
-import { MAX_REPLAY_FRAMES, REPLAY_STEP, type Replay } from '../../shared/replay';
-import { piecePoints, type DeliveryResult, type Loss } from '../../shared/score';
-import { animateCargoAnimal, elephantPose, elephantTrunkPoints, heftOf, updateCargoBrains } from './animals';
+import {
+  JOBS,
+  called,
+  calledCap,
+  describeJob,
+  jobAt,
+  passengersOf,
+  piecesOf,
+  totalPieces,
+  type CargoDef,
+} from '../../shared/levels';
+import {
+  MAX_REPLAY_FRAMES,
+  REPLAY_STEP,
+  type Replay,
+} from '../../shared/replay';
+import {
+  piecePoints,
+  type DeliveryResult,
+  type Loss,
+} from '../../shared/score';
+import {
+  animateCargoAnimal,
+  elephantPose,
+  elephantTrunkPoints,
+  heftOf,
+  updateCargoBrains,
+} from './animals';
 import { fetchReplay, postComment, submitScore, type Saved } from './api';
 import { openRoutePreview } from './route-preview';
-import { applyGravityFields, drawSpecialEffects, tuneSpecialContact } from './special-cargo';
-import { C, M, bodyAt, clamp, clearContactRule, dist, hits, lerp, meta, setContactRule, type Body, type Pair, type Runner, type Tunable, type Vec } from './core';
+import {
+  applyGravityFields,
+  drawSpecialEffects,
+  tuneSpecialContact,
+} from './special-cargo';
+import {
+  C,
+  M,
+  bodyAt,
+  clamp,
+  clearContactRule,
+  dist,
+  hits,
+  lerp,
+  meta,
+  setContactRule,
+  type Body,
+  type Pair,
+  type Runner,
+  type Tunable,
+  type Vec,
+} from './core';
 import { Editor, ROTATE_STEP, type PartDef } from './editor';
 import { addBody, buildTruck, type Bed } from './fixtures';
 import * as hud from './hud';
-import { closeLeaderboard, leaderboardMessage, openLeaderboard } from './leaderboard';
+import {
+  closeLeaderboard,
+  leaderboardMessage,
+  openLeaderboard,
+} from './leaderboard';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
 import { ROUTE, createRoad, speedAt } from './road';
-import { drawBody, drawCargo, drawHitFlash, drawOily, makeShape } from './shapes';
+import {
+  drawBody,
+  drawCargo,
+  drawHitFlash,
+  drawOily,
+  makeShape,
+  shapeIcon,
+} from './shapes';
 import { playFall, playGrumble } from './sound';
-import { currentWebPlayer, localBest, recordLocalBest, setWebPlayerName } from './storage';
+import {
+  currentWebPlayer,
+  localBest,
+  recordLocalBest,
+  setWebPlayerName,
+} from './storage';
 
 export type Phase = 'plan' | 'run' | 'tally' | 'result';
 export type Placement = { id: string; p: Vec; a: number; grip?: boolean };
@@ -88,7 +160,8 @@ const MAT_STATIC = 1.2;
 /** A saved load lists each glue patch on the floor as a placement with this id. */
 const FLOOR_GLUE = '__grip_floor';
 
-const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" /></svg>`;
+const svg = (d: string) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" /></svg>`;
 const ICONS = {
   rotateLeft: svg('M8 3L4 7l4 4M4 7h9a7 7 0 0 1 0 14H9'),
   rotateRight: svg('M16 3l4 4-4 4M20 7h-9a7 7 0 0 0 0 14h4'),
@@ -99,7 +172,10 @@ const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
 const NOTES: Record<string, string> = {
-  ice: 'Extremely slippery', glass: 'Breaks on the first impact', statue: 'Extremely heavy, but can slide and topple', gravityorb: 'Gently pulls nearby cargo',
+  ice: 'Extremely slippery',
+  glass: 'Breaks on the first impact',
+  statue: 'Extremely heavy, but can slide and topple',
+  gravityorb: 'Gently pulls nearby cargo',
   bomb: 'Goes off on a hard hit',
   sloth: 'Sleeps until disturbed',
   duckling: 'Follows Daisy',
@@ -114,25 +190,59 @@ const NOTES: Record<string, string> = {
 };
 
 /** A bonus cake or aquarium is not that delivery's mission, so its note says what it is instead. */
-const BONUS_NOTES: Record<string, string> = { cake: 'Very fragile', aquarium: 'Heavy glass' };
+const BONUS_NOTES: Record<string, string> = {
+  cake: 'Very fragile',
+  aquarium: 'Heavy glass',
+};
 
 function noteFor(d: CargoDef): string {
   if (d.bonus) return 'Optional bonus. ' + (BONUS_NOTES[d.shape] ?? NOTES[d.shape] ?? 'A special passenger');
   return NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
 }
 
-const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const NUMBER_WORDS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+];
 /** Small counts as words, so a sentence never has to start with a digit. */
 const inWords = (n: number) => NUMBER_WORDS[n] ?? String(n);
 
 /** What was spilt on the floor: each is slippery in its own way. */
 const SPILLS = {
-  oil: { code: 0, friction: 0.01, frictionStatic: 0.02, color: '#1d1a10e6', shine: '#c9b77a99' },
-  water: { code: 1, friction: 0.12, frictionStatic: 0.18, color: '#3d9bd6b3', shine: '#e6f6ffcc' },
-  cream: { code: 2, friction: 0.25, frictionStatic: 0.3, color: '#fbe4ecf0', shine: '#f7a8c4' },
+  oil: {
+    code: 0,
+    friction: 0.01,
+    frictionStatic: 0.02,
+    color: '#1d1a10e6',
+    shine: '#c9b77a99',
+  },
+  water: {
+    code: 1,
+    friction: 0.12,
+    frictionStatic: 0.18,
+    color: '#3d9bd6b3',
+    shine: '#e6f6ffcc',
+  },
+  cream: {
+    code: 2,
+    friction: 0.25,
+    frictionStatic: 0.3,
+    color: '#fbe4ecf0',
+    shine: '#f7a8c4',
+  },
 } as const;
 type SpillKind = keyof typeof SPILLS;
-const spillKindOf = (code: number): SpillKind => (code === 1 ? 'water' : code === 2 ? 'cream' : 'oil');
+const spillKindOf = (code: number): SpillKind =>
+  code === 1 ? 'water' : code === 2 ? 'cream' : 'oil';
 
 /** A puddle on the floor, spreading from where something broke. */
 type Spill = { x: number; r: number; max: number; kind: SpillKind };
@@ -141,16 +251,33 @@ type Fish = { x: number; y: number; phase: number; color: string };
 /** One passenger's verdict on the ride, out of five stars. */
 type Review = { who: string; stars: number; quote: string };
 type Drop = { x: number; y: number; vx: number; vy: number; life: number };
-type Light = { state: keyof typeof LIGHT_CODES; since: number; stoppedAt: number | null; done: boolean };
+type Light = {
+  state: keyof typeof LIGHT_CODES;
+  since: number;
+  stoppedAt: number | null;
+  done: boolean;
+};
 /** A little cloud of dust where something lands hard. */
-type Puff = { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number };
+type Puff = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  life: number;
+  max: number;
+};
 
 /**
  * One delivery: pack the bed of a side-on truck with an open rear, then drive it down a
  * bumpy road. The physics and tuning are the "Pack the Truck" prototype's. With `watch`,
  * it plays back a recorded ride instead.
  */
-export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch): Delivery {
+export function createDelivery(
+  env: Env,
+  savedLoad?: Placement[],
+  watch?: Watch
+): Delivery {
   const { world, W, H, visible: view, state: st, level } = env;
   const job = jobAt(level);
   const gravity = world.localWorld.gravity;
@@ -194,7 +321,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const losses = new Map<string, Loss>();
   let blueprint: Placement[] | null = null;
   let board: Leaderboard | null = null;
-  const light: Light | null = job.light ? { state: 'green', since: 0, stoppedAt: null, done: false } : null;
+  const light: Light | null = job.light
+    ? { state: 'green', since: 0, stoppedAt: null, done: false }
+    : null;
   /** The cab's front bumper, relative to the truck's centre. */
   const cabFront = right + 110 * f - ox;
 
@@ -205,13 +334,24 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const passengers = passengersOf(job);
   const total = totalPieces(job);
   const pieceDefs = piecesOf(job);
-  const settingsFor = (b: Body) => meta(b).tuning ?? itemSettings(meta(b).kind ?? 'carton');
+  const settingsFor = (b: Body) =>
+    meta(b).tuning ?? itemSettings(meta(b).kind ?? 'carton');
   /** What a piece is made of: its cushioning, how much it carries and its debris. */
   const materialFor = (b: Body) => materialOf(meta(b).kind, meta(b).shape);
-  const condition = (b: Body) => clamp((meta(b).health ?? 100) / settingsFor(b).maxHealth * 100, 0, 100);
-  const pointsFor = (b: Body) => piecePoints(condition(b), meta(b).basePoints ?? 100);
-  const requiredMaximum = pieceDefs.filter(d => !d.bonus).reduce((sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)), 0);
-  const maximum = pieceDefs.reduce((sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)), 0);
+  const condition = (b: Body) =>
+    clamp(((meta(b).health ?? 100) / settingsFor(b).maxHealth) * 100, 0, 100);
+  const pointsFor = (b: Body) =>
+    piecePoints(condition(b), meta(b).basePoints ?? 100);
+  const requiredMaximum = pieceDefs
+    .filter((d) => !d.bonus)
+    .reduce(
+      (sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)),
+      0
+    );
+  const maximum = pieceDefs.reduce(
+    (sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)),
+    0
+  );
   const customRun = customItems();
   /** One piece's turn in the end-of-route count: how long it takes and the pause before it. */
   type Beat = { body: Body; ms: number; pause: number; small: boolean };
@@ -227,7 +367,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     shown: { body: Body; at: number; small: boolean }[];
     smallTotal: number;
   } | null = null;
-  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = () =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /**
    * The rhythm of the count, as in arcade games: the small pieces tick past one every 0.3 s,
    * each label readable on its own and clear before the next, then each big one gets a turn
@@ -255,7 +396,14 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       })),
     ];
   }
-  const scoreColor = (b: Body) => condition(b) >= 85 ? '#84d977' : condition(b) >= 55 ? '#ffcb47' : condition(b) >= 25 ? '#ff995b' : '#f16b62';
+  const scoreColor = (b: Body) =>
+    condition(b) >= 85
+      ? '#84d977'
+      : condition(b) >= 55
+        ? '#ffcb47'
+        : condition(b) >= 25
+          ? '#ff995b'
+          : '#f16b62';
   /** The points label above a piece being counted; `pop` lifts it as it is awarded. */
   function scoreLabel(P: Painter, b: Body, pop: number): void {
     const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
@@ -345,54 +493,83 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
   }
   const configuredGlue = gripSettings();
-  const gel = { ...configuredGlue, applications: job.glue ? Math.max(0, Math.round(job.glue * configuredGlue.applications / 3)) : 0 };
-  let gelUsed = 0, gelMode = false;
+  const gel = {
+    ...configuredGlue,
+    applications: job.glue
+      ? Math.max(0, Math.round((job.glue * configuredGlue.applications) / 3))
+      : 0,
+  };
+  let gelUsed = 0,
+    gelMode = false;
   const floorGel: number[] = [];
   let closePreview: () => void = () => {};
-  const bonusDef = pieceDefs.find(d => d.bonus);
-  const showRoute = () => { closePreview(); closePreview = openRoutePreview(job, road, f, bonusDef ? `The ${bonusDef.name.toLowerCase()}` : 'The bonus'); };
-  const replayGrip = () => ({ pieces: ed.bodies.flatMap((b, i) => meta(b).gripCoated ? [i] : []), floor: floorGel.map(x => (x - left) / f) });
-  const defs: PartDef[] = pieceDefs.filter(d => d.shape !== 'glue').map((d) => ({
-    id: d.id,
-    name: d.pet ? calledCap(d) : d.name,
-    single: d.single,
-    shape: d.shape,
-    limit: d.limit,
-    note: [noteFor(d), itemBasePoints(d, itemSettings(d.id)) + ' points before damage'].filter(Boolean).join('. '),
-    ...(d.pet ? { pet: d.pet } : {}),
-    ...(d.bonus ? { optional: true } : {}),
-    make(x, y) {
-      const tuning = itemSettings(d.id);
-      const b = makeShape(d.shape, x, y, d.scale * f * tuning.size);
-      const m = meta(b);
-      m.shape = d.shape;
-      m.health = tuning.maxHealth;
-      m.tuning = tuning;
-      m.basePoints = itemBasePoints(d, tuning);
-      m.fragile = tuning.fragile;
-      m.bomb = d.shape === 'bomb' && tuning.explosive;
-      m.packScale = f;
-      M.Body.setMass(b, tuning.weight);
-      // Tall, top-heavy pieces get extra resistance to turning: on the grippy mat, Matter's
-      // solver otherwise spins them on landing and they flip over for no visible reason.
-      if (d.shape === 'plant' || d.shape === 'lamp') M.Body.setInertia(b, b.inertia * 3);
-      // Grip and bounce default to what the piece is made of (shared/materials.ts).
-      b.friction = tuning.friction;
-      b.frictionStatic = tuning.staticFriction;
-      b.frictionAir = tuning.airDrag;
-      b.restitution = tuning.bounce;
-      for (const p of b.parts) { p.friction = tuning.friction; p.frictionStatic = tuning.staticFriction; p.restitution = tuning.bounce; }
-      if (m.animal) {
-        M.Body.setInertia(b, Infinity);
+  const bonusDef = pieceDefs.find((d) => d.bonus);
+  const showRoute = () => {
+    closePreview();
+    closePreview = openRoutePreview(
+      job,
+      road,
+      f,
+      bonusDef ? `The ${bonusDef.name.toLowerCase()}` : 'The bonus'
+    );
+  };
+  const replayGrip = () => ({
+    pieces: ed.bodies.flatMap((b, i) => (meta(b).gripCoated ? [i] : [])),
+    floor: floorGel.map((x) => (x - left) / f),
+  });
+  const defs: PartDef[] = pieceDefs
+    .filter((d) => d.shape !== 'glue')
+    .map((d) => ({
+      id: d.id,
+      name: d.pet ? calledCap(d) : d.name,
+      single: d.single,
+      shape: d.shape,
+      limit: d.limit,
+      note: [
+        noteFor(d),
+        itemBasePoints(d, itemSettings(d.id)) + ' points before damage',
+      ]
+        .filter(Boolean)
+        .join('. '),
+      ...(d.pet ? { pet: d.pet } : {}),
+      ...(d.bonus ? { optional: true } : {}),
+      make(x, y) {
+        const tuning = itemSettings(d.id);
+        const b = makeShape(d.shape, x, y, d.scale * f * tuning.size);
+        const m = meta(b);
+        m.shape = d.shape;
+        m.health = tuning.maxHealth;
+        m.tuning = tuning;
+        m.basePoints = itemBasePoints(d, tuning);
+        m.fragile = tuning.fragile;
+        m.bomb = d.shape === 'bomb' && tuning.explosive;
+        m.packScale = f;
+        M.Body.setMass(b, tuning.weight);
+        // Tall, top-heavy pieces get extra resistance to turning: on the grippy mat, Matter's
+        // solver otherwise spins them on landing and they flip over for no visible reason.
+        if (d.shape === 'plant' || d.shape === 'lamp')
+          M.Body.setInertia(b, b.inertia * 3);
+        // Grip and bounce default to what the piece is made of (shared/materials.ts).
+        b.friction = tuning.friction;
+        b.frictionStatic = tuning.staticFriction;
         b.frictionAir = tuning.airDrag;
-        m.heft = heftOf(tuning.weight);
-        const group = M.Body.nextGroup(true);
-        m.animalGroup = group;
-        for (const p of b.parts) p.collisionFilter.group = group;
-      }
-      return b;
-    },
-  }));
+        b.restitution = tuning.bounce;
+        for (const p of b.parts) {
+          p.friction = tuning.friction;
+          p.frictionStatic = tuning.staticFriction;
+          p.restitution = tuning.bounce;
+        }
+        if (m.animal) {
+          M.Body.setInertia(b, Infinity);
+          b.frictionAir = tuning.airDrag;
+          m.heft = heftOf(tuning.weight);
+          const group = M.Body.nextGroup(true);
+          m.animalGroup = group;
+          for (const p of b.parts) p.collisionFilter.group = group;
+        }
+        return b;
+      },
+    }));
 
   hud.reset();
   hud.level(level, JOBS.length, job.name, describeJob(job));
@@ -401,10 +578,22 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const ed = new Editor({
     world,
     definitions: defs,
-    tools: job.glue ? [{ id: 'bonus_glue', name: 'Bonus glue', note: 'Optional helper. Coat cargo or the floor. No points.',
-      icon: '<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M32 6h16l-2 18H34Z" fill="#e8755c"/><path d="M24 25h32l8 44H16Z" fill="#ffc137" stroke="#29233e" stroke-width="3"/><path d="M29 41h22v15H29Z" fill="#fff1c6"/><path d="M36 17h8" stroke="#29233e" stroke-width="3"/></svg>',
-      count: () => Math.max(0, gel.applications - gelUsed), emptyLabel: 'Used up', onPick: toggleGel }] : [],
-    onChooseCargo: () => { gelMode = false; },
+    tools: job.glue
+      ? [
+          {
+            id: 'bonus_glue',
+            name: 'Bonus glue',
+            note: 'Optional helper. Coat cargo or the floor. No points.',
+            icon: shapeIcon('glue'),
+            count: () => Math.max(0, gel.applications - gelUsed),
+            emptyLabel: 'Used up',
+            onPick: toggleGel,
+          },
+        ]
+      : [],
+    onChooseCargo: () => {
+      gelMode = false;
+    },
     bounds: [left + 8 * f, oy - ch + 4 * f, right - 8 * f, oy - 4 * f],
     dropPoint: { x: ox, y: oy - ch * 0.7 },
     obstacles: walls,
@@ -429,24 +618,36 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   type Said = { text: string; count: number; key?: string; many?: string };
   const said: Said[] = [];
   const announce = (text: string, group?: { key: string; many: string }) => {
-    const same = said.find((s) => (group ? s.key === group.key : !s.key && s.text === text));
+    const same = said.find((s) =>
+      group ? s.key === group.key : !s.key && s.text === text
+    );
     if (same) {
       same.count++;
       return;
     }
-    said.push({ text, count: 1, ...(group ? { key: group.key, many: group.many } : {}) });
+    said.push({
+      text,
+      count: 1,
+      ...(group ? { key: group.key, many: group.many } : {}),
+    });
   };
   /** Groups an event about piece `b` by its kind: `many` uses {n} and the plural name. */
   const event = (b: Body, what: string, text: string, many: string) =>
-    announce(text, { key: `${what}:${meta(b).kind ?? ''}`, many: many.replace('{name}', ed.pluralName(b)) });
+    announce(text, {
+      key: `${what}:${meta(b).kind ?? ''}`,
+      many: many.replace('{name}', ed.pluralName(b)),
+    });
   const loadedRequired = () => ed.bodies.filter(required).length;
 
   // ---------------------------------------------------------------- replays
 
   const replayOk =
-    !!watch && watch.replay.level === level && watch.replay.pieces.every((id) => defs.some((d) => d.id === id));
+    !!watch &&
+    watch.replay.level === level &&
+    watch.replay.pieces.every((id) => defs.some((d) => d.id === id));
   const watching = replayOk;
-  if (watching && watch?.replay.grip) floorGel.push(...watch.replay.grip.floor.map(x => left + x * f));
+  if (watching && watch?.replay.grip)
+    floorGel.push(...watch.replay.grip.floor.map((x) => left + x * f));
   const ghosts: Body[] = [];
   if (watch && replayOk) {
     for (const id of watch.replay.pieces) {
@@ -454,7 +655,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       if (!d) continue;
       const b = d.make(ox, oy);
       meta(b).kind = id;
-      meta(b).gripCoated = watch.replay.grip?.pieces.includes(ghosts.length) ?? false;
+      meta(b).gripCoated =
+        watch.replay.grip?.pieces.includes(ghosts.length) ?? false;
       ghosts.push(b);
     }
   }
@@ -629,8 +831,13 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   }
 
   const save = (): Placement[] => [
-    ...ed.bodies.map((b) => ({ id: meta(b).kind ?? '', p: { x: b.position.x, y: b.position.y }, a: b.angle, ...(meta(b).gripCoated ? { grip: true } : {}) })),
-    ...floorGel.map(x => ({ id: FLOOR_GLUE, p: { x, y: oy }, a: 0 })),
+    ...ed.bodies.map((b) => ({
+      id: meta(b).kind ?? '',
+      p: { x: b.position.x, y: b.position.y },
+      a: b.angle,
+      ...(meta(b).gripCoated ? { grip: true } : {}),
+    })),
+    ...floorGel.map((x) => ({ id: FLOOR_GLUE, p: { x, y: oy }, a: 0 })),
   ];
 
   function toggleGel(): void {
@@ -669,9 +876,15 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   /** Whether a piece is resting inside the bed, not hanging out the back, and under the load limit. */
   const settledIn = (b: Body) =>
-    b.bounds.max.y <= oy + 4 * f && b.bounds.min.x >= left - 3 * f && b.bounds.max.x <= right + 3 * f && b.bounds.min.y >= oy - ch - 3 * f;
+    b.bounds.max.y <= oy + 4 * f &&
+    b.bounds.min.x >= left - 3 * f &&
+    b.bounds.max.x <= right + 3 * f &&
+    b.bounds.min.y >= oy - ch - 3 * f;
   /** Whether a piece has dropped off the truck while packing; it then goes back to the cargo list. */
-  const fellOff = (b: Body) => b.bounds.min.y > oy + 35 * f || b.bounds.max.x < left - 8 * f || b.bounds.min.x > right + 22 * f;
+  const fellOff = (b: Body) =>
+    b.bounds.min.y > oy + 35 * f ||
+    b.bounds.max.x < left - 8 * f ||
+    b.bounds.min.x > right + 22 * f;
   /** Whether a piece has ended up on top of a closed truck's roof, where it can't travel. */
   const onRoof = (b: Body) => !!job.roof && b.position.y < oy - ch - 2 * f;
 
@@ -872,7 +1085,14 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   // ---------------------------------------------------------------- results
 
   const tripOf = (b: Body) =>
-    (meta(b).trip ??= { ticks: 0, scared: 0, calm: 0, slid: false, woke: 0, closest: Infinity });
+    (meta(b).trip ??= {
+      ticks: 0,
+      scared: 0,
+      calm: 0,
+      slid: false,
+      woke: 0,
+      closest: Infinity,
+    });
 
   /** Notes what each piece went through this step: for reviews and the close-call stat. */
   function noteTrips(): void {
@@ -1368,11 +1588,16 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const spillUnder = (b: Body): Spill | undefined =>
     b.bounds.max.y > oy - 12 * f
       ? spills
-          .filter((s) => b.bounds.min.x < s.x + s.r && b.bounds.max.x > s.x - s.r)
+          .filter(
+            (s) => b.bounds.min.x < s.x + s.r && b.bounds.max.x > s.x - s.r
+          )
           .sort((a, c) => SPILLS[a.kind].friction - SPILLS[c.kind].friction)[0]
       : undefined;
 
-  const relativeSpeed = (pair: Pair) => M.Vector.magnitude(M.Vector.sub(pair.bodyA.parent.velocity, pair.bodyB.parent.velocity));
+  const relativeSpeed = (pair: Pair) =>
+    M.Vector.magnitude(
+      M.Vector.sub(pair.bodyA.parent.velocity, pair.bodyB.parent.velocity)
+    );
 
   world.on('beforeupdate', () => {
     for (const b of ed.bodies) {
@@ -1386,9 +1611,15 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
           Math.abs(b.bounds.max.y - p.bounds.min.y) < 8 * f
       );
       if (m.shape === 'ice' && !m.gripCoated) {
-        b.friction = settingsFor(b).friction; b.frictionStatic = settingsFor(b).staticFriction; continue;
+        b.friction = settingsFor(b).friction;
+        b.frictionStatic = settingsFor(b).staticFriction;
+        continue;
       }
-      if (m.gripCoated) { b.friction = gel.friction; b.frictionStatic = gel.staticFriction; continue; }
+      if (m.gripCoated) {
+        b.friction = gel.friction;
+        b.frictionStatic = gel.staticFriction;
+        continue;
+      }
       // Matter uses the lower friction of a pair, so a puddle wins over the floor and the mat.
       const puddle = spillUnder(b);
       if (puddle || m.oily) {
@@ -1397,9 +1628,16 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         continue;
       }
       // Upright on its wheels, a suitcase or bicycle rolls; tipped over, it grips.
-      const tilt = Math.abs((((b.angle % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      const tilt = Math.abs(
+        (((b.angle % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI
+      );
       // Only on the road: while packing, a parked bike stays where it is put.
-      if (st.phase === 'run' && ON_WHEELS.has(m.shape ?? '') && tilt < 0.35 && !m.animal) {
+      if (
+        st.phase === 'run' &&
+        ON_WHEELS.has(m.shape ?? '') &&
+        tilt < 0.35 &&
+        !m.animal
+      ) {
         const roll = m.shape === 'bicycle' ? 0.12 : 0.08;
         b.friction = onMat ? roll * 2 : roll;
         b.frictionStatic = onMat ? roll * 2.5 : roll * 1.3;
@@ -1409,7 +1647,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       // fly off the mat, so the mat grips hard but stays within what Matter handles well.
       const tuning = settingsFor(b);
       b.friction = onMat ? Math.max(1.05, tuning.friction) : tuning.friction;
-      b.frictionStatic = onMat ? Math.max(MAT_STATIC, tuning.staticFriction) : tuning.staticFriction;
+      b.frictionStatic = onMat
+        ? Math.max(MAT_STATIC, tuning.staticFriction)
+        : tuning.staticFriction;
     }
   });
 
@@ -1421,16 +1661,33 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       const b = pair.bodyB.parent;
       const impact = relativeSpeed(pair) / f;
       if (impact > 4) {
-        const at = pair.collision.supports?.[0] ?? { x: (a.position.x + b.position.x) / 2, y: Math.max(a.bounds.max.y, b.bounds.max.y) };
+        const at = pair.collision.supports?.[0] ?? {
+          x: (a.position.x + b.position.x) / 2,
+          y: Math.max(a.bounds.max.y, b.bounds.max.y),
+        };
         puff(at.x, at.y, 2, Math.min(1.6, impact / 6));
       }
       if (meta(a).debris || meta(b).debris) continue;
-      for (const [part, other] of [[a, b], [b, a]] as const) {
+      for (const [part, other] of [
+        [a, b],
+        [b, a],
+      ] as const) {
         if (!ed.bodies.includes(part) || touched.has(part)) continue;
         // Landing on the grip mat, a rug or an armchair hurts much less than on metal or glass.
-        const cushion = meta(other).surface === 'grip' ? 0.25 : ed.bodies.includes(other) && !meta(other).animal ? materialFor(other).cushion : 1;
+        const cushion =
+          meta(other).surface === 'grip'
+            ? 0.25
+            : ed.bodies.includes(other) && !meta(other).animal
+              ? materialFor(other).cushion
+              : 1;
         const tuning = settingsFor(part);
-        damage(part, cushion * Math.max(0, impact - tuning.safeImpact) * tuning.impactDamage * Math.min(2, Math.sqrt(other.mass / part.mass || 1)));
+        damage(
+          part,
+          cushion *
+            Math.max(0, impact - tuning.safeImpact) *
+            tuning.impactDamage *
+            Math.min(2, Math.sqrt(other.mass / part.mass || 1))
+        );
         touched.add(part);
       }
     }
@@ -1448,7 +1705,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     // An animal is no shelf: fur is slippery, so whatever lands on its back slides off.
     const beast = meta(a).animal ? a : meta(b).animal ? b : null;
     const load = beast === a ? b : a;
-    if (beast && !meta(load).animal && ed.bodies.includes(load) && load.position.y < beast.position.y - 4 * f) {
+    if (
+      beast &&
+      !meta(load).animal &&
+      ed.bodies.includes(load) &&
+      load.position.y < beast.position.y - 4 * f
+    ) {
       pair.friction = 0.04;
       pair.frictionStatic = 0.06;
     }
@@ -1463,7 +1725,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       const animal = meta(a).animal ? a : meta(b).animal ? b : null;
       const other = animal === a ? b : a;
       // Cargo under an animal's feet takes slow, steady damage.
-      if (animal && ed.bodies.includes(other) && other.bounds.max.y > animal.bounds.max.y - 8 * f && other.position.y > animal.position.y + 24 * f) {
+      if (
+        animal &&
+        ed.bodies.includes(other) &&
+        other.bounds.max.y > animal.bounds.max.y - 8 * f &&
+        other.position.y > animal.position.y + 24 * f
+      ) {
         damage(other, 0.25);
       }
     }
@@ -1632,7 +1899,18 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   }
 
   /** Splinters of a piece that broke on the road: they skid and hop along it, then fade. */
-  type RoadBit = { u: number; v: number; vu: number; vv: number; a: number; va: number; r: number; color: string; round: boolean; life: number };
+  type RoadBit = {
+    u: number;
+    v: number;
+    vu: number;
+    vv: number;
+    a: number;
+    va: number;
+    r: number;
+    color: string;
+    round: boolean;
+    life: number;
+  };
   const roadBits: RoadBit[] = [];
   function smashOnRoad(b: Body, r: Runner): void {
     const { count, color, round } = materialFor(b).debris;
@@ -2010,45 +2288,35 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   // ---------------------------------------------------------------- drawing
 
   function drawTruck(P: Painter): void {
-    // Every part gets an ink outline, like a sticker.
-    const edge = 2 * f;
-    const outlined = (x: number, y: number, w: number, h: number, col: string, r: number) => {
-      P.rect(x - edge, y - edge, w + edge * 2, h + edge * 2, INK, r + edge);
-      P.rect(x, y, w, h, col, r);
-    };
-    outlined(left - 13 * f, oy + 18 * f, cw + 125 * f, 22 * f, '#3d3757', 5 * f);
-    outlined(right + 14 * f, oy - 68 * f, 94 * f, 94 * f, '#ff7b5c', 12 * f);
-    outlined(right + 29 * f, oy - 58 * f, 58 * f, 37 * f, '#bfe7f3', 6 * f);
-    P.rect(right + 34 * f, oy - 54 * f, 9 * f, 26 * f, 'rgba(255,255,255,.7)', 3 * f);
-    P.rect(right + 22 * f, oy - 6 * f, 26 * f, 5 * f, '#c95a42', 2 * f);
-    outlined(right + 98 * f, oy - 5 * f, 12 * f, 18 * f, light && light.state !== 'green' && st.phase === 'run' ? '#ff5b45' : C.gold, 3 * f);
-    for (const x of road.wheelX) {
-      P.circle(ox + x, oy + road.wheelY, road.radius, '#2a2438', INK, edge);
-      P.circle(ox + x, oy + road.wheelY, 14 * f, '#e6e0d0', INK, edge);
-      // Spokes turn with the distance driven.
-      const turn = travel / road.radius;
-      P.line(ox + x - Math.cos(turn) * 10 * f, oy + road.wheelY - Math.sin(turn) * 10 * f, ox + x + Math.cos(turn) * 10 * f, oy + road.wheelY + Math.sin(turn) * 10 * f, INK, 3 * f);
-    }
-    for (const b of walls) drawBody(P, b);
-    for (const p of features) {
-      const bb = p.bounds;
-      const surface = meta(p).surface;
-      if (surface === 'grip') {
-        for (let x = bb.min.x + 4 * f; x < bb.max.x; x += 8 * f) P.line(x, bb.min.y - 2 * f, x + 4 * f, bb.min.y - 2 * f, '#e2f7d6', 2 * f);
-      } else if (surface === 'arch' || surface === 'step') {
-        // Moulded into the bed: a lighter top edge, no planks.
-        P.line(bb.min.x + 2 * f, bb.min.y + 1.5 * f, bb.max.x - 2 * f, bb.min.y + 1.5 * f, '#8cc9c2', 2 * f);
-      } else {
-        for (let x = bb.min.x + 3 * f; x < bb.max.x - 4 * f; x += 10 * f) P.line(x, bb.min.y + 2 * f, x + 5 * f, bb.max.y - 2 * f, '#6c6554', 2 * f);
-      }
-    }
+    illustratedTruck(
+      P,
+      bed,
+      road,
+      travel,
+      !!light && light.state !== 'green' && st.phase === 'run'
+    );
+    for (const b of walls) illustratedTruckSurface(P, b, f);
+    for (const p of features) illustratedTruckSurface(P, p, f);
     for (const x of floorGel) {
       P.ellipse(x, oy - 2 * f, gel.radius * f, 4 * f, '#ffc137', '#9b6324', f);
-      P.line(x - gel.radius * 0.65 * f, oy - 4 * f, x + gel.radius * 0.55 * f, oy - 4 * f, '#ffe9a4', 2 * f);
+      P.line(
+        x - gel.radius * 0.65 * f,
+        oy - 4 * f,
+        x + gel.radius * 0.55 * f,
+        oy - 4 * f,
+        '#ffe9a4',
+        2 * f
+      );
     }
     for (const s of spills) {
       P.ellipse(s.x, oy - 1.5 * f, s.r, 3 * f, SPILLS[s.kind].color);
-      P.ellipse(s.x - s.r * 0.25, oy - 2.5 * f, s.r * 0.4, f, SPILLS[s.kind].shine);
+      P.ellipse(
+        s.x - s.r * 0.25,
+        oy - 2.5 * f,
+        s.r * 0.4,
+        f,
+        SPILLS[s.kind].shine
+      );
     }
     for (const d of drops) P.circle(d.x, d.y, 2.2 * f, '#2a2312');
     for (const fish of fishes) {
@@ -2058,7 +2326,16 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       P.translate(fish.x, fish.y - Math.abs(flop) * 4 * f);
       P.rotate(flop * 0.5);
       P.ellipse(0, 0, 7 * f, 4 * f, fish.color, INK, f);
-      P.poly([{ x: -6 * f, y: 0 }, { x: -11 * f, y: -4 * f }, { x: -11 * f, y: 4 * f }], fish.color, INK, f);
+      P.poly(
+        [
+          { x: -6 * f, y: 0 },
+          { x: -11 * f, y: -4 * f },
+          { x: -11 * f, y: 4 * f },
+        ],
+        fish.color,
+        INK,
+        f
+      );
       P.restore();
     }
     if (!watching) drawWind(P);
@@ -2096,7 +2373,15 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (sel && st.phase === 'plan') {
       const bb = sel.bounds;
       const bad = ed.held === sel && !ed.valid(sel);
-      P.strokeRect(bb.min.x - 4, bb.min.y - 4, bb.max.x - bb.min.x + 8, bb.max.y - bb.min.y + 8, bad ? C.red : C.mint, 2, [5, 4]);
+      P.strokeRect(
+        bb.min.x - 4,
+        bb.min.y - 4,
+        bb.max.x - bb.min.x + 8,
+        bb.max.y - bb.min.y + 8,
+        bad ? C.red : C.mint,
+        2,
+        [5, 4]
+      );
     }
   }
 
@@ -2105,51 +2390,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
    * depths. It covers everything the canvas shows, not only the play area.
    */
   function paintSky(P: Painter): void {
-    const { x0, y0, x1, y1 } = view;
-    const vw = x1 - x0;
-    if (y0 < 0) P.rect(x0, y0, vw, -y0 + 1, '#56b4ec');
-    P.gradient(x0, 0, vw, H * 0.62, '#56b4ec', '#bfe7f3');
-    // Below the horizon: meadow, so the packing view sits in a field rather than in haze.
-    P.gradient(x0, H * 0.62, vw, H * 0.38 + 1, '#cfe9c5', '#a3d38a');
-    if (y1 > H) P.rect(x0, H, vw, y1 - H + 1, '#a3d38a');
-    P.circle(W * 0.82, 92, 60, 'rgba(255,243,196,.45)');
-    P.circle(W * 0.82, 92, 40, '#ffd45c', INK, 3);
-    const wrap = (x: number, span: number) => x0 + ((((x % span) + span) % span) - 120);
-    // At the play area's own shape this is the prototype's five clouds and eight hills.
-    const cloudSpan = vw + 260;
-    for (let i = 0; i < Math.ceil(cloudSpan / 271); i++) {
-      const x = wrap(i * 271 - travel * 0.04, cloudSpan);
-      const y = 52 + (i % 3) * 40;
-      const s = 0.8 + (i % 2) * 0.35;
-      P.rect(x - 34 * s, y, 104 * s, 22 * s, '#ffffff', 11 * s);
-      P.circle(x, y + 4 * s, 20 * s, '#ffffff');
-      P.circle(x + 30 * s, y - 4 * s, 26 * s, '#ffffff');
-      P.circle(x + 58 * s, y + 6 * s, 16 * s, '#ffffff');
-    }
-    for (const [depth, color, base, peak] of [
-      [0.07, '#a9d8c9', 0.66, 0.4],
-      [0.15, '#7fbf9c', 0.72, 0.46],
-    ] as const) {
-      const span = vw + 240;
-      for (let i = 0; i < Math.max(8, Math.ceil(span / 155)); i++) {
-        const x = x0 + ((((i * 193 + depth * 900 - travel * depth) % span) + span) % span) - 100;
-        P.poly([{ x: x - 150, y: H * base }, { x: x + 10, y: H * peak + (i % 3) * 40 }, { x: x + 180, y: H * base }], color);
-      }
-    }
+    illustratedSky(P, W, H, view, travel);
   }
 
   /** Grass with an asphalt road along its top edge. */
   function paintGround(P: Painter, top: Vec[]): void {
-    const first = top[0];
-    const last = top[top.length - 1];
-    if (!first || !last) return;
-    P.poly([...top, { x: last.x, y: view.y1 + 10 }, { x: first.x, y: view.y1 + 10 }], '#79b55a');
-    P.polyline(
-      top.map((p) => ({ x: p.x, y: p.y + 5 * zoom })),
-      12 * zoom,
-      '#5b5563'
-    );
-    P.polyline(top, 2.5, INK);
+    illustratedGround(P, top, view.y1, zoom, travel);
   }
 
   /** A road sign: a yellow plate with an ink outline on a post. */
@@ -2202,22 +2448,11 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   function drawDestination(P: Painter, tx: number, ty: number): void {
     const at = (ROUTE + 110) * f;
-    const x = tx + (at - travel) * zoom, y = ty + (road.roadY(at) - pose.y) * zoom;
+    const x = tx + (at - travel) * zoom,
+      y = ty + (road.roadY(at) - pose.y) * zoom;
     const size = zoom * f;
     if (x < view.x0 - 200 * size || x > view.x1 + 200 * size) return;
-    P.save(); P.translate(x, y); P.scale(size);
-    P.rect(-92, -205, 184, 205, '#fff0c6', 5);
-    P.strokeRect(-92, -205, 184, 205, INK, 3);
-    P.poly([{ x: -105, y: -205 }, { x: 0, y: -255 }, { x: 105, y: -205 }], '#e47659', INK, 3);
-    P.rect(-43, -140, 86, 140, '#5a6272', 3);
-    for (let yy = -132; yy < 0; yy += 20) P.line(-40, yy, 40, yy, '#9297a3', 2);
-    P.rect(-82, -196, 164, 32, '#ffcb47', 4); P.text('DELIVERY DEPOT', 0, -175, 17, INK, 'center');
-    P.rect(-95, -151, 190, 12, '#ef835e', 2);
-    for (let i = 0; i < 8; i++) P.rect(-94 + i * 24, -151, 12, 12, '#fff0c6');
-    P.rect(53, -126, 25, 48, '#a7dce7', 2); P.line(65, -126, 65, -78, '#68818e', 2);
-    P.line(-130, 0, -130, -240, INK, 5); P.rect(-160, -245, 61, 29, '#fff9e8', 3);
-    P.text('FINISH', -130, -225, 16, INK, 'center');
-    P.restore();
+    illustratedDepot(P, x, y, size);
   }
 
   function draw(alpha = 1): void {
@@ -2249,20 +2484,29 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       truckLayer.setPosition(0, 0).setRotation(0).setScale(1);
       const base = road.roadPose(0).y;
       const ground: Vec[] = [];
-      for (let x = Math.floor(view.x0) - 5; x <= view.x1 + 5; x += 5) ground.push({ x, y: oy + road.roadY(x - ox) - base });
+      for (let x = Math.floor(view.x0) - 5; x <= view.x1 + 5; x += 5)
+        ground.push({ x, y: oy + road.roadY(x - ox) - base });
       paintGround(bg, ground);
       drawTruck(truck);
       planMarkers(fg);
     } else {
       // The camera follows the truck: screen = (tx, ty) + R(angle) * zoom * (world - (ox, oy)).
-      const closeup = scoring ? reducedMotion() ? 1 : clamp((performance.now() - scoring.start) / 1100, 0, 1) : 0;
+      const closeup = scoring
+        ? reducedMotion()
+          ? 1
+          : clamp((performance.now() - scoring.start) / 1100, 0, 1)
+        : 0;
       const ease = closeup * closeup * (3 - 2 * closeup);
-      if (scoring) zoom = lerp(0.64, Math.min(1.2, (W - 50) / (cw + 130 * f)), ease);
+      if (scoring)
+        zoom = lerp(0.64, Math.min(1.2, (W - 50) / (cw + 130 * f)), ease);
       const tx = lerp(W * 0.34, W * 0.47, ease);
       const ty = lerp(H * 0.62, H * 0.75, ease);
       const ground: Vec[] = [];
       for (let sx = Math.floor(view.x0) - 10; sx <= view.x1 + 10; sx += 3) {
-        ground.push({ x: sx, y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom });
+        ground.push({
+          x: sx,
+          y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom,
+        });
       }
       paintGround(bg, ground);
       // Signs stand behind the truck, so they never cover the cargo.
@@ -2270,19 +2514,29 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         const sx = tx + (sign.at * f - travel) * zoom;
         if (sx <= tx || sx >= view.x1 - 15) continue;
         const sy = ty + (road.roadY(sign.at * f) - pose.y) * zoom;
-        bg.line(sx, sy, sx, sy - 52, '#4a4458', 4);
+        bg.line(sx, sy, sx, sy - 52, '#8f805f', 4);
+        bg.line(sx - 0.5, sy - 5, sx - 0.5, sy - 47, '#ccb58b', 1);
         signPlate(bg, sx, sy - 50, sign.label);
       }
       drawDestination(bg, tx, ty);
       drawLight(bg, tx, ty);
       const c = Math.cos(pose.angle) * zoom;
       const s = Math.sin(pose.angle) * zoom;
-      truckLayer.setPosition(tx - (c * ox - s * oy), ty - (s * ox + c * oy)).setRotation(pose.angle).setScale(zoom);
+      truckLayer
+        .setPosition(tx - (c * ox - s * oy), ty - (s * ox + c * oy))
+        .setRotation(pose.angle)
+        .setScale(zoom);
       drawTruck(truck);
       drawScoring(truck);
       drawPuffs(truck);
       if (st.phase === 'run' && !st.sim) {
-        fg.rect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0, 'rgba(23,19,43,.45)');
+        fg.rect(
+          view.x0,
+          view.y0,
+          view.x1 - view.x0,
+          view.y1 - view.y0,
+          'rgba(23,19,43,.45)'
+        );
         fg.text('Paused', W / 2, H * 0.4, labelSize * 2.4, '#ffffff', 'center');
       }
       if (watching) signPlate(fg, view.x0 + 60, view.y0 + 46, 'Replay', C.red);
@@ -2304,12 +2558,16 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   if (watch && !replayOk) {
     planControls();
-    hud.say('That ride was recorded on an older version of this delivery and cannot be played.');
+    hud.say(
+      'That ride was recorded on an older version of this delivery and cannot be played.'
+    );
   } else if (watching) {
     // The cargo list would show this player's own pieces, which aren't in the replay.
     hud.showInventory(false);
     beginDrive();
-    hud.say(watch?.who ? `Watching the ride of ${watch.who}.` : 'Watching your ride.');
+    hud.say(
+      watch?.who ? `Watching the ride of ${watch.who}.` : 'Watching your ride.'
+    );
   } else {
     // Restored first, so the Glue button counts the coatings that came back with the load.
     if (savedLoad) restore(savedLoad);
@@ -2328,7 +2586,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     after,
     draw,
     down(p) {
-      if (gelMode) { applyGel(p); return; }
+      if (gelMode) {
+        applyGel(p);
+        return;
+      }
       ed.down(p);
       // Animals always stand upright, whatever angle was used last.
       if (ed.held && meta(ed.held).animal) M.Body.setAngle(ed.held, 0);
@@ -2338,7 +2599,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       if (gelMode) toggleGel();
       ed.takeBack(p);
     },
-    move: (p) => { if (!gelMode) ed.move(p); },
+    move: (p) => {
+      if (!gelMode) ed.move(p);
+    },
     up: () => {
       ed.release();
     },
@@ -2349,9 +2612,18 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         return true;
       }
       if (st.phase !== 'plan' || watching) return false;
-      if (k.toLowerCase() === 'g') { toggleGel(); return true; }
-      if (gelMode && k === 'Escape') { toggleGel(); return true; }
-      if (gelMode && k === 'Enter') { applyGel(ed.selected?.position ?? { x: ox, y: oy }); return true; }
+      if (k.toLowerCase() === 'g') {
+        toggleGel();
+        return true;
+      }
+      if (gelMode && k === 'Escape') {
+        toggleGel();
+        return true;
+      }
+      if (gelMode && k === 'Enter') {
+        applyGel(ed.selected?.position ?? { x: ox, y: oy });
+        return true;
+      }
       return !gelMode && ed.key(k, fine);
     },
     showLeaderboard: showBoard,
