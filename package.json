@@ -14,7 +14,8 @@
     "prettier": "prettier --write .",
     "test:types": "tsc --build",
     "test:unit": "node --test \"src/**/*.test.ts\"",
-    "preview": "vite build && node tools/serve.mjs",
+    "preview": "vite build && node tools/build-web-api.mjs && node tools/serve.mjs",
+    "build:vercel": "vite build && node tools/build-web-api.mjs && node tools/vercel-output.mjs",
     "type-check": "tsc --build",
     "test": "npm run test:unit"
   },

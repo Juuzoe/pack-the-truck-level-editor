@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Pack a moving-day load into an open-backed truck, then drive it over the bumps and see what arrives." />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='10' width='18' height='12' rx='2' fill='%23ba9b73'/%3E%3Crect x='20' y='12' width='10' height='10' rx='2' fill='%23ee8c7a'/%3E%3Ccircle cx='8' cy='25' r='4' fill='%23203236'/%3E%3Ccircle cx='24' cy='25' r='4' fill='%23203236'/%3E%3C/svg%3E"
@@ -61,6 +62,23 @@
             <div><dt>Best</dt><dd id="result-best"></dd></div>
             <div><dt>Rank</dt><dd id="result-rank"></dd></div>
           </dl>
+          <form id="name-form" class="name-form" hidden novalidate>
+            <label for="player-name">Name on the leaderboard</label>
+            <div class="name-row">
+              <input
+                id="player-name"
+                name="name"
+                type="text"
+                maxlength="20"
+                autocomplete="nickname"
+                autocapitalize="words"
+                spellcheck="false"
+                aria-describedby="name-note"
+              />
+              <button type="submit" class="primary">Save score</button>
+            </div>
+            <p id="name-note" class="name-note" aria-live="polite"></p>
+          </form>
           <ul id="result-stats" class="result-stats" hidden></ul>
           <section id="result-reviews" class="reviews" aria-labelledby="reviews-title" hidden>
             <h3 id="reviews-title">Passenger reviews</h3>

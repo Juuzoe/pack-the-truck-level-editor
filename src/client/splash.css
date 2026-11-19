@@ -1,3 +1,24 @@
+/*
+ * The home screen: the game's own world (sky, hills, road) with the truck loaded far past its
+ * limit. It is the Reddit post's feed view and the web build's front page, so it has to work
+ * as a full page and as a 320 px tall card in the feed. Tokens match game.css; see DESIGN.md.
+ */
+:root {
+  --ink: #17132b;
+  --ink-soft: #5d5470;
+  --paper: #fff4df;
+  --sun: #ffcb47;
+  --sun-hover: #ffd96f;
+  --sky-top: #56b4ec;
+  --sky-low: #bfe7f3;
+  --road: #5b5563;
+  --grass: #79b55a;
+  --grass-low: #6aa64d;
+  --focus-on-paper: #1f5fc4;
+  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Arial Rounded MT Bold', 'Segoe UI', system-ui, -apple-system, Roboto,
+    sans-serif;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -5,82 +26,196 @@
 html,
 body {
   margin: 0;
-  height: 100%;
+  min-height: 100%;
 }
 
-/*
- * The card centres with auto margins rather than align-items, so on a post shorter than the
- * card it scrolls from the top instead of losing the truck above the frame.
- */
 body {
-  display: flex;
-  background: radial-gradient(120% 90% at 50% 0%, #2e3673 0%, #1c2142 70%);
-  color: #fff8ee;
-  font: 15px/1.45 ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Arial Rounded MT Bold', 'Segoe UI', system-ui, -apple-system,
-    Roboto, sans-serif;
-  color-scheme: dark;
+  background: var(--grass);
+  color: var(--ink);
+  font: 15px/1.45 var(--font);
+  font-synthesis: none;
 }
 
-.card {
-  width: min(420px, 100%);
-  margin: auto;
-  padding: 16px 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
+h1,
+h2,
+p {
+  margin: 0;
 }
 
-/* The picture gives way first when the post is short: everything else needs about 200 px. */
-.truck {
-  width: min(300px, 86%, calc((100vh - 200px) * 2));
-  min-width: 120px;
-  height: auto;
-  border: 3px solid #17132b;
-  border-radius: 16px;
-  box-shadow: 0 5px 0 #17132b;
+/* Phone, full page: title, then the truck on the road, then today's docket on the grass. */
+.home {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: [full-start] 20px [main-start] minmax(0, 1fr) [main-end] 20px [full-end];
+  /* Spare height goes to the sky, so the truck, the road and the docket stay together. */
+  grid-template-rows: [top] auto [art] 1fr [road] 22px [field] auto;
+  background: linear-gradient(var(--sky-top), var(--sky-low));
+  overflow: clip;
 }
 
+.sun {
+  position: absolute;
+  top: 22px;
+  right: 7%;
+  width: clamp(48px, 8vw, 92px);
+  aspect-ratio: 1;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #ffd45c;
+  box-shadow: 0 0 0 clamp(8px, 1.4vw, 16px) rgb(255 243 196 / 0.45);
+}
+
+.clouds {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: clamp(80px, 14vw, 170px);
+}
+
+.hills {
+  grid-column: full;
+  grid-row: art;
+  align-self: end;
+  width: 100%;
+  height: clamp(90px, 26vw, 220px);
+}
+
+.copy {
+  display: contents;
+}
+
+.intro {
+  grid-column: main;
+  grid-row: top;
+  position: relative;
+  z-index: 2;
+  padding-top: 28px;
+}
+
+/* Sticker lettering: cream letters with an ink outline and a solid drop, like the game's buttons. */
 h1 {
-  margin: 6px 0 0;
-  font-size: 32px;
+  --o: 0.045em;
+  font-size: clamp(52px, 11vw, 92px);
   font-weight: 800;
-  letter-spacing: -0.5px;
-  line-height: 1.05;
-  text-shadow: 0 3px 0 #17132b;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: var(--paper);
+  text-wrap: balance;
+  text-shadow:
+    calc(var(--o) * -1) calc(var(--o) * -1) 0 var(--ink),
+    var(--o) calc(var(--o) * -1) 0 var(--ink),
+    calc(var(--o) * -1) var(--o) 0 var(--ink),
+    var(--o) var(--o) 0 var(--ink),
+    0 calc(var(--o) * -1) 0 var(--ink),
+    calc(var(--o) * -1) 0 0 var(--ink),
+    var(--o) 0 0 var(--ink),
+    0 calc(var(--o) * 2.6) 0 var(--ink);
 }
 
 h1 span {
-  color: #ffcb47;
+  color: var(--sun);
 }
 
 .pitch {
-  margin: 0;
-  max-width: 34ch;
-  color: #d3d6ef;
-  font-weight: 600;
-  text-wrap: balance;
+  margin-top: 18px;
+  max-width: 30ch;
+  font-size: clamp(16px, 2.4vw, 20px);
+  font-weight: 700;
+  line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .nowrap {
   white-space: nowrap;
 }
 
-.start {
-  margin-top: 6px;
-  min-height: 48px;
-  padding: 10px 30px;
-  border: 3px solid #17132b;
-  border-radius: 14px;
-  background: #ffcb47;
-  color: #17132b;
-  font: inherit;
-  font-size: 17px;
+.truck {
+  grid-column: full;
+  grid-row: art;
+  align-self: end;
+  justify-self: center;
+  position: relative;
+  z-index: 1;
+  width: min(100% - 24px, 720px);
+  height: auto;
+  margin-top: 18px;
+  /* The falling box sits just left of the drawing and may cross into the text. */
+  overflow: visible;
+}
+
+.road {
+  grid-column: full;
+  grid-row: road;
+  border-top: 3px solid var(--ink);
+  background: var(--road);
+}
+
+.field {
+  grid-column: full;
+  grid-row: field;
+  background: linear-gradient(var(--grass), var(--grass-low));
+}
+
+/* The one thing at an angle: today's job, slapped on like a delivery sticker. */
+.docket {
+  grid-column: main;
+  grid-row: field;
+  align-self: start;
+  justify-self: start;
+  position: relative;
+  z-index: 2;
+  width: min(100%, 380px);
+  margin: 22px 0 32px;
+  padding: 14px 18px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 6px 0 var(--ink);
+  transform: rotate(-2deg);
+}
+
+.docket-label {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 2px dashed rgb(23 19 43 / 0.25);
+  font-size: 13px;
   font-weight: 800;
-  cursor: pointer;
+  color: var(--ink-soft);
+}
+
+.docket h2 {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.docket-details {
+  margin-top: 2px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  min-height: 52px;
+  padding: 10px 22px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--sun);
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
   touch-action: manipulation;
-  box-shadow: 0 5px 0 #17132b;
+  box-shadow: 0 5px 0 var(--ink);
   transition:
     transform 70ms ease-out,
     box-shadow 70ms ease-out,
@@ -88,52 +223,202 @@ h1 span {
 }
 
 .start:hover {
-  background: #ffd96f;
+  background: var(--sun-hover);
 }
 
 .start:active {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 #17132b;
+  box-shadow: 0 1px 0 var(--ink);
 }
 
 .start:focus-visible {
-  outline: 3px solid #5cc8ff;
+  outline: 3px solid var(--focus-on-paper);
   outline-offset: 3px;
 }
 
-.meta {
-  margin: 4px 0 0;
-  font-size: 12px;
+.docket-meta {
+  margin-top: 12px;
+  font-size: 13px;
   font-weight: 700;
-  color: #aab0d6;
+  color: var(--ink-soft);
 }
 
-/* A regular feed post is 320 px tall: tighter spacing and a two-line pitch keep it all in view. */
-@media (max-height: 440px) {
-  .card {
-    padding: 10px 16px 12px;
-    gap: 6px;
+/* Wide: words and docket on the left third, the truck on the rest, both standing on one road. */
+@media (min-width: 900px) {
+  .home {
+    grid-template-columns:
+      [full-start] minmax(24px, 1fr) [copy-start] minmax(0, 430px) [copy-end] 24px [art-start] minmax(0, 680px)
+      [art-end] minmax(24px, 1fr) [full-end];
+    grid-template-rows: [top] minmax(0, 1fr) [road] 26px [field] clamp(48px, 12vh, 120px);
+  }
+
+  .copy {
+    grid-column: copy;
+    grid-row: top;
+    align-self: center;
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+    padding: 48px 0 40px;
+  }
+
+  .intro {
+    padding: 0;
   }
 
   h1 {
-    margin-top: 4px;
-    font-size: 27px;
+    font-size: clamp(56px, 7.2vw, 92px);
   }
 
   .pitch {
-    max-width: 44ch;
-    font-size: 14px;
-    line-height: 1.4;
+    font-size: clamp(16px, 1.5vw, 19px);
+  }
+
+  .docket {
+    margin: 0;
+  }
+
+  .truck {
+    grid-column: art;
+    grid-row: top;
+    justify-self: stretch;
+    width: auto;
+    margin: 72px 0 0 -40px;
+  }
+
+  .hills {
+    grid-row: top;
+    height: clamp(140px, 26vh, 260px);
+  }
+}
+
+/*
+ * The feed card in the Reddit post is about 320 px tall: the same two columns, smaller, with the
+ * pitch and the footnote left out so the button stays in view.
+ */
+@media (max-height: 440px) {
+  .home {
+    grid-template-columns: [full-start] 14px [copy-start] minmax(0, 1fr) [copy-end] 8px [art-start] minmax(0, 46%) [art-end] 10px [full-end];
+    grid-template-rows: [top] minmax(0, 1fr) [road] 14px [field] 16px;
+  }
+
+  .copy {
+    grid-column: copy;
+    grid-row: top;
+    align-self: center;
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 0 14px;
+  }
+
+  .intro {
+    padding: 0;
+  }
+
+  h1 {
+    font-size: clamp(28px, 6.4vw, 46px);
+  }
+
+  .pitch,
+  .docket-meta {
+    display: none;
+  }
+
+  .docket {
+    width: min(100%, 300px);
+    margin: 0;
+    padding: 8px 12px 12px;
+    border-radius: 14px;
+    box-shadow: 0 4px 0 var(--ink);
+  }
+
+  .docket-label {
+    padding-bottom: 3px;
+    margin-bottom: 3px;
+    font-size: 12px;
+  }
+
+  .docket h2 {
+    font-size: 18px;
+  }
+
+  .docket-details {
+    font-size: 13px;
   }
 
   .start {
-    margin-top: 4px;
-    min-height: 46px;
-    padding: 8px 28px;
+    margin-top: 8px;
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 16px;
+    border-radius: 12px;
+    box-shadow: 0 4px 0 var(--ink);
   }
 
-  .meta {
-    margin-top: 2px;
+  .truck {
+    grid-column: art;
+    grid-row: top;
+    justify-self: stretch;
+    width: auto;
+    margin: 40px 0 0;
+  }
+
+  .hills {
+    grid-row: top;
+    height: 90px;
+  }
+
+  .sun {
+    top: 12px;
+    right: 18px;
+    width: 38px;
+    box-shadow: 0 0 0 8px rgb(255 243 196 / 0.45);
+  }
+
+  .clouds {
+    height: 70px;
+  }
+}
+
+/* A phone's feed card: the docket keeps only the job and the button, and may overlap the truck's tail. */
+@media (max-height: 440px) and (max-width: 520px) {
+  .home {
+    grid-template-columns: [full-start] 12px [copy-start] minmax(0, 1fr) [copy-end] 4px [art-start] minmax(0, 42%) [art-end] 8px [full-end];
+  }
+
+  .copy {
+    gap: 10px;
+  }
+
+  .docket {
+    width: max-content;
+    max-width: calc(100% + 24px);
+    padding: 8px 10px 10px;
+  }
+
+  .docket-label,
+  .docket-details {
+    display: none;
+  }
+
+  .docket h2 {
+    font-size: 17px;
+  }
+
+  .start {
+    margin-top: 6px;
+    padding: 6px 10px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .truck {
+    margin-top: 0;
   }
 }
 

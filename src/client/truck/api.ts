@@ -4,18 +4,21 @@ import {
   isLeaderboardResponse,
   isReplayResponse,
   isScoreResponse,
+  needsName,
   type Community,
   type Leaderboard,
   type RunStats,
 } from '../../shared/api';
 import type { Replay } from '../../shared/replay';
 import type { DeliveryResult } from '../../shared/score';
+import { currentWebPlayer } from './storage';
 
 /**
- * `unavailable` means there is no game server (the web build outside Reddit),
- * `signed-out` means Reddit has no user to save a score for.
+ * `unavailable` means there is no game server (a static copy of the client),
+ * `signed-out` means Reddit has no user to save a score for, and `needs-name` means the web
+ * leaderboard wants a (different) name first.
  */
-export type Failure = { ok: false; kind: 'unavailable' | 'signed-out' | 'offline' | 'failed'; message: string };
+export type Failure = { ok: false; kind: 'unavailable' | 'signed-out' | 'needs-name' | 'offline' | 'failed'; message: string };
 export type Outcome<T> = { ok: true; value: T } | Failure;
 
 const TIMEOUT_MS = 6000;
@@ -27,8 +30,15 @@ async function call(path: string, init?: RequestInit): Promise<{ status: number;
   if (noServer) return { status: 404, body: null };
   const abort = new AbortController();
   const timer = window.setTimeout(() => abort.abort(), TIMEOUT_MS);
+  // On the web build the player is the name this browser picked; Reddit ignores these.
+  const headers = new Headers(init?.headers);
+  const player = currentWebPlayer();
+  if (player) {
+    headers.set('X-Player-Name', encodeURIComponent(player.name));
+    headers.set('X-Player-Key', player.key);
+  }
   try {
-    const res = await fetch(path, { ...init, signal: abort.signal });
+    const res = await fetch(path, { ...init, headers, signal: abort.signal });
     let body: unknown = null;
     try {
       body = await res.json();
@@ -51,6 +61,7 @@ function failure(res: { status: number; body: unknown } | null): Failure {
       : { ok: false, kind: 'offline', message: 'You are offline.' };
   }
   const message = errorMessage(res.body);
+  if (needsName(res.body)) return { ok: false, kind: 'needs-name', message: message ?? 'Pick a name for the leaderboard.' };
   if (res.status === 401) return { ok: false, kind: 'signed-out', message: message ?? 'Log in to Reddit to save your score.' };
   if (message === null) return { ok: false, kind: 'unavailable', message: 'Leaderboards work in the Reddit post.' };
   return { ok: false, kind: 'failed', message };

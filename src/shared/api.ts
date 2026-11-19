@@ -17,7 +17,18 @@ export type Leaderboard = {
   entries: LeaderboardEntry[];
   /** The viewer's own entry, also when it is outside the top list. */
   you: LeaderboardEntry | null;
+  /**
+   * 'web' on the leaderboard of the web build, where players pick their own names. Absent in
+   * the Reddit post, where every name is a Reddit username.
+   */
+  site?: 'web';
 };
+
+/**
+ * How a player's name is shown. Reddit usernames get their u/ prefix; names picked on the web
+ * never do, so nobody there can pass as a Reddit user.
+ */
+export const handleOf = (name: string, site: Leaderboard['site']): string => (site === 'web' ? name : `u/${name}`);
 
 /** Of all runs of a level in this subreddit, how many lost or broke at least one piece of each kind. */
 export type PieceStat = { id: string; lost: number; broken: number };
@@ -40,7 +51,8 @@ export type ReplayResponse = { type: 'replay'; username: string; replay: Replay 
 
 export type CommentResponse = { type: 'comment' };
 
-export type ErrorResponse = { status: 'error'; message: string };
+/** `need: 'name'` asks the web player to pick (another) name before the score can be saved. */
+export type ErrorResponse = { status: 'error'; message: string; need?: 'name' };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -64,7 +76,8 @@ export function isLeaderboard(v: unknown): v is Leaderboard {
     isNumber(v.players) &&
     Array.isArray(v.entries) &&
     v.entries.every(isEntry) &&
-    (v.you === null || isEntry(v.you))
+    (v.you === null || isEntry(v.you)) &&
+    (v.site === undefined || v.site === 'web')
   );
 }
 
@@ -102,4 +115,8 @@ export function isCommentResponse(v: unknown): v is CommentResponse {
 
 export function errorMessage(v: unknown): string | null {
   return isRecord(v) && v.status === 'error' && typeof v.message === 'string' ? v.message : null;
+}
+
+export function needsName(v: unknown): boolean {
+  return isRecord(v) && v.status === 'error' && v.need === 'name';
 }

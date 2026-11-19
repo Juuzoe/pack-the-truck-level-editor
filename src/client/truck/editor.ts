@@ -46,6 +46,12 @@ const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 /** "Toby the giraffe" or "a small carton". */
 const oneOf = (d: PartDef) => (d.pet ? called(d) : withArticle(d.single));
+/** "small cartons", "wardrobes", "benches": the plural for the middle of a sentence. */
+function pluralOf(d: PartDef): string {
+  const name = d.name.toLowerCase();
+  if (name.endsWith('s')) return name;
+  return /(s|x|ch|sh)$/.test(d.single) ? `${d.single}es` : `${d.single}s`;
+}
 
 /**
  * Free placement with gravity: pieces stay physical, the pointer (or keyboard) lifts
@@ -136,7 +142,7 @@ export class Editor {
     const d = this.def(this.chosen);
     if (!d) return null;
     if (this.count(d.id) >= d.limit) {
-      say(`No ${d.name.toLowerCase()} left to load. Pick another piece.`);
+      say(d.limit === 1 ? `${cap(called(d))} is already in the truck. Pick another piece.` : `All the ${pluralOf(d)} are in the truck. Pick another piece.`);
       return null;
     }
     const b = this.spawn(d, p);
@@ -310,7 +316,7 @@ export class Editor {
     }
     if (this.selected) {
       this.lift(this.selected, { x: 0, y: 0 });
-      say('Picked up. Arrow keys move it, Enter drops it, Escape puts it back.');
+      say(`${this.calledCap(this.selected)} is picked up. Arrow keys move it, Enter drops it, Escape puts it back.`);
       return;
     }
     const b = this.create(this.o.dropPoint);
@@ -335,17 +341,19 @@ export class Editor {
   private keyCancel(): boolean {
     const b = this.held;
     if (!b) return false;
+    const name = this.calledCap(b);
     if (this.old) {
       M.Body.setPosition(b, this.old.p);
       M.Body.setAngle(b, this.old.a);
       this.release();
+      say(`${name} is back where it was.`);
     } else {
       this.o.world.remove(b);
       this.bodies = this.bodies.filter((v) => v !== b);
       this.selected = this.held = null;
       this.changed();
+      say(`${name} is back with your cargo.`);
     }
-    say('Cancelled.');
     return true;
   }
 
@@ -402,9 +410,10 @@ export class Editor {
     return true;
   }
 
-  /** The kind's plural name in a sentence: "small cartons". */
+  /** The kind's plural name in a sentence: "small cartons", "wardrobes". */
   pluralName(b: Body): string {
-    return this.def(meta(b).kind)?.name.toLowerCase() ?? 'pieces';
+    const d = this.def(meta(b).kind);
+    return d ? pluralOf(d) : 'pieces';
   }
 
   /** Whether a piece is optional, like the bonus crate. */

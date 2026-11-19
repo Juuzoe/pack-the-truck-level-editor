@@ -2,61 +2,123 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="A physics packing game for Reddit. Stack a moving-day load into an open-backed truck, then drive it over the bumps." />
+    <meta property="og:title" content="Pack the Truck" />
+    <meta property="og:description" content="Stack a moving-day load into an open-backed truck, then drive it over the bumps." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='10' width='18' height='12' rx='2' fill='%23ba9b73'/%3E%3Crect x='20' y='12' width='10' height='10' rx='2' fill='%23ee8c7a'/%3E%3Ccircle cx='8' cy='25' r='4' fill='%23203236'/%3E%3Ccircle cx='24' cy='25' r='4' fill='%23203236'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" type="text/css" href="splash.css" />
     <title>Pack the Truck</title>
   </head>
   <body>
-    <main class="card">
-      <svg class="truck" viewBox="0 0 260 130" role="img" aria-label="A loaded moving truck with an elephant in the back, driving on a sunny day">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#56b4ec" />
-            <stop offset="1" stop-color="#bfe7f3" />
-          </linearGradient>
-        </defs>
-        <rect width="260" height="130" fill="url(#sky)" />
-        <circle cx="222" cy="24" r="13" fill="#ffd45c" stroke="#17132b" stroke-width="2" />
+    <main class="home">
+      <div class="sun" aria-hidden="true"></div>
+      <svg class="clouds" viewBox="0 0 1200 160" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
         <g fill="#ffffff">
-          <rect x="22" y="18" width="46" height="11" rx="5.5" />
-          <circle cx="36" cy="18" r="9" />
-          <circle cx="52" cy="16" r="11" />
+          <rect x="90" y="70" width="120" height="30" rx="15" /><circle cx="128" cy="68" r="26" /><circle cx="166" cy="62" r="20" />
+          <rect x="560" y="40" width="96" height="24" rx="12" /><circle cx="590" cy="40" r="20" /><circle cx="622" cy="34" r="16" />
+          <rect x="930" y="96" width="140" height="32" rx="16" /><circle cx="972" cy="94" r="28" /><circle cx="1018" cy="86" r="22" />
         </g>
-        <path d="M0 98 L40 62 L80 98 Z M60 98 L110 54 L160 98 Z M150 98 L200 66 L260 98 Z" fill="#7fbf9c" />
-        <rect x="0" y="106" width="260" height="24" fill="#79b55a" />
-        <rect x="0" y="104" width="260" height="8" fill="#5b5563" />
-        <g stroke="#17132b" stroke-width="2" stroke-linejoin="round">
-          <rect x="14" y="78" width="160" height="10" rx="2" fill="#5aa6a0" />
-          <rect x="170" y="22" width="8" height="58" fill="#5aa6a0" />
-          <rect x="18" y="52" width="26" height="26" fill="#c9a77b" />
-          <rect x="46" y="58" width="30" height="20" fill="#ff7b5c" />
-          <rect x="24" y="30" width="20" height="22" fill="#c9a77b" />
-          <rect x="140" y="30" width="26" height="48" fill="#b08f70" />
-          <rect x="84" y="46" width="44" height="22" rx="8" fill="#a4a7b2" />
-          <rect x="88" y="64" width="7" height="14" fill="#a4a7b2" />
-          <rect x="116" y="64" width="7" height="14" fill="#a4a7b2" />
-          <circle cx="126" cy="50" r="11" fill="#a4a7b2" />
-          <rect x="8" y="88" width="230" height="10" rx="3" fill="#3d3757" />
-          <rect x="180" y="40" width="50" height="48" rx="7" fill="#ff7b5c" />
-          <rect x="188" y="46" width="30" height="18" rx="3" fill="#bfe7f3" />
-          <circle cx="46" cy="100" r="12" fill="#2a2438" />
-          <circle cx="146" cy="100" r="12" fill="#2a2438" />
-          <circle cx="210" cy="100" r="12" fill="#2a2438" />
-          <circle cx="46" cy="100" r="5.5" fill="#e6e0d0" />
-          <circle cx="146" cy="100" r="5.5" fill="#e6e0d0" />
-          <circle cx="210" cy="100" r="5.5" fill="#e6e0d0" />
-        </g>
-        <path d="M134 52 Q142 62 136 72" stroke="#a4a7b2" stroke-width="6" fill="none" stroke-linecap="round" />
-        <ellipse cx="117" cy="51" rx="7" ry="10" fill="#9193a1" stroke="#17132b" stroke-width="1.5" />
-        <circle cx="129" cy="47" r="1.8" fill="#17132b" />
       </svg>
-      <h1>Pack <span>the Truck</span></h1>
-      <p class="pitch">Stack a whole moving-day load into an <span class="nowrap">open-backed</span> truck, then drive it over the bumps.</p>
-      <button id="start-button" class="start" type="button">Start packing</button>
-      <p class="meta">Each of the 23 deliveries has its own truck.</p>
+      <svg class="hills" viewBox="0 0 1600 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <polygon fill="#a9d8c9" points="0,220 0,150 150,62 310,168 470,44 650,176 820,72 990,168 1150,52 1330,178 1490,84 1600,140 1600,220" />
+        <polygon fill="#7fbf9c" points="0,220 0,196 190,112 370,204 560,124 740,212 930,114 1120,206 1300,122 1480,202 1600,156 1600,220" />
+      </svg>
+
+      <div class="copy">
+        <header class="intro">
+          <h1>Pack <span>the Truck</span></h1>
+          <p class="pitch">Stack a whole moving-day load into an <span class="nowrap">open-backed</span> truck, then drive it over the bumps.</p>
+        </header>
+
+        <section class="docket" aria-labelledby="today-name">
+          <p class="docket-label">Today’s load</p>
+          <h2 id="today-name">Rabbit relocation</h2>
+          <p id="today-details" class="docket-details">7 pieces and a rabbit, 3.9 m bed</p>
+          <a id="start" class="start" href="game.html">Pack Today’s Truck</a>
+          <p class="docket-meta">Each of the <span id="delivery-count">23</span> deliveries has its own truck.</p>
+        </section>
+      </div>
+
+      <svg
+        class="truck"
+        viewBox="0 0 640 330"
+        role="img"
+        aria-label="A moving truck stacked far too high with boxes, a suitcase, a potted plant and a rabbit, while a box tumbles off the open back"
+      >
+        <g stroke="#17132b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+          <!-- the box that didn't make it -->
+          <g transform="rotate(-26 24 196)">
+            <rect x="0" y="176" width="48" height="42" rx="3" fill="#c9a77b" />
+            <rect x="19" y="176" width="10" height="42" fill="#e6d3a8" stroke-width="2" />
+          </g>
+          <path d="M62 160q-12 5-17 18M72 176q-9 4-12 13" fill="none" />
+
+          <!-- chassis and wheels -->
+          <rect x="40" y="262" width="530" height="26" rx="8" fill="#3d3757" />
+          <g fill="#2a2438">
+            <circle cx="122" cy="300" r="30" /><circle cx="292" cy="300" r="30" /><circle cx="486" cy="300" r="30" />
+          </g>
+          <g fill="#e6e0d0" stroke-width="2.5">
+            <circle cx="122" cy="300" r="12" /><circle cx="292" cy="300" r="12" /><circle cx="486" cy="300" r="12" />
+          </g>
+
+          <!-- the open bed and its headboard -->
+          <rect x="48" y="244" width="374" height="20" rx="4" fill="#5aa6a0" />
+          <rect x="408" y="92" width="16" height="156" rx="3" fill="#5aa6a0" />
+
+          <!-- cab -->
+          <path d="M436 262V172q0-22 22-22h62q20 0 31 18l27 46q6 10 6 22v26z" fill="#ff7b5c" />
+          <path d="M452 168h62q10 0 16 10l22 36h-100z" fill="#bfe7f3" stroke-width="2.5" />
+          <path d="M466 176l-8 28" stroke="#ffffff" stroke-width="4" />
+          <path d="M500 214v42M486 226h10" fill="none" stroke-width="2.5" />
+          <rect x="574" y="234" width="12" height="18" rx="3" fill="#ffd45c" stroke-width="2.5" />
+          <rect x="562" y="258" width="30" height="12" rx="4" fill="#e6e0d0" stroke-width="2.5" />
+
+          <!-- bench at the back, with Pip the rabbit eyeing the drop -->
+          <rect x="58" y="200" width="104" height="12" rx="3" fill="#b57a45" stroke-width="2.5" />
+          <rect x="66" y="212" width="10" height="32" fill="#b57a45" stroke-width="2.5" />
+          <rect x="144" y="212" width="10" height="32" fill="#b57a45" stroke-width="2.5" />
+          <g fill="#e2dcf2" stroke-width="2.5">
+            <ellipse cx="104" cy="182" rx="22" ry="18" />
+            <circle cx="84" cy="188" r="6" fill="#ffffff" />
+            <ellipse cx="86" cy="134" rx="5.5" ry="15" transform="rotate(-14 86 134)" />
+            <ellipse cx="99" cy="132" rx="5.5" ry="15" transform="rotate(-4 99 132)" />
+            <circle cx="92" cy="160" r="14" />
+          </g>
+          <circle cx="85" cy="158" r="2.2" fill="#17132b" stroke="none" />
+          <circle cx="79" cy="164" r="2" fill="#f4a3b5" stroke="none" />
+
+          <!-- carton with an open basket on it -->
+          <rect x="170" y="192" width="60" height="52" fill="#c9a77b" stroke-width="2.5" />
+          <rect x="195" y="192" width="10" height="52" fill="#e6d3a8" stroke-width="2" />
+          <path d="M170 152l6 40h48l6-40z" fill="#9cc7c1" stroke-width="2.5" />
+          <path d="M176 166h48M178 180h44" fill="none" stroke-width="2" />
+
+          <!-- suitcase with the potted plant -->
+          <rect x="238" y="200" width="88" height="44" rx="8" fill="#ff7b5c" stroke-width="2.5" />
+          <path d="M268 200v-9h28v9M262 210v26M302 210v26" fill="none" stroke-width="2.5" />
+          <path d="M274 191l-4-26h34l-4 26z" fill="#d07a4a" stroke-width="2.5" />
+          <g fill="#6fbf64" stroke-width="2.5">
+            <circle cx="276" cy="152" r="14" /><circle cx="300" cy="146" r="16" /><circle cx="288" cy="128" r="13" />
+          </g>
+
+          <!-- the tower against the headboard, well above the load limit -->
+          <rect x="332" y="168" width="72" height="76" fill="#c9a77b" stroke-width="2.5" />
+          <rect x="363" y="168" width="10" height="76" fill="#e6d3a8" stroke-width="2" />
+          <rect x="338" y="112" width="60" height="56" fill="#c9a77b" stroke-width="2.5" />
+          <rect x="363" y="112" width="10" height="56" fill="#e6d3a8" stroke-width="2" />
+          <rect x="344" y="70" width="48" height="42" rx="3" fill="#ffcb47" stroke-width="2.5" />
+          <path d="M368 78l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#ffffff" stroke-width="2" />
+        </g>
+      </svg>
+
+      <div class="road" aria-hidden="true"></div>
+      <div class="field" aria-hidden="true"></div>
     </main>
     <script type="module" src="splash.ts"></script>
   </body>

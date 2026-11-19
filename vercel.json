@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run type-check && npm run lint && npm test && npm run build",
+  "buildCommand": "npm run type-check && npm run lint && npm test && npm run build:vercel",
   "outputDirectory": "dist/client",
-  "rewrites": [{ "source": "/", "destination": "/game.html" }]
+  "rewrites": [{ "source": "/", "destination": "/splash.html" }]
 }

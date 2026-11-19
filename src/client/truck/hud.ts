@@ -258,6 +258,8 @@ export function showResult(view: ResultView): void {
   mission.textContent = view.mission?.text ?? '';
   mission.className = `mission ${view.mission?.done ? 'done' : 'failed'}`;
   renderReviews(view.reviews ?? []);
+  el('name-form').hidden = true;
+  onNameSubmit = null;
   updateResult(view);
   if (view.score) countUp(el('result-points'), view.score.points, ` of ${view.score.max}`);
   // Replay the pop-in each time the card opens.
@@ -348,6 +350,44 @@ function renderReviews(reviews: NonNullable<ResultView['reviews']>): void {
       return li;
     })
   );
+}
+
+let onNameSubmit: ((name: string) => void) | null = null;
+
+/**
+ * Asks for a leaderboard name inside the result card, on the web build where players have no
+ * Reddit account. `onName` gets what was typed; answer a bad name with `nameNote`.
+ */
+export function askName(note: string, current: string, onName: (name: string) => void): void {
+  const form = el('name-form');
+  const input = el('player-name');
+  if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement)) return;
+  onNameSubmit = onName;
+  if (!form.dataset.bound) {
+    form.dataset.bound = '1';
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      onNameSubmit?.(input.value);
+    });
+  }
+  input.value = current;
+  nameNote(note);
+  form.hidden = false;
+  syncResultScroll();
+  input.focus({ preventScroll: true });
+  form.scrollIntoView({ block: 'nearest' });
+}
+
+export function nameNote(text: string): void {
+  el('name-note').textContent = text;
+}
+
+export function hideNameForm(): void {
+  const form = el('name-form');
+  if (form.contains(document.activeElement)) el('result-actions').querySelector('button')?.focus({ preventScroll: true });
+  form.hidden = true;
+  onNameSubmit = null;
+  syncResultScroll();
 }
 
 /** A plain card for the end of a replay: title, one line and actions, no scores. */

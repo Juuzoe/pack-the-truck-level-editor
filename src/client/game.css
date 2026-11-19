@@ -49,6 +49,28 @@ p {
   margin: 0;
 }
 
+/* Headings break evenly, prose avoids a lone last word, and bold is never faked. */
+body {
+  font-synthesis: none;
+}
+
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+.hint,
+.msg,
+.result p,
+dialog p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: var(--sun);
+  color: var(--ink);
+}
+
 button {
   font: inherit;
   font-weight: 700;
@@ -557,6 +579,61 @@ h1 {
 .result-stats[hidden],
 .inventory[hidden] {
   display: none;
+}
+
+/* The web leaderboard's name prompt: a field and its button on one row, the note under them. */
+.name-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  /* Scrolled into view clear of the actions pinned to the card's bottom. */
+  scroll-margin: 12px 0 140px;
+}
+
+.name-form[hidden] {
+  display: none;
+}
+
+.name-form label {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.name-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 6px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+
+.name-row input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.name-row button {
+  flex: none;
+}
+
+.name-note {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
 }
 
 .result-stats {

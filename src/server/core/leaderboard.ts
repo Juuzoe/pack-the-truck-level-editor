@@ -1,8 +1,8 @@
-import { redis } from '@devvit/web/server';
 import type { Leaderboard, LeaderboardEntry } from '../../shared/api';
 import { jobAt, totalPieces } from '../../shared/levels';
 import { isReplay, type Replay } from '../../shared/replay';
 import { pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score';
+import type { Store } from './store';
 
 const TOP = 10;
 
@@ -18,25 +18,25 @@ const hasReplayKey = (level: number) => `board:v7:level:${level}:has-replay`;
  * Keeps the player's best result for the level, with the ride's replay when one came with
  * it. Returns whether this one beat the previous best.
  */
-export async function submitResult(username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> {
+export async function submitResult(store: Store, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> {
   const key = boardKey(result.level);
-  const previous = await redis.zScore(key, username);
+  const previous = await store.zScore(key, username);
   if (previous !== undefined && pointsFromRankScore(previous) >= result.points) return false;
-  await redis.zAdd(key, { member: username, score: rankScore(result.points, Date.now() / 1000) });
-  await redis.hSet(deliveredKey(result.level), { [username]: String(result.delivered) });
+  await store.zAdd(key, username, rankScore(result.points, Date.now() / 1000));
+  await store.hSet(deliveredKey(result.level), { [username]: String(result.delivered) });
   if (replay) {
-    await redis.hSet(replaysKey(result.level), { [username]: JSON.stringify(replay) });
-    await redis.hSet(hasReplayKey(result.level), { [username]: '1' });
+    await store.hSet(replaysKey(result.level), { [username]: JSON.stringify(replay) });
+    await store.hSet(hasReplayKey(result.level), { [username]: '1' });
   } else {
     // An older ride no longer matches this best score.
-    await redis.hDel(replaysKey(result.level), [username]);
-    await redis.hDel(hasReplayKey(result.level), [username]);
+    await store.hDel(replaysKey(result.level), [username]);
+    await store.hDel(hasReplayKey(result.level), [username]);
   }
   return true;
 }
 
-export async function readReplay(level: number, username: string): Promise<Replay | null> {
-  const raw = await redis.hGet(replaysKey(level), username);
+export async function readReplay(store: Store, level: number, username: string): Promise<Replay | null> {
+  const raw = await store.hGet(replaysKey(level), username);
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -46,17 +46,14 @@ export async function readReplay(level: number, username: string): Promise<Repla
   }
 }
 
-export async function readLeaderboard(level: number, username: string | null): Promise<Leaderboard> {
+export async function readLeaderboard(store: Store, level: number, username: string | null): Promise<Leaderboard> {
   const key = boardKey(level);
-  const [top, players] = await Promise.all([
-    redis.zRange(key, 0, TOP - 1, { by: 'rank', reverse: true }),
-    redis.zCard(key),
-  ]);
+  const [top, players] = await Promise.all([store.zTop(key, TOP), store.zCard(key)]);
   const names = top.map((t) => t.member);
   const inTop = username !== null && names.includes(username);
   const lookups = inTop || username === null ? names : [...names, username];
   const [delivered, recorded] = lookups.length
-    ? await Promise.all([redis.hMGet(deliveredKey(level), lookups), redis.hMGet(hasReplayKey(level), lookups)])
+    ? await Promise.all([store.hMGet(deliveredKey(level), lookups), store.hMGet(hasReplayKey(level), lookups)])
     : [[], []];
   const deliveredFor = (i: number) => Number(delivered[i] ?? 0);
   const replayFor = (i: number) => recorded[i] === '1';
@@ -71,7 +68,7 @@ export async function readLeaderboard(level: number, username: string | null): P
 
   let you: LeaderboardEntry | null = entries.find((e) => e.username === username) ?? null;
   if (!you && username !== null) {
-    const [score, ascending] = await Promise.all([redis.zScore(key, username), redis.zRank(key, username)]);
+    const [score, ascending] = await Promise.all([store.zScore(key, username), store.zRank(key, username)]);
     if (score !== undefined && ascending !== undefined) {
       you = {
         rank: players - ascending,

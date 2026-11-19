@@ -1,12 +1,12 @@
-import type { Leaderboard, LeaderboardEntry } from '../../shared/api';
+import { handleOf, type Leaderboard, type LeaderboardEntry } from '../../shared/api';
 import { jobAt } from '../../shared/levels';
 import { fetchLeaderboard, type Failure } from './api';
 import { localBest } from './storage';
 
 const LOADER_DELAY_MS = 300;
 let request = 0;
-/** Starts watching a player's recorded ride; set by whoever opens the board. */
-let watch: ((username: string) => void) | null = null;
+/** Starts watching a player's recorded ride, given their name and how it is shown; set by whoever opens the board. */
+let watch: ((username: string, handle: string) => void) | null = null;
 
 function parts() {
   const dialog = document.getElementById('board');
@@ -30,7 +30,7 @@ function span(className: string, text: string): HTMLSpanElement {
  * One player: rank, name with the pieces delivered under it, points, and a Watch button when
  * the ride was recorded. Every row has the same columns and height, with or without a button.
  */
-function row(e: LeaderboardEntry, total: number, you: string | null): HTMLLIElement {
+function row(e: LeaderboardEntry, total: number, you: string | null, site: Leaderboard['site']): HTMLLIElement {
   const li = document.createElement('li');
   const mine = e.username === you;
   if (mine) li.className = 'you';
@@ -38,8 +38,9 @@ function row(e: LeaderboardEntry, total: number, you: string | null): HTMLLIElem
   who.className = 'who';
   const name = document.createElement('span');
   name.className = 'name';
-  const handle = span('handle', `u/${e.username}`);
-  handle.title = `u/${e.username}`;
+  const shown = handleOf(e.username, site);
+  const handle = span('handle', shown);
+  handle.title = shown;
   name.append(handle);
   if (mine) name.append(span('you-tag', 'You'));
   who.append(name, span('delivered', `${e.delivered} of ${total} delivered`));
@@ -52,8 +53,8 @@ function row(e: LeaderboardEntry, total: number, you: string | null): HTMLLIElem
     button.type = 'button';
     button.className = 'watch icon labelled';
     button.innerHTML = `${PLAY_ICON}<span>Watch</span>`;
-    button.setAttribute('aria-label', `Watch the ride of u/${e.username}`);
-    button.onclick = () => onWatch(e.username);
+    button.setAttribute('aria-label', `Watch the ride of ${shown}`);
+    button.onclick = () => onWatch(e.username, shown);
     li.append(button);
   } else {
     const none = document.createElement('span');
@@ -83,12 +84,12 @@ function render(body: HTMLElement, board: Leaderboard): void {
   } else {
     const list = document.createElement('ol');
     list.className = 'board-list';
-    list.append(...board.entries.map((e) => row(e, board.total, you)));
+    list.append(...board.entries.map((e) => row(e, board.total, you, board.site)));
     nodes.push(list);
     if (board.you && !board.entries.some((e) => e.username === you)) {
       const mine = document.createElement('ol');
       mine.className = 'board-list board-you';
-      mine.append(row(board.you, board.total, you));
+      mine.append(row(board.you, board.total, you, board.site));
       nodes.push(mine);
     }
     nodes.push(paragraph(`${plural(board.players, 'player', 'players')} on this delivery.`, 'muted'));
@@ -136,7 +137,7 @@ function load(level: number): void {
  * Opens the leaderboard for a level. A board the caller already has is shown without a fetch.
  * `onWatch` adds a Watch button to players whose best ride was recorded.
  */
-export function openLeaderboard(level: number, known?: Leaderboard | null, onWatch?: (username: string) => void): void {
+export function openLeaderboard(level: number, known?: Leaderboard | null, onWatch?: (username: string, handle: string) => void): void {
   const ui = parts();
   if (!ui) return;
   watch = onWatch ?? null;

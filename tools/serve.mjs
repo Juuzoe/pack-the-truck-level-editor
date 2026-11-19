@@ -1,5 +1,6 @@
-// Serves the built client (dist/client) so the game can be played in a normal browser,
-// without Reddit. Run `npm run preview`, then open http://localhost:5199/game.html
+// Serves the built web version without Reddit: the client from dist/client, and the
+// leaderboard API from dist/web/api.mjs on a memory store, which forgets every score when the
+// server stops. Run `npm run preview`, then open http://localhost:5199/
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -16,9 +17,21 @@ const types = {
   '.svg': 'image/svg+xml',
 };
 
+let api = null;
+try {
+  const { localHandler } = await import('../dist/web/api.mjs');
+  api = localHandler();
+} catch {
+  console.log('No dist/web/api.mjs, so the leaderboard is off. `npm run preview` builds it.');
+}
+
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
-  const file = normalize(join(root, path === '/' ? 'game.html' : path));
+  if (api && path.startsWith('/api/')) {
+    api(req, res);
+    return;
+  }
+  const file = normalize(join(root, path === '/' ? 'splash.html' : path));
   if (!file.startsWith(root)) {
     res.writeHead(403).end();
     return;
@@ -29,4 +42,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(port, () => console.log(`Pack the Truck: http://localhost:${port}/game.html`));
+}).listen(port, () => console.log(`Pack the Truck: http://localhost:${port}/`));

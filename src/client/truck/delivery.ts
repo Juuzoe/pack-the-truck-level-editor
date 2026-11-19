@@ -4,6 +4,7 @@ import { customItems, gripSettings, itemSettings, openItemSettings } from './ite
 import type * as Phaser from 'phaser';
 import { showForm, showToast } from '@devvit/web/client';
 import type { Leaderboard } from '../../shared/api';
+import { cleanName } from '../../shared/player';
 import { JOBS, called, calledCap, describeJob, jobAt, passengersOf, piecesOf, totalPieces, type CargoDef } from '../../shared/levels';
 import { MAX_REPLAY_FRAMES, REPLAY_STEP, type Replay } from '../../shared/replay';
 import { piecePoints, type DeliveryResult, type Loss } from '../../shared/score';
@@ -21,11 +22,11 @@ import { measure, type Painter } from './painter';
 import { ROUTE, createRoad, speedAt } from './road';
 import { drawBody, drawCargo, drawHitFlash, drawOily, makeShape } from './shapes';
 import { playFall, playGrumble } from './sound';
-import { localBest, recordLocalBest } from './storage';
+import { currentWebPlayer, localBest, recordLocalBest, setWebPlayerName } from './storage';
 
 export type Phase = 'plan' | 'run' | 'tally' | 'result';
 export type Placement = { id: string; p: Vec; a: number; grip?: boolean };
-/** A recorded ride to play back. `who` is null for the player's own ride. */
+/** A recorded ride to play back. `who` is the player's name as shown (u/name on Reddit), or null for your own ride. */
 export type Watch = { replay: Replay; who: string | null; back?: Placement[] };
 
 /** A rectangle in game units, by its edges. */
@@ -112,10 +113,17 @@ const NOTES: Record<string, string> = {
   plant: 'Fragile',
 };
 
+/** A bonus cake or aquarium is not that delivery's mission, so its note says what it is instead. */
+const BONUS_NOTES: Record<string, string> = { cake: 'Very fragile', aquarium: 'Heavy glass' };
+
 function noteFor(d: CargoDef): string {
-  if (d.bonus) return 'Optional bonus. ' + (NOTES[d.shape] ?? 'A special passenger');
+  if (d.bonus) return 'Optional bonus. ' + (BONUS_NOTES[d.shape] ?? NOTES[d.shape] ?? 'A special passenger');
   return NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
 }
+
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** Small counts as words, so a sentence never has to start with a digit. */
+const inWords = (n: number) => NUMBER_WORDS[n] ?? String(n);
 
 /** What was spilt on the floor: each is slippery in its own way. */
 const SPILLS = {
@@ -286,7 +294,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     hud.setPacking(false);
     hud.setControls([{ key: 'skip', label: 'Skip scoring', onClick: completeScoring }]);
     hud.status('Score 0', 'Counted 0 of ' + items.length, ...(customRun ? ['Custom settings'] : []));
-    hud.say('Delivery complete. Counting the cargo.');
+    hud.say('The truck has arrived, and the cargo is being counted.');
   }
   function drawScoring(P: Painter): void {
     if (!scoring || st.phase !== 'tally') return;
@@ -341,7 +349,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   let gelUsed = 0, gelMode = false;
   const floorGel: number[] = [];
   let closePreview: () => void = () => {};
-  const showRoute = () => { closePreview(); closePreview = openRoutePreview(job, road, f, pieceDefs.find(d => d.bonus)?.name ?? 'Special cargo'); };
+  const bonusDef = pieceDefs.find(d => d.bonus);
+  const showRoute = () => { closePreview(); closePreview = openRoutePreview(job, road, f, bonusDef ? `The ${bonusDef.name.toLowerCase()}` : 'The bonus'); };
   const replayGrip = () => ({ pieces: ed.bodies.flatMap((b, i) => meta(b).gripCoated ? [i] : []), floor: floorGel.map(x => (x - left) / f) });
   const defs: PartDef[] = pieceDefs.filter(d => d.shape !== 'glue').map((d) => ({
     id: d.id,
@@ -545,7 +554,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const now = performance.now();
     const dancers = ghosts.filter((g) => meta(g).animal && !meta(g).dead && !meta(g).lost);
     dancers.forEach((g, i) => (meta(g).dancing = now + i * 140));
-    const who = watch?.who ? `u/${watch.who}'s ride` : 'Your ride';
+    const who = watch?.who ? `${watch.who}'s ride` : 'Your ride';
     hud.say(`${who} is over.`);
     window.setTimeout(
       () => {
@@ -561,8 +570,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   }
 
   /** Loads a player's recorded best ride from the leaderboard and plays it. */
-  function watchPlayer(username: string): void {
-    leaderboardMessage(`Loading the ride of u/${username}…`);
+  function watchPlayer(username: string, handle: string): void {
+    leaderboardMessage(`Loading the ride of ${handle}…`);
     const back = st.phase === 'plan' && !watching ? save() : (blueprint ?? watch?.back);
     void fetchReplay(level, username).then((outcome) => {
       if (disposed) return;
@@ -571,7 +580,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         return;
       }
       closeLeaderboard();
-      env.restart(level, undefined, { replay: outcome.value, who: username, ...(back ? { back } : {}) });
+      env.restart(level, undefined, { replay: outcome.value, who: handle, ...(back ? { back } : {}) });
     });
   }
 
@@ -609,7 +618,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (disposed) return;
     if (st.phase === 'plan') {
       const bonus = ed.bodies.some((b) => !required(b));
-      hud.status(`Loaded ${loadedRequired()} of ${total}`, ...(bonus ? ['Special bonus on board'] : []), ...missionChip);
+      hud.status(`Loaded ${loadedRequired()} of ${total}`, ...(bonus ? ['Bonus on board'] : []), ...missionChip);
       return;
     }
     if (st.phase === 'tally' || st.phase === 'result') return;
@@ -821,7 +830,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     recordIds = ed.bodies.map((b) => meta(b).kind ?? '');
     beginDrive();
-    hud.say('On the road. Watch the bumps.');
+    hud.say('The truck is on the road. Watch the bumps.');
     update();
   }
 
@@ -851,7 +860,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       b.textContent = st.sim ? 'Pause' : 'Resume';
       b.removeAttribute('aria-pressed');
     }
-    hud.say(st.sim ? (watching ? 'Playing.' : 'Back on the road.') : 'Paused.');
+    const what = watching ? 'The replay' : 'The delivery';
+    hud.say(st.sim ? (watching ? 'The replay is playing.' : 'The truck is back on the road.') : `${what} is paused.`);
     update();
   }
 
@@ -969,11 +979,16 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
     const perfect = pieces.length === total;
     const title = perfect ? `All ${total} pieces arrived` : `${pieces.length} of ${total} pieces arrived`;
-    const parts = [lost ? `${lost} fell out the back` : '', broken ? `${broken} broke` : ''].filter(Boolean).join(' and ');
+    const parts = [
+      lost ? `${inWords(lost)} ${lost === 1 ? 'piece' : 'pieces'} fell out the back` : '',
+      broken ? (lost ? `${inWords(broken)} broke` : `${inWords(broken)} ${broken === 1 ? 'piece' : 'pieces'} broke`) : '',
+    ]
+      .filter(Boolean)
+      .join(' and ');
     const bonusLine = crate
-      ? ` ${crate ? ed.calledCap(crate) : 'The bonus'} made it, worth ${bonus} points.`
+      ? ` ${ed.calledCap(crate)} made it, worth ${bonus} points.`
       : recordIds.some(id => pieceDefs.some(d => d.id === id && d.bonus))
-        ? " The special bonus didn't make it."
+        ? " The bonus didn't make it."
         : '';
     const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + bonusLine;
     const tip = perfect
@@ -1035,7 +1050,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         points: `${points} of ${maximum}`,
         best: String(Math.max(points, previous?.points ?? 0)),
         rank: 'Saving…',
-        note: improved && previous ? 'New personal best.' : '',
+        note: improved && previous ? 'That’s a new personal best.' : '',
         stats: localLines,
         actions: resultActions(result, { save: false, comment: false }),
       });
@@ -1077,7 +1092,13 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         note: outcome.value.improved ? 'Saved to the leaderboard.' : 'Your leaderboard best is still higher.',
         stats: [...localLines, ...statLines(result, outcome.value)],
       });
-      hud.resultActions(resultActions(result, { save: false, comment: true }));
+      // Comments go on the Reddit post, so the web build has nowhere to put one.
+      hud.resultActions(resultActions(result, { save: false, comment: board.site !== 'web' }));
+      return;
+    }
+    if (outcome.kind === 'needs-name') {
+      hud.updateResult({ rank: 'Not ranked', note: '' });
+      askForName(result, outcome.message);
       return;
     }
     const note =
@@ -1088,6 +1109,20 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
           : `${outcome.message} Your score was not saved.`;
     hud.updateResult({ rank: 'Not ranked', note });
     if (outcome.kind === 'offline' || outcome.kind === 'failed') hud.resultActions(resultActions(result, { save: true, comment: false }));
+  }
+
+  /** The web leaderboard needs a name before it keeps a score; the form sits in the result card. */
+  function askForName(result: DeliveryResult, note: string): void {
+    hud.askName(note, currentWebPlayer()?.name ?? '', (typed) => {
+      const checked = cleanName(typed);
+      if (!checked.ok) {
+        hud.nameNote(checked.error);
+        return;
+      }
+      setWebPlayerName(checked.name);
+      hud.hideNameForm();
+      void submit(result);
+    });
   }
 
   /** How other drivers in this subreddit did with the same pieces, and where you stand. */
@@ -1114,18 +1149,22 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       ...pieceLines,
       ...keptAnimals.map((a) => `${nameOf(a)} fell out of ${pct(statOf(a.id).lost)} of trucks.`),
     ].slice(0, 4);
+    // The web build has no subreddit: its numbers cover everyone who plays there.
+    const web = leaderboard.site === 'web';
     const sub = `r/${community.subreddit}`;
+    const where = web ? '' : ` in ${sub}`;
     const you = leaderboard.you;
     if (you) {
       const others = leaderboard.players - 1;
       lines.push(
         others > 0
-          ? `You beat ${Math.round((100 * (leaderboard.players - you.rank)) / others)}% of drivers in ${sub} on this delivery.`
-          : `You are the first driver in ${sub} on this delivery.`
+          ? `You beat ${Math.round((100 * (leaderboard.players - you.rank)) / others)}% of drivers${where} on this delivery.`
+          : `You are the first driver${where} on this delivery.`
       );
     }
     const n = community.delivered;
-    lines.push(`${sub} has delivered ${n.toLocaleString('en-US')} ${n === 1 ? 'piece' : 'pieces'} together.`);
+    const pieces = `${n.toLocaleString('en-US')} ${n === 1 ? 'piece' : 'pieces'}`;
+    lines.push(web ? `Drivers on this site have delivered ${pieces} together.` : `${sub} has delivered ${pieces} together.`);
     return lines;
   }
 
@@ -1506,7 +1545,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     if (light.state === 'amber' && age - light.since > 24) {
       set('red');
-      announce('Red light. The truck brakes hard.');
+      announce('The light turns red, and the truck brakes hard.');
     }
     if (light.state === 'red') {
       if (speed <= 0.05 * f) {
@@ -1514,7 +1553,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         if (age - light.stoppedAt > 100) {
           set('green');
           light.done = true;
-          announce('Green light. The truck pulls away fast.');
+          announce('The light turns green, and the truck pulls away fast.');
         }
         return 0;
       }
@@ -2270,7 +2309,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     // The cargo list would show this player's own pieces, which aren't in the replay.
     hud.showInventory(false);
     beginDrive();
-    hud.say(watch?.who ? `Watching the ride of u/${watch.who}.` : 'Watching your ride.');
+    hud.say(watch?.who ? `Watching the ride of ${watch.who}.` : 'Watching your ride.');
   } else {
     // Restored first, so the Glue button counts the coatings that came back with the load.
     if (savedLoad) restore(savedLoad);

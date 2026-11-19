@@ -1,0 +1,74 @@
+import type { Ranked, Store } from '../core/store';
+
+type Arg = string | number;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/**
+ * Upstash Redis over its REST API: one POST per command, the command as a JSON array.
+ * Plain fetch keeps the web API free of a client library and of its value decoding.
+ */
+export function upstashStore(url: string, token: string): Store {
+  async function run(...command: Arg[]): Promise<unknown> {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok || !isRecord(body) || 'error' in body) {
+      const detail = isRecord(body) && typeof body.error === 'string' ? body.error : `HTTP ${res.status}`;
+      throw new Error(`Upstash ${String(command[0])} failed: ${detail}`);
+    }
+    return body.result;
+  }
+
+  const pairs = (flat: unknown): [string, string][] => {
+    const items = list(flat).map((v) => String(v));
+    const out: [string, string][] = [];
+    for (let i = 0; i + 1 < items.length; i += 2) out.push([items[i] ?? '', items[i + 1] ?? '']);
+    return out;
+  };
+
+  return {
+    zScore: async (key, member) => {
+      const score = await run('ZSCORE', key, member);
+      return score === null || score === undefined ? undefined : Number(score);
+    },
+    zAdd: async (key, member, score) => {
+      await run('ZADD', key, score, member);
+    },
+    zTop: async (key, count): Promise<Ranked[]> =>
+      pairs(await run('ZRANGE', key, 0, count - 1, 'REV', 'WITHSCORES')).map(([member, score]) => ({ member, score: Number(score) })),
+    zCard: async (key) => Number(await run('ZCARD', key)) || 0,
+    zRank: async (key, member) => {
+      const rank = await run('ZRANK', key, member);
+      return rank === null || rank === undefined ? undefined : Number(rank);
+    },
+    hGet: async (key, field) => str(await run('HGET', key, field)),
+    hMGet: async (key, fields) => (fields.length ? list(await run('HMGET', key, ...fields)).map((v) => str(v) ?? null) : []),
+    hSet: async (key, values) => {
+      const flat = Object.entries(values).flat();
+      if (flat.length) await run('HSET', key, ...flat);
+    },
+    hDel: async (key, fields) => {
+      if (fields.length) await run('HDEL', key, ...fields);
+    },
+    hIncrBy: async (key, field, by) => {
+      await run('HINCRBY', key, field, by);
+    },
+    hGetAll: async (key) => Object.fromEntries(pairs(await run('HGETALL', key))),
+  };
+}
+
+/**
+ * The project's Upstash database, from the variables Vercel's Upstash integration adds
+ * (`KV_REST_API_*`) or Upstash's own names. Null when the project has none yet.
+ */
+export function storeFromEnv(env: Record<string, string | undefined>): Store | null {
+  const url = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL;
+  const token = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN;
+  return url && token ? upstashStore(url, token) : null;
+}

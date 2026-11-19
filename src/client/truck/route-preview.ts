@@ -11,7 +11,8 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   const description = document.createElement('p'); description.textContent = road.profile.description;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 960 290'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `${road.profile.name}. ${road.profile.description}${job.light ? ' A traffic light makes the truck stop.' : ''} The route ends at the delivery depot.`);
+  // The description is the paragraph above, so the map's name doesn't repeat it.
+  svg.setAttribute('aria-label', `Map of ${road.profile.name}, from the start to the delivery depot${job.light ? ', with a traffic light on the way' : ''}.`);
   const narrow = window.innerWidth < 600;
   const x = (at: number) => narrow ? at < ROUTE / 2 ? 40 + at / (ROUTE / 2) * 400 : 440 - (at - ROUTE / 2) / (ROUTE / 2) * 400 : 65 + at / ROUTE * 800;
   const y = (at: number) => (narrow ? at < ROUTE / 2 ? 120 : 285 : 193) + road.roadY(at * f) / f * (narrow ? 0.45 : 0.65);

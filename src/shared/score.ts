@@ -60,20 +60,21 @@ function parseLosses(input: unknown, level: number, lost: number, broken: number
  * player's browser, so this only rejects results the game itself could never produce.
  */
 export function parseResult(input: unknown): { ok: true; value: DeliveryResult } | { ok: false; error: string } {
-  if (typeof input !== 'object' || input === null) return { ok: false, error: 'Expected a result object.' };
+  // These reach the player only if the game sends a broken result, followed by "Your score was not saved."
+  if (typeof input !== 'object' || input === null) return { ok: false, error: 'The game sent no result.' };
   const fields: Record<string, unknown> = Object.fromEntries(Object.entries(input));
   const { level, delivered, broken, lost, points } = fields;
   const bonus = fields.bonus ?? 0;
-  if (!isCount(level) || level >= JOBS.length) return { ok: false, error: 'Unknown level.' };
+  if (!isCount(level) || level >= JOBS.length) return { ok: false, error: 'There is no delivery with that number.' };
   if (!isCount(delivered) || !isCount(broken) || !isCount(lost) || !isCount(points) || !isCount(bonus)) {
-    return { ok: false, error: 'Counts must be whole numbers.' };
+    return { ok: false, error: 'The counts in the result are not whole numbers.' };
   }
   const total = totalPieces(jobAt(level));
-  if (delivered + broken + lost !== total) return { ok: false, error: `This delivery has ${total} pieces.` };
-  if (bonus > itemBasePoints(bonusOf(jobAt(level))) || bonus > points) return { ok: false, error: 'The bonus is too high.' };
+  if (delivered + broken + lost !== total) return { ok: false, error: `The result does not add up to this delivery's ${total} pieces.` };
+  if (bonus > itemBasePoints(bonusOf(jobAt(level))) || bonus > points) return { ok: false, error: 'The bonus in the result is worth more than the bonus piece.' };
   const losses = parseLosses(fields.losses, level, lost, broken);
-  if (!losses) return { ok: false, error: 'The list of losses does not match the result.' };
-  if (points - bonus > pieceValues(level, losses).slice(0, delivered).reduce((sum, value) => sum + value, 0)) return { ok: false, error: 'Points exceed what was delivered.' };
+  if (!losses) return { ok: false, error: 'The pieces listed as lost or broken do not match the result.' };
+  if (points - bonus > pieceValues(level, losses).slice(0, delivered).reduce((sum, value) => sum + value, 0)) return { ok: false, error: 'The score is higher than the delivered pieces are worth.' };
   return { ok: true, value: { level, delivered, broken, lost, points, bonus, losses } };
 }
 
