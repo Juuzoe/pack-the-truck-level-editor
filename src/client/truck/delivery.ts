@@ -221,9 +221,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   } | null = null;
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /**
-   * The rhythm of the count: the small pieces tick past one every 0.2 s, long enough for each
-   * label to clear before the next, then each big one gets its own turn after a short pause,
-   * the biggest counted slowest.
+   * The rhythm of the count, as in arcade games: the small pieces tick past one every 0.3 s,
+   * each label readable on its own and clear before the next, then each big one gets a turn
+   * only a little longer after a short pause, the biggest slowest.
    */
   function countBeats(items: Body[]): Beat[] {
     const sorted = [...items].sort((a, b) => pointsFor(a) - pointsFor(b));
@@ -234,15 +234,15 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const isSmall = (b: Body) => pointsFor(b) <= Math.max(150, typical * 1.5);
     const small = sorted.filter(isSmall);
     const big = sorted.filter((b) => !isSmall(b));
-    const quick = 200;
+    const quick = 300;
     const low = Math.min(...big.map(pointsFor));
     const high = Math.max(...big.map(pointsFor));
     return [
       ...small.map((body) => ({ body, ms: quick, pause: 0, small: true })),
       ...big.map((body) => ({
         body,
-        ms: 450 + 650 * (high > low ? (pointsFor(body) - low) / (high - low) : 1),
-        pause: 350,
+        ms: 380 + 320 * (high > low ? (pointsFor(body) - low) / (high - low) : 1),
+        pause: 300,
         small: false,
       })),
     ];
@@ -291,10 +291,11 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   function drawScoring(P: Painter): void {
     if (!scoring || st.phase !== 'tally') return;
     const now = performance.now();
-    // Labels of pieces just counted fade out where they were. A small piece's label goes
-    // quickly, so it never stacks on top of the next one's.
+    // Labels of big pieces just counted fade out where they were. A small piece's label goes
+    // the moment the next one appears, so two never sit on top of each other.
     for (const s of scoring.shown) {
-      const fade = 1 - (now - s.at) / (s.small ? 150 : 400);
+      if (s.small) continue;
+      const fade = 1 - (now - s.at) / 400;
       if (fade <= 0) continue;
       P.alpha = fade;
       scoreLabel(P, s.body, 1);
