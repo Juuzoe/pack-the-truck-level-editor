@@ -149,6 +149,23 @@ const YELPS: Record<string, () => number> = {
     tone({ type: 'sine', at: 0, dur: 0.4, from: 200, to: 150, vib: 5, depth: 8, gain: 0.5 });
     return 0.4;
   },
+  gorilla: () => {
+    // A deep, offended "hoo-hoo".
+    tone({ type: 'triangle', at: 0, dur: 0.18, from: 180, to: 150, gain: 0.55 });
+    tone({ type: 'triangle', at: 0.22, dur: 0.22, from: 190, to: 140, gain: 0.55 });
+    return 0.44;
+  },
+  goose: () => {
+    // Two loud honks.
+    tone({ type: 'sawtooth', at: 0, dur: 0.16, from: 620, to: 520, band: 1400, gain: 0.45 });
+    tone({ type: 'sawtooth', at: 0.2, dur: 0.18, from: 640, to: 500, band: 1400, gain: 0.45 });
+    return 0.38;
+  },
+  cat: () => {
+    // A rising "mrrow?"
+    tone({ type: 'sine', at: 0, dur: 0.35, from: 520, peak: 900, to: 640, vib: 6, depth: 20, gain: 0.4 });
+    return 0.35;
+  },
 };
 
 /**

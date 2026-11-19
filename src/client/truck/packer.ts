@@ -34,10 +34,10 @@ export function autoPack(
   const { f, cw, ch, ox, oy, left, right } = bed;
   const existing = keep ? [...editor.bodies] : [];
   if (!keep) editor.clear();
-  // Passengers go down first, side by side along the floor. On odd seeds the animals go by
-  // the open back, as in the original packer: they keep the cargo in like a wall, which
-  // loses far less than cargo stacked at the back. The bomb always goes by the cab, since
-  // at the back it simply falls out.
+  // Passengers go down first, side by side along the floor: by the cab on even seeds, by the
+  // open back on odd ones, where they keep the cargo in like a wall but may fall out
+  // themselves. Which is better depends on the load; the delivery keeps the safer layout.
+  // The bomb always goes by the cab, since at the back it simply falls out.
   const riders: Body[] = [];
   let atCab = right - 6 * f;
   let atBack = left + 6 * f;

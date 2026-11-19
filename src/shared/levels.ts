@@ -98,6 +98,9 @@ export const PET_NAMES: Readonly<Record<string, string>> = {
   giraffe: 'Toby',
   sloth: 'Mo',
   duck: 'Daisy',
+  gorilla: 'Bruno',
+  goose: 'Gus',
+  cat: 'Luna',
 };
 
 /** Extra points for delivering the optional bonus crate in one piece. */
@@ -255,6 +258,30 @@ export const JOBS: readonly Job[] = [
   { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(5), furniture('rug', 2, 0.7), mediums(2, 0.72), suitcases(2, 0.62), furniture('basket', 1, 0.65)] },
   { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.58, 60), cartons(5), furniture('basket', 2, 0.65), mediums(3, 0.72), suitcases(2, 0.65), furniture('barrel', 1, 0.65)] },
   { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(6), furniture('barrel', 2, 0.75), suitcases(3), mediums(2, 0.72), furniture('rug', 1, 0.7)] },
+  // Three newer animals, each with a delivery of its own, added at the end so earlier
+  // deliveries keep their numbers and leaderboards.
+  {
+    name: 'Gorilla sanctuary',
+    w: 320,
+    h: 185,
+    special: passenger('gorilla', 'Gorilla', 0.75, 1.8),
+    cargo: [cartons(4, 0.55), mediums(2, 0.72), furniture('barrel', 2, 0.7), furniture('basket', 1, 0.65), furniture('rug', 1, 0.7)],
+  },
+  {
+    name: 'Goose on the loose',
+    w: 250,
+    h: 150,
+    special: passenger('goose', 'Goose', 0.55, 0.12),
+    cargo: [cartons(4, 0.52), suitcases(1, 0.62), furniture('basket', 1, 0.65), plant(1, 0.6), furniture('bench', 1, 0.65)],
+  },
+  {
+    name: 'Cat on board',
+    w: 285,
+    h: 175,
+    light: true,
+    special: passenger('cat', 'Cat', 0.7, 0.06),
+    cargo: [cartons(4, 0.52), mediums(2, 0.7), suitcases(1, 0.62), lamp(1, 0.65), furniture('armchair', 1, 0.7)],
+  },
 ];
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */

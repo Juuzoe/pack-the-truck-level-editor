@@ -11,7 +11,7 @@ import { animateCargoAnimal, elephantPose, elephantTrunkPoints, heftOf, updateCa
 import { fetchReplay, postComment, submitScore, type Saved } from './api';
 import { openRoutePreview } from './route-preview';
 import { applyGravityFields, drawSpecialEffects, tuneSpecialContact } from './special-cargo';
-import { C, M, bodyAt, clamp, dist, hits, lerp, meta, type Body, type Pair, type Runner, type Vec } from './core';
+import { C, M, bodyAt, clamp, clearContactRule, dist, hits, lerp, meta, setContactRule, type Body, type Pair, type Runner, type Tunable, type Vec } from './core';
 import { Editor, ROTATE_STEP, type PartDef } from './editor';
 import { addBody, buildTruck, type Bed } from './fixtures';
 import * as hud from './hud';
@@ -102,6 +102,9 @@ const NOTES: Record<string, string> = {
   bomb: 'Goes off on a hard hit',
   sloth: 'Sleeps until disturbed',
   duckling: 'Follows Daisy',
+  gorilla: 'Drums its chest on bumps and shoves hard',
+  goose: 'Flaps when scared and can flutter out',
+  cat: 'Jumps up onto the stacks',
   oil: 'Spills slippery oil',
   cake: 'Mission piece, very fragile',
   aquarium: 'Mission piece, glass',
@@ -458,7 +461,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (m.runner) return m.runner.landed ? 2 : 1;
     if (m.brain?.state === 'windup') return 5;
     if (m.brain?.state === 'push') return 6;
-    if (m.brain?.state === 'brace') return 7;
+    if (m.brain?.state === 'brace' || m.brain?.state === 'drum') return 7;
     if (m.shape === 'sloth') return m.brain?.state === 'sleep' || !m.brain ? 3 : 4;
     return 0;
   }
@@ -694,14 +697,15 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       return { value: aboard * 100 + settled, done: settled === total };
     };
     /**
-     * How likely the load is to spill: weight stacked high near the open back. Of the layouts
-     * that fit everything, the one with the least is kept.
+     * How likely the load is to spill: weight stacked high near the open back, and animals
+     * right by it, since an animal can wander or slide out. Of the layouts that fit
+     * everything, the one with the least is kept.
      */
     const risk = () =>
       ed.bodies.reduce((sum, b) => {
         const high = Math.max(0, oy - b.bounds.min.y) / ch;
         const back = clamp(1 - (b.position.x - left) / cw, 0, 1);
-        return sum + high * high * back * back;
+        return sum + high * high * back * back + (meta(b).animal ? back ** 4 * 0.6 : 0);
       }, 0);
     // The required load first: a heavy bonus dropped on top can shake a good layout apart.
     // Careful layouts (flat, nothing on fragile pieces) and tight ones take turns. Once one
@@ -1392,15 +1396,26 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
   });
 
-  world.on('collisionactive', (ev: { pairs: Pair[] }) => {
-    for (const pair of ev.pairs) {
-      if (meta(pair.bodyA.parent).surface === 'grip' || meta(pair.bodyB.parent).surface === 'grip') {
-        pair.friction = 0.95;
-        pair.frictionStatic = MAT_STATIC;
-        pair.restitution = 0.02;
-      }
-      tuneSpecialContact(pair, floorGel, walls[0], f, gel);
+  // Contacts with their own friction, set inside Matter's pair update so they take effect in
+  // the same step (the collisionactive event comes after the step is solved).
+  const contacts = (pair: Tunable, a: Body, b: Body) => {
+    if (meta(a).surface === 'grip' || meta(b).surface === 'grip') {
+      pair.friction = 0.95;
+      pair.frictionStatic = MAT_STATIC;
+      pair.restitution = 0.02;
     }
+    tuneSpecialContact(a, b, pair, floorGel, walls[0], f, gel);
+    // An animal is no shelf: fur is slippery, so whatever lands on its back slides off.
+    const beast = meta(a).animal ? a : meta(b).animal ? b : null;
+    const load = beast === a ? b : a;
+    if (beast && !meta(load).animal && ed.bodies.includes(load) && load.position.y < beast.position.y - 4 * f) {
+      pair.friction = 0.04;
+      pair.frictionStatic = 0.06;
+    }
+  };
+  setContactRule(contacts);
+
+  world.on('collisionactive', (ev: { pairs: Pair[] }) => {
     if (st.phase !== 'run' || watching) return;
     for (const pair of ev.pairs) {
       const a = pair.bodyA.parent;
@@ -2304,6 +2319,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       disposed = true;
       closePreview();
       scoring = null;
+      clearContactRule(contacts);
     },
   };
 }

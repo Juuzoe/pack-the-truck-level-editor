@@ -55,6 +55,6 @@ void test('black holes award no default points, including the optional bonus', (
 
 void test('later deliveries carry denser loads without changing the opening levels', () => {
   assert.deepEqual(JOBS.slice(0, 8).map(totalPieces), [8, 9, 8, 9, 10, 14, 15, 8]);
-  assert.deepEqual(JOBS.slice(8).map(totalPieces), [12, 12, 16, 14, 13, 11, 15, 12, 14, 13, 14, 15]);
+  assert.deepEqual(JOBS.slice(8).map(totalPieces), [12, 12, 16, 14, 13, 11, 15, 12, 14, 13, 14, 15, 11, 9, 10]);
   assert.ok(JOBS.every(job => totalPieces(job) + 1 <= 40));
 });

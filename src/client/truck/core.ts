@@ -199,6 +199,39 @@ export function bindMatter(scene: Phaser.Scene): void {
     Collision: m.collision,
     Pairs: m.pairs,
   };
+  hookContacts(m.pair);
+}
+
+/**
+ * Special contacts (the grip mat, glue, ice, an animal's slippery back) set a pair's friction
+ * themselves. Matter works a pair's friction out from its two bodies each step, just before
+ * it solves the step, and no event comes in between: the collisionActive event arrives after
+ * the step is solved, too late to change anything. So the rule runs inside Matter's own pair
+ * update, once per touching pair per step.
+ */
+/** A touching pair whose friction and bounce can be set for this step. */
+export type Tunable = { friction: number; frictionStatic: number; restitution: number };
+type ContactRule = (pair: Tunable, a: Body, b: Body) => void;
+let contactRule: ContactRule | null = null;
+/** Sets the rule for the current delivery. `a` and `b` are the two whole bodies. */
+export function setContactRule(rule: ContactRule): void {
+  contactRule = rule;
+}
+/** Removes a delivery's rule, unless a newer delivery has set its own already. */
+export function clearContactRule(rule: ContactRule): void {
+  if (contactRule === rule) contactRule = null;
+}
+/** Phaser types the collision's bodies loosely; at run time they are full Matter bodies. */
+const isBody = (x: unknown): x is Body => typeof x === 'object' && x !== null && 'parts' in x && 'plugin' in x;
+let hooked = false;
+function hookContacts(pairs: MatterPlugin['pair']): void {
+  if (hooked) return;
+  hooked = true;
+  const update = pairs.update.bind(pairs);
+  pairs.update = (pair, collision, timestamp) => {
+    update(pair, collision, timestamp);
+    if (contactRule && isBody(collision.parentA) && isBody(collision.parentB)) contactRule(pair, collision.parentA, collision.parentB);
+  };
 }
 
 export function setSensor(b: Body, on: boolean): void {

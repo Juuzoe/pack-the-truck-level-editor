@@ -2,7 +2,7 @@ import { GLASS_IMPACT, ICE_FRICTION } from './specials.ts';
 import { BONUS_POINTS, JOBS, piecesOf, type CargoDef } from './levels.ts';
 import { materialOf, strengthOf } from './materials.ts';
 
-export const ANIMALS = new Set(['rabbit', 'penguin', 'tortoise', 'sheep', 'crocodile', 'elephant', 'giraffe', 'sloth', 'duck', 'duckling']);
+export const ANIMALS = new Set(['rabbit', 'penguin', 'tortoise', 'sheep', 'crocodile', 'elephant', 'giraffe', 'sloth', 'duck', 'duckling', 'gorilla', 'goose', 'cat']);
 /** Nominal bounding footprints at scale 1. A standard small carton is worth 100. */
 const FOOTPRINT: Record<string, number> = {
   ice: 58 * 58, glass: 16 * 126, statue: 76 * 112, gravityorb: 64 * 64,
@@ -12,6 +12,7 @@ const FOOTPRINT: Record<string, number> = {
   bicycle: 142 * 92, armchair: 80 * 121, wardrobe: 70 * 154, basket: 78 * 66,
   rug: 139 * 27, rabbit: 82 * 120, penguin: 66 * 99, tortoise: 91 * 80,
   sheep: 117 * 101, crocodile: 183 * 71, elephant: 191 * 157, giraffe: 127 * 187, bomb: 56 * 66,
+  gorilla: 89 * 92, goose: 65 * 81, cat: 64 * 47,
 };
 export const ITEM_CATALOG = new Map<string, CargoDef>();
 for (const job of JOBS) {
@@ -43,9 +44,11 @@ export function defaultItemSettings(id: string): ItemSettings {
     size: 1, maxHealth: 100, resistance: round(strengthOf(id, d.shape) / (fragile ? 2 / 3 : 1)),
     safeImpact: d.shape === 'glass' ? GLASS_IMPACT : 3, impactDamage: 9,
     friction: d.shape === 'ice' ? ICE_FRICTION : animal ? 0.55 : material.friction,
-    staticFriction: d.shape === 'ice' ? 0 : animal ? 0.8 : material.frictionStatic,
+    // Paws grip less than a crate's corners: an animal can be shoved or slide on a slope.
+    staticFriction: d.shape === 'ice' ? 0 : animal ? 0.45 : material.frictionStatic,
     bounce: d.shape === 'ice' || d.shape === 'glass' ? 0 : animal ? 0.06 : material.restitution,
-    airDrag: ANIMALS.has(d.shape) ? 0.04 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
+    // Animals had ten times the air drag of cargo, so bumps hardly moved them: now half that.
+    airDrag: ANIMALS.has(d.shape) ? 0.02 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
     pullRadius: 145, pullStrength: 0.00003,
     explosionRadius: 130, explosionDamage: 45, explosionPush: 0.006,
     anchored: false, shatterOnImpact: d.shape === 'glass',

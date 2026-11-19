@@ -28,6 +28,9 @@ export const ROUTES: readonly RouteProfile[] = [
   { name: 'Glassworks bypass', description: 'A deep smooth valley followed by a high climb. There are no sharp bumps, but the first impact still breaks glass.', hills: [[500, 1600, -102, 0.5], [1650, 2800, 148, 0.5]], ripples: [], slow: [1600] },
   { name: 'Museum switchbacks', description: 'Three substantial hills keep testing everything around the heavy statue.', hills: [[500, 1200, 100, 0.5], [1300, 2000, 118, 0.5], [2100, 2800, 138, 0.5]], ripples: [], slow: [2000] },
   { name: 'Gravity gauntlet', description: 'A high ridge, a deep valley and a final train of small hills combine the earlier challenges.', hills: [[500, 1400, 154, 0.5], [1450, 2100, -88, 0.5]], ripples: [[2200, 2800, 38, 4]], slow: [2100] },
+  { name: 'Jungle track', description: 'A muddy climb, then a long run of bumps through the trees.', hills: [[600, 1500, 60, 0.45]], ripples: [[1700, 2700, 26, 5]], slow: [1600] },
+  { name: 'Riverside lane', description: 'A gentle dip down to the river and a few ripples on the way out.', hills: [[700, 2300, -40, 0.5]], ripples: [[2400, 2850, 18, 3]], slow: [] },
+  { name: 'Alley shortcut', description: 'Cobbles almost all the way: two long stretches of small bumps.', hills: [], ripples: [[550, 1500, 20, 6], [1900, 2800, 24, 6]], slow: [1700] },
 ];
 export const routeAt = (level: number): RouteProfile => ROUTES[((level % ROUTES.length) + ROUTES.length) % ROUTES.length]!;
 

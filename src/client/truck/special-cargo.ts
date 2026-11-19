@@ -15,8 +15,16 @@ export function applyGravityFields(bodies: Body[], f: number): void {
 }
 
 /** Override contact friction, rather than only the body's coefficient: Matter takes the lower one. */
-export function tuneSpecialContact(pair: Pair, patches: number[], floor: Body | undefined, f: number, gel: GripSettings): void {
-  const a = pair.bodyA.parent, b = pair.bodyB.parent;
+/** Sets the friction of a contact between whole bodies `a` and `b` (see setContactRule in core.ts). */
+export function tuneSpecialContact(
+  a: Body,
+  b: Body,
+  pair: Pick<Pair, 'friction' | 'frictionStatic' | 'restitution'>,
+  patches: number[],
+  floor: Body | undefined,
+  f: number,
+  gel: GripSettings
+): void {
   const item = a === floor || meta(a).surface === 'grip' ? b : b === floor || meta(b).surface === 'grip' ? a : null;
   const onGel = item && patches.some(x => item.bounds.max.x >= x - gel.radius * f && item.bounds.min.x <= x + gel.radius * f);
   if (meta(a).gripCoated || meta(b).gripCoated || onGel) {

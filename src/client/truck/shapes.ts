@@ -3,7 +3,7 @@ import { drawAnimal } from './animals';
 import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
 import type { Painter } from './painter';
 
-const ANIMALS = new Set(['elephant', 'giraffe', 'sheep', 'crocodile', 'penguin', 'rabbit', 'tortoise', 'sloth', 'duck', 'duckling']);
+const ANIMALS = new Set(['elephant', 'giraffe', 'sheep', 'crocodile', 'penguin', 'rabbit', 'tortoise', 'sloth', 'duck', 'duckling', 'gorilla', 'goose', 'cat']);
 const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'bonus']);
 const FURNITURE = new Set(['barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug']);
 /** Mission pieces: delicate, with their own drawings. */
@@ -254,6 +254,28 @@ function special(kind: string, x: number, y: number, size: number): Body {
       D(29, -11, 18);
       R(-1, 30, 44, 10);
       color = '#a68b6c';
+      break;
+    case 'gorilla':
+      // A broad body, the head up front, knuckles on the floor and short hind legs.
+      D(-8, 2, 34);
+      D(22, -30, 19);
+      R(33, 18, 15, 46);
+      R(-18, 32, 26, 22);
+      color = '#4a4552';
+      break;
+    case 'goose':
+      D(-6, 10, 22);
+      D(12, 12, 17);
+      R(24, -12, 9, 34);
+      D(27, -34, 10);
+      R(5, 34, 18, 6);
+      color = '#f4f2ea';
+      break;
+    case 'cat':
+      R(-2, 8, 46, 22);
+      D(26, -6, 13);
+      R(-2, 23, 40, 10);
+      color = '#e9a35a';
       break;
     case 'ice':
       R(0, 0, 58, 58); color = '#a5e8fa'; break;
