@@ -8,7 +8,8 @@
  *    (x, y, angle, state) * pieces]
  * travel, truckY, x, y and the spill values are tenths of a bed unit; angles are milliradians.
  * `state` is 0 when the piece is gone (broken), otherwise 1 + mood * 10 + fear (0-9), where
- * mood is 0 riding, 1 off the truck and flying, 2 running after the truck, 3 asleep, 4 grumpy.
+ * mood is 0 riding, 1 off the truck and flying, 2 running after the truck, 3 asleep, 4 grumpy,
+ * 5 crouching to push, 6 pushing, 7 bracing with its face covered.
  */
 export type Replay = {
   v: 1;

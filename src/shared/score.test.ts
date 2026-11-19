@@ -66,7 +66,7 @@ void test('jobs are described in plain words', () => {
   assert.equal(describeJob(jobAt(0)), '7 pieces and a rabbit, 3.9 m bed');
   assert.equal(describeJob(jobAt(5)), '13 pieces and an elephant, 9.6 m bed');
   assert.equal(describeJob(jobAt(7)), '7 pieces and an impact bomb, 5.8 m bed');
-  assert.equal(describeJob(jobAt(8)), '12 pieces, 5.5 m bed');
+  assert.equal(describeJob(jobAt(8)), '12 pieces, 6.8 m bed');
   assert.equal(describeJob(jobAt(1)), '4 pieces and 5 animals, 8.8 m bed');
 });
 

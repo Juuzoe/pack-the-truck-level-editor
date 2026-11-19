@@ -171,11 +171,11 @@ export const JOBS: readonly Job[] = [
   },
   {
     name: 'Low-clearance van',
-    w: 275,
-    h: 95,
+    // Long and low: everything lies flat, and there is room for all of it under the roof.
+    w: 340,
+    h: 110,
     roof: true,
-    // Deliveries 9 to 12 carry dense loads; these sizes are the largest Auto-pack still fits.
-    cargo: [cartons(5, 0.44), mediums(2, 0.7), furniture('longcrate', 3, 0.72), furniture('rug', 2, 0.7)],
+    cargo: [cartons(5, 0.52), mediums(2, 0.7), furniture('longcrate', 3, 0.8), furniture('rug', 2, 0.7)],
   },
   {
     name: 'Short tall box truck',

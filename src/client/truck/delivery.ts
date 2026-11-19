@@ -11,7 +11,7 @@ import { animateCargoAnimal, elephantPose, elephantTrunkPoints, heftOf, updateCa
 import { fetchReplay, postComment, submitScore, type Saved } from './api';
 import { openRoutePreview } from './route-preview';
 import { applyGravityFields, drawSpecialEffects, tuneSpecialContact } from './special-cargo';
-import { C, M, bodyAt, clamp, dist, hits, lerp, meta, type Body, type Pair, type Vec } from './core';
+import { C, M, bodyAt, clamp, dist, hits, lerp, meta, type Body, type Pair, type Runner, type Vec } from './core';
 import { Editor, ROTATE_STEP, type PartDef } from './editor';
 import { addBody, buildTruck, type Bed } from './fixtures';
 import * as hud from './hud';
@@ -56,8 +56,15 @@ export type Env = {
 export type Delivery = {
   before: () => void;
   after: () => void;
-  draw: () => void;
+  /**
+   * Draws the scene. `alpha` (0 to 1) is how far the screen is between the last two physics
+   * steps: drawing in between keeps motion smooth when the display's refresh rate doesn't
+   * match the 60 Hz physics.
+   */
+  draw: (alpha?: number) => void;
   down: (p: Vec) => void;
+  /** A right-click: takes the piece under the pointer back to the cargo list. */
+  takeBack: (p: Vec) => void;
   move: (p: Vec) => void;
   up: () => void;
   /** Returns true when the key was used. */
@@ -195,10 +202,55 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   const requiredMaximum = pieceDefs.filter(d => !d.bonus).reduce((sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)), 0);
   const maximum = pieceDefs.reduce((sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)), 0);
   const customRun = customItems();
-  let scoring: { items: Body[]; start: number; index: number; total: number; itemStart: number; awarded: boolean } | null = null;
+  /** One piece's turn in the end-of-route count: how long it takes and the pause before it. */
+  type Beat = { body: Body; ms: number; pause: number; small: boolean };
+  let scoring: {
+    items: Body[];
+    beats: Beat[];
+    start: number;
+    index: number;
+    total: number;
+    itemStart: number;
+    awarded: boolean;
+    /** Pieces already counted, with when their label started to fade. */
+    shown: { body: Body; at: number }[];
+    smallTotal: number;
+  } | null = null;
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const scoringDuration = (b: Body) => reducedMotion() ? 100 : 650 + Math.min(1300, Math.sqrt(pointsFor(b) / 100) * 200);
+  /**
+   * The rhythm of the count: the small pieces tick past together within about a second, then
+   * each big one gets its own turn after a half-second pause, the biggest counted slowest.
+   */
+  function countBeats(items: Body[]): Beat[] {
+    const sorted = [...items].sort((a, b) => pointsFor(a) - pointsFor(b));
+    if (reducedMotion()) return sorted.map((body) => ({ body, ms: 100, pause: 0, small: false }));
+    // Small means about as valuable as a typical piece of this load, so one huge piece
+    // (the elephant) doesn't make the wardrobe count as small.
+    const typical = pointsFor(sorted[Math.floor(sorted.length / 2)] ?? sorted[0]!);
+    const isSmall = (b: Body) => pointsFor(b) <= Math.max(150, typical * 1.5);
+    const small = sorted.filter(isSmall);
+    const big = sorted.filter((b) => !isSmall(b));
+    const quick = small.length ? Math.min(220, 1000 / small.length) : 0;
+    const low = Math.min(...big.map(pointsFor));
+    const high = Math.max(...big.map(pointsFor));
+    return [
+      ...small.map((body) => ({ body, ms: quick, pause: 0, small: true })),
+      ...big.map((body) => ({
+        body,
+        ms: 450 + 650 * (high > low ? (pointsFor(body) - low) / (high - low) : 1),
+        pause: 500,
+        small: false,
+      })),
+    ];
+  }
   const scoreColor = (b: Body) => condition(b) >= 85 ? '#84d977' : condition(b) >= 55 ? '#ffcb47' : condition(b) >= 25 ? '#ff995b' : '#f16b62';
+  /** The points label above a piece being counted; `pop` lifts it as it is awarded. */
+  function scoreLabel(P: Painter, b: Body, pop: number): void {
+    const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
+    // An ink edge keeps the light colours readable over the sky and the depot.
+    P.text('+' + pointsFor(b), x, y, (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f, scoreColor(b), 'center', INK);
+    P.text(Math.round(condition(b)) + '% condition', x, y + 24 * f, 15 * f, scoreColor(b), 'center', INK);
+  }
   function completeScoring(): void {
     if (!scoring || st.phase !== 'tally') return;
     for (const b of scoring.items) meta(b).redeemed = true;
@@ -215,7 +267,18 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const now = performance.now();
     const dance = items.some(b => meta(b).animal) && !reducedMotion() ? DANCE_MS : 0;
     items.filter(b => meta(b).animal).forEach((b, i) => { meta(b).dancing = now + i * 140; });
-    scoring = { items: [...items].sort((a, b) => pointsFor(a) - pointsFor(b)), start: now, index: 0, total: 0, itemStart: now + Math.max(dance, reducedMotion() ? 0 : 1200), awarded: false };
+    const beats = countBeats(items);
+    scoring = {
+      items: beats.map((beat) => beat.body),
+      beats,
+      start: now,
+      index: 0,
+      total: 0,
+      itemStart: now + Math.max(dance, reducedMotion() ? 0 : 1200),
+      awarded: false,
+      shown: [],
+      smallTotal: 0,
+    };
     hud.setPacking(false);
     hud.setControls([{ key: 'skip', label: 'Skip scoring', onClick: completeScoring }]);
     hud.status('Score 0', 'Counted 0 of ' + items.length, ...(customRun ? ['Custom settings'] : []));
@@ -224,27 +287,48 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   function drawScoring(P: Painter): void {
     if (!scoring || st.phase !== 'tally') return;
     const now = performance.now();
-    const b = scoring.items[scoring.index];
-    if (!b) { if (now >= scoring.itemStart) completeScoring(); return; }
-    const t = clamp((now - scoring.itemStart) / scoringDuration(b), 0, 1);
+    // Labels of pieces just counted fade out where they were, so a quick run reads as a ripple.
+    for (const s of scoring.shown) {
+      const fade = 1 - (now - s.at) / 500;
+      if (fade <= 0) continue;
+      P.alpha = fade;
+      scoreLabel(P, s.body, 1);
+      P.alpha = 1;
+    }
+    const beat = scoring.beats[scoring.index];
+    if (!beat) { if (now >= scoring.itemStart) completeScoring(); return; }
+    const b = beat.body;
+    const t = clamp((now - scoring.itemStart) / beat.ms, 0, 1);
     if (t >= 0.42 && !scoring.awarded) {
       meta(b).redeemed = true;
       scoring.total += pointsFor(b);
       scoring.awarded = true;
       hud.status('Score ' + scoring.total, 'Counted ' + (scoring.index + 1) + ' of ' + scoring.items.length, ...(customRun ? ['Custom settings'] : []));
-      hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
+      // The quick run of small pieces is announced once, when it ends.
+      const next = scoring.beats[scoring.index + 1];
+      if (!beat.small) hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
+      else {
+        scoring.smallTotal += pointsFor(b);
+        if (!next?.small) {
+          const count = scoring.beats.filter((x) => x.small).length;
+          hud.say(count === 1 ? `${ed.calledCap(b)} earned ${pointsFor(b)} points.` : `${count} pieces earned ${scoring.smallTotal} points.`);
+        }
+      }
     }
     if (t > 0) {
       const pop = reducedMotion() ? 0 : clamp((t - 0.4) / 0.6, 0, 1);
-      const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
-      P.text('+' + pointsFor(b), x, y, (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f, scoreColor(b), 'center');
-      P.text(Math.round(condition(b)) + '% condition', x, y + 22 * f, 12 * f, scoreColor(b), 'center');
-      if (pop > 0) for (let i = 0; i < 8; i++) {
+      scoreLabel(P, b, pop);
+      if (pop > 0 && !beat.small) for (let i = 0; i < 8; i++) {
         const angle = i * Math.PI / 4, r = (15 + pop * 42) * f;
-        P.circle(x + Math.cos(angle) * r, b.position.y + Math.sin(angle) * r, (1 - pop) * 4 * f, scoreColor(b));
+        P.circle(b.position.x + Math.cos(angle) * r, b.position.y + Math.sin(angle) * r, (1 - pop) * 4 * f, scoreColor(b));
       }
     }
-    if (t >= 1) { scoring.index++; scoring.itemStart = now; scoring.awarded = false; }
+    if (t >= 1) {
+      scoring.shown.push({ body: b, at: now });
+      scoring.index++;
+      scoring.itemStart = now + (scoring.beats[scoring.index]?.pause ?? 0);
+      scoring.awarded = false;
+    }
   }
   const configuredGlue = gripSettings();
   const gel = { ...configuredGlue, applications: job.glue ? Math.max(0, Math.round(job.glue * configuredGlue.applications / 3)) : 0 };
@@ -312,7 +396,11 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     isPlanning: () => st.phase === 'plan' && !watching,
     pointerDown: () => st.pointerDown,
     pairs: env.pairs,
-    onChange: update,
+    // Anything the player does can disturb the load, so everything at rest wakes up again.
+    onChange: () => {
+      wakeResting();
+      update();
+    },
   });
   st.sim = true;
 
@@ -368,6 +456,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (m.runner) return m.runner.landed ? 2 : 1;
     if (m.brain?.state === 'windup') return 5;
     if (m.brain?.state === 'push') return 6;
+    if (m.brain?.state === 'brace') return 7;
     if (m.shape === 'sloth') return m.brain?.state === 'sleep' || !m.brain ? 3 : 4;
     return 0;
   }
@@ -503,7 +592,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   function runControls(): void {
     hud.setPacking(false);
     controls = hud.setControls([
-      { key: 'pause', label: 'Pause', pressed: false, onClick: togglePause },
+      { key: 'pause', label: 'Pause', onClick: togglePause },
       watching
         ? { key: 'stop', label: 'Stop watching', onClick: () => env.restart(level, watch?.back) }
         : { key: 'stop', label: 'Stop and repack', onClick: retry },
@@ -534,8 +623,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (st.phase !== 'plan' || watching) return;
     if (!gelMode && gelUsed >= gel.applications) { hud.say('There is no glue left. Reset this delivery to refill it.'); return; }
     ed.release(); gelMode = !gelMode; planControls();
+    if (!gelMode) ed.showChosen();
     document.querySelector<HTMLCanvasElement>('#game-container canvas')?.focus({ preventScroll: true });
-    hud.say(gelMode ? 'Tap cargo or the truck floor to apply glue. Enter coats the selected piece or the centre of the floor. Press G to cancel.' : 'Pick a piece, then tap inside the truck to place it.');
+    hud.say(gelMode ? 'Tap cargo or the truck floor to apply glue. Enter coats the selected piece or the centre of the floor. Pick Bonus glue again or press G to stop.' : 'Pick a piece, then tap inside the truck to place it.');
   }
   function applyGel(p: Vec): void {
     if (st.phase !== 'plan' || !gelMode || gelUsed >= gel.applications) return;
@@ -547,9 +637,18 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       if (floorGel.some(x => Math.abs(x - p.x) < gel.radius * f)) { hud.say('That part of the floor is already coated.'); return; }
       floorGel.push(p.x);
     } else { hud.say('Apply the glue to cargo or directly to the truck floor.'); return; }
-    gelUsed++; gelMode = false; planControls();
+    gelUsed++;
+    // Glue stays in hand while there is some left, so several spots can be coated in a row.
     const rest = gel.applications - gelUsed;
-    const remaining = rest === 0 ? 'That was the last of the glue.' : rest === 1 ? 'One application is left.' : `${rest} applications are left.`;
+    if (rest <= 0) {
+      gelMode = false;
+      ed.showChosen();
+    }
+    planControls();
+    const remaining =
+      rest === 0
+        ? 'That was the last of the glue.'
+        : `${rest === 1 ? 'One application is' : `${rest} applications are`} left. Tap another spot, or pick a piece to stop.`;
     hud.say((target ? ed.calledCap(target) : 'The truck floor') + ' is coated with glue. ' + remaining);
   }
 
@@ -558,6 +657,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     b.bounds.max.y <= oy + 4 * f && b.bounds.min.x >= left - 3 * f && b.bounds.max.x <= right + 3 * f && b.bounds.min.y >= oy - ch - 3 * f;
   /** Whether a piece has dropped off the truck while packing; it then goes back to the cargo list. */
   const fellOff = (b: Body) => b.bounds.min.y > oy + 35 * f || b.bounds.max.x < left - 8 * f || b.bounds.min.x > right + 22 * f;
+  /** Whether a piece has ended up on top of a closed truck's roof, where it can't travel. */
+  const onRoof = (b: Body) => !!job.roof && b.position.y < oy - ch - 2 * f;
 
   /**
    * Tries the packer's layout variants until one stays put once it settles, since a piece
@@ -577,26 +678,63 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       ...(job.mission ? { precious: job.mission.piece } : {}),
     };
     const SEEDS = 8;
-    let packed = 0;
-    /** Packs one layout variant and rates it once it has settled. */
-    const layout = (seed: number, withBonus: boolean) => {
-      packed = autoPack(withBonus ? input : { ...input, optional: [] }, seed);
-      for (let i = 0; i < 90; i++) world.step(STEP_MS);
-      const settled = ed.bodies.filter((b) => required(b) && settledIn(b)).length;
-      // Required pieces the delivery can start with count most: on board (one that falls off
-      // goes back to the cargo list) and under the load limit. Then the ones fully settled.
-      const aboard = ed.bodies.filter((b) => required(b) && !fellOff(b) && b.bounds.min.y >= oy - ch - 3 * f).length;
-      return { value: aboard * 100 + settled, done: packed >= total && settled === total };
+    const settle = (steps: number) => {
+      for (let i = 0; i < steps; i++) world.step(STEP_MS);
     };
+    /**
+     * How good the load in the truck is. Required pieces the delivery can start with count
+     * most: on board (one that falls off goes back to the cargo list) and under the load
+     * limit. Then the ones fully settled.
+     */
+    const rate = () => {
+      const settled = ed.bodies.filter((b) => required(b) && settledIn(b)).length;
+      const aboard = ed.bodies.filter((b) => required(b) && !fellOff(b) && b.bounds.min.y >= oy - ch - 3 * f).length;
+      return { value: aboard * 100 + settled, done: settled === total };
+    };
+    /**
+     * How likely the load is to spill: weight stacked high near the open back. Of the layouts
+     * that fit everything, the one with the least is kept.
+     */
+    const risk = () =>
+      ed.bodies.reduce((sum, b) => {
+        const high = Math.max(0, oy - b.bounds.min.y) / ch;
+        const back = clamp(1 - (b.position.x - left) / cw, 0, 1);
+        return sum + high * high * back * back;
+      }, 0);
     // The required load first: a heavy bonus dropped on top can shake a good layout apart.
-    let best = { seed: 1, value: -1 };
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      const { value, done } = layout(seed, false);
-      if (value > best.value) best = { seed, value };
-      if (done) break;
+    // Careful layouts (flat, nothing on fragile pieces) and tight ones take turns. Once one
+    // fits everything, the search stops after a short while, so the button never hangs.
+    let best = { seed: 1, careful: true, value: -1, risk: Infinity, load: [] as Placement[] };
+    const began = performance.now();
+    search: for (let seed = 1; seed <= SEEDS; seed++) {
+      for (const careful of [true, false]) {
+        autoPack({ ...input, optional: [] }, seed, careful);
+        settle(90);
+        const { value } = rate();
+        const r = risk();
+        if (value > best.value || (value === best.value && r < best.risk)) best = { seed, careful, value, risk: r, load: save() };
+        if (best.value >= total * 101 && performance.now() - began > 800) break search;
+      }
     }
-    // Then the bonus on the chosen layout, unless it makes the required load worse.
-    if (layout(best.seed, true).value < best.value) layout(best.seed, false);
+    // Back to the best layout exactly as it was rated: packing it again from scratch can turn
+    // out a little differently, since the physics depends on the order bodies were made in.
+    const putBack = () => {
+      ed.clear();
+      restore(best.load);
+      for (const b of ed.bodies) {
+        if (!meta(b).animal) continue;
+        M.Body.setStatic(b, true);
+        meta(b).planningFrozen = true;
+      }
+      M.Pairs.clear(world.engine.pairs);
+    };
+    putBack();
+    // Then the bonus on top of it, unless that makes the required load worse.
+    if (input.optional.length) {
+      autoPack({ ...input, cargo: [], passengers: [] }, best.seed, best.careful, true);
+      settle(90);
+      if (rate().value < best.value) putBack();
+    }
     // An optional bonus that didn't settle inside the bed (perched above the load limit, say)
     // would stop the delivery from starting: it goes back to the cargo list instead.
     const loose = ed.bodies.filter((b) => !required(b) && !settledIn(b));
@@ -604,7 +742,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     if (loose.length) for (let i = 0; i < 30; i++) world.step(STEP_MS);
     update();
     hud.say(
-      packed < total || ed.bodies.filter(required).filter(settledIn).length < total
+      loadedRequired() < total || ed.bodies.filter(required).filter(settledIn).length < total
         ? "Auto-pack couldn't fit everything. Rotate pieces into the gaps."
         : 'Everything is in. Check the stack, then start the delivery.'
     );
@@ -624,6 +762,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     // Try again with an untouched load starts from exactly the same state as last time:
     // the pieces go back to the saved spots, at rest, with no contacts carried over. Then
     // the same load gives the same ride, however long the player waited before starting.
+    wakeResting();
     // The saved load also lists the glue patches on the floor, after the pieces.
     const savedPieces = savedLoad?.filter((p) => p.id !== FLOOR_GLUE);
     const same =
@@ -701,8 +840,9 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     st.sim = !st.sim;
     const b = controls.get('pause');
     if (b) {
+      // The label says what the button does next; a pressed state on top would contradict it.
       b.textContent = st.sim ? 'Pause' : 'Resume';
-      b.setAttribute('aria-pressed', String(!st.sim));
+      b.removeAttribute('aria-pressed');
     }
     hud.say(st.sim ? (watching ? 'Playing.' : 'Back on the road.') : 'Paused.');
     update();
@@ -734,6 +874,8 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   /** Lines for the result card that need no server, such as the close call. */
   let localLines: string[] = [];
+  /** Stars from the last result, to pick which result action leads. */
+  let lastStars = 0;
 
   /** "Close call: Toby the giraffe held on 3 pixels from the edge." Pixels are bed units. */
   function closeCall(arrived: Body[]): string[] {
@@ -770,8 +912,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       const who = group ? `The ${d.name.toLowerCase()}` : calledCap(d);
       const say = (stars: number, quote: string) => out.push({ who, stars, quote });
       const heavy = heftOf(d.mass) > 0.4;
-      if (d.id === 'duck' && lostOf('duckling') > 0) say(1, 'I counted my ducklings at the door and came up short. Quack.');
-      else if (group && gone > 0) say(2, `${gone} of us fell out and had to run after the truck. Peep.`);
+      if (d.id === 'duck' && gone > 0) say(1, 'I fell out and had to waddle after the truck, with my ducklings watching. Quack.');
+      else if (d.id === 'duck' && lostOf('duckling') > 0) say(1, 'I counted my ducklings at the door and came up short. Quack.');
+      else if (group && gone > 0) {
+        const count = ['One', 'Two', 'Three', 'Four', 'Five'][gone - 1] ?? String(gone);
+        say(2, `${count} of us fell out and had to run after the truck. Peep.`);
+      }
       else if (group) say(5, 'Peep peep! Best ride ever, and Mum was right there.');
       else if (gone > 0 && d.shape === 'sloth' && trips.some((t) => t.asleep)) say(1, 'Fell out while napping and woke up on the road. Rude.');
       else if (gone > 0 && d.shape === 'sloth') say(1, 'I was already cross, and then I fell out. Unbelievable.');
@@ -848,11 +994,22 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       .filter((d) => d.cost > 0)
       .sort((a, c) => c.cost - a.cost);
     const damageCost = damaged.reduce((n, d) => n + d.cost, 0);
-    const worst = damaged
-      .slice(0, 2)
-      .map((d) => `${ed.called(d.b)} (${d.cost})`)
-      .join(' and ');
-    const damageLine = damageCost > 0 ? ` Damage cost ${damageCost} points, mostly ${worst}.` : '';
+    // "the long crates (147 and 60)" rather than naming the same kind twice.
+    const [first, second] = damaged;
+    const worst =
+      first && second && meta(first.b).kind === meta(second.b).kind
+        ? `the ${ed.pluralName(first.b)} (${first.cost} and ${second.cost})`
+        : damaged
+            .slice(0, 2)
+            .map((d) => `${ed.called(d.b)} (${d.cost})`)
+            .join(' and ');
+    const damageLine =
+      damageCost <= 0
+        ? ''
+        : damaged.length === 1 && first
+          ? ` Damage to ${ed.called(first.b)} cost ${damageCost} points.`
+          : ` Damage cost ${damageCost} points, mostly ${worst}.`;
+    lastStars = stars;
     const next = STAR_AT[earned];
     const starLine =
       next !== undefined && stars === earned
@@ -883,9 +1040,13 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   function resultActions(result: DeliveryResult, offer: { save: boolean; comment: boolean }): hud.Control[] {
     const replay = myReplay;
+    // Three stars: moving on is the obvious next step. After the last delivery the next one
+    // is the first again, and the button says so.
+    const nailed = lastStars >= 3;
+    const last = level === JOBS.length - 1;
     return [
-      { key: 'again', label: 'Try again', primary: true, onClick: retry },
-      { key: 'next', label: 'Next delivery', onClick: () => env.restart(level + 1) },
+      { key: 'again', label: 'Try again', primary: !nailed, onClick: retry },
+      { key: 'next', label: last ? 'Back to delivery 1' : 'Next delivery', primary: nailed, onClick: () => env.restart(level + 1) },
       ...(replay
         ? [{ key: 'watch', label: 'Watch replay', onClick: () => env.restart(level, undefined, { replay, who: null, ...(blueprint ? { back: blueprint } : {}) }) }]
         : []),
@@ -1311,7 +1472,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
 
   /** The truck's speed for this step: cruising, braking for the red light, or pulling away. */
   function driveSpeed(): number {
-    const cruise = speedAt(travel / f, level) * f * Math.min(1, age / 70);
+    // The truck pulls away gently, easing in and out over two and a half seconds: a sudden
+    // shove tipped tall stacks straight out of the open back before the first bump.
+    const t = Math.min(1, age / 150);
+    const cruise = speedAt(travel / f, level) * f * t * t * (3 - 2 * t);
     if (!light) return cruise;
     const toLine = LIGHT_AT * f - (travel + cabFront);
     const set = (s: Light['state']) => {
@@ -1393,23 +1557,126 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       a: b.angle + pose.angle,
       foot: b.bounds.max.y - b.position.y,
       landed: false,
+      va: m.animal ? 0 : clamp(b.angularVelocity, -0.25, 0.25),
     };
   }
 
-  /** Falls onto the road. Items stay where they land; animals pick themselves up and chase the truck. */
+  /**
+   * How a piece meets the road. Light pieces hop a few times, heavy ones barely bounce, a
+   * rug or an armchair hardly at all; fragile pieces break when they hit hard, and heavy
+   * ones (the wardrobe) when they hit very hard.
+   */
+  function roadImpact(b: Body): { bounce: number; breaksAt: number } {
+    const tuning = settingsFor(b);
+    const material = materialFor(b);
+    const bounce = clamp(0.5 - b.mass * 1.2, 0.1, 0.45) * (material.cushion < 0.5 ? 0.5 : 1);
+    if (tuning.invulnerable) return { bounce, breaksAt: Infinity };
+    return { bounce, breaksAt: tuning.fragile ? 3 : b.mass >= 0.25 ? 5.5 : Infinity };
+  }
+
+  /** Splinters of a piece that broke on the road: they skid and hop along it, then fade. */
+  type RoadBit = { u: number; v: number; vu: number; vv: number; a: number; va: number; r: number; color: string; round: boolean; life: number };
+  const roadBits: RoadBit[] = [];
+  function smashOnRoad(b: Body, r: Runner): void {
+    const { count, color, round } = materialFor(b).debris;
+    const size = clamp(Math.sqrt(b.area) * 0.2, 4 * f, 14 * f);
+    const n = count + 2;
+    for (let i = 0; i < n && roadBits.length < 60; i++) {
+      const spread = i / (n - 1) - 0.5;
+      roadBits.push({
+        u: r.u + spread * size * 3,
+        v: r.v,
+        vu: r.vu * 0.6 + spread * 3 * f,
+        vv: -(1.4 + (i % 3) * 0.7) * f,
+        a: i * 0.9,
+        va: (i % 2 ? 1 : -1) * 0.22,
+        r: size * (0.35 + (i % 3) * 0.12),
+        color,
+        round,
+        life: 170 + i * 8,
+      });
+    }
+    puff(b.position.x, b.bounds.max.y, 4, 1.5);
+  }
+  function moveRoadBits(): void {
+    for (const p of roadBits) {
+      p.vv += 0.278 * f;
+      p.u += p.vu;
+      p.v += p.vv;
+      p.a += p.va;
+      const ground = road.roadY(p.u);
+      if (p.v + p.r >= ground) {
+        p.v = ground - p.r;
+        p.vv = Math.abs(p.vv) < 0.8 * f ? 0 : -p.vv * 0.3;
+        p.vu *= 0.7;
+        p.va *= 0.6;
+      }
+      p.life--;
+    }
+    for (let i = roadBits.length - 1; i >= 0; i--) if ((roadBits[i]?.life ?? 0) <= 0) roadBits.splice(i, 1);
+  }
+  function drawRoadBits(P: Painter): void {
+    for (const p of roadBits) {
+      const rel = M.Vector.rotate({ x: p.u - travel, y: p.v - pose.y }, -pose.angle);
+      const x = ox + rel.x;
+      const y = oy + rel.y;
+      P.alpha = Math.min(1, p.life / 30);
+      if (p.round) P.circle(x, y, p.r, p.color, INK, f);
+      else {
+        const pts = [0, 1, 2].map((k) => ({ x: x + Math.cos(p.a + (k * Math.PI * 2) / 3) * p.r, y: y + Math.sin(p.a + (k * Math.PI * 2) / 3) * p.r }));
+        P.poly(pts, p.color, INK, f);
+      }
+    }
+    P.alpha = 1;
+  }
+
+  /** Falls onto the road. Items bounce, settle or break; animals pick themselves up and chase the truck. */
   function moveRunner(b: Body): void {
     const m = meta(b);
     const r = m.runner;
-    if (!r) return;
+    if (!r || m.dead) return;
     r.vv += 0.278 * f;
     r.u += r.vu;
     r.v += r.vv;
+    // A tumbling piece turns in the air; once down it rolls onto its nearest flat side.
+    if (!m.animal) {
+      if (!r.landed) r.a += r.va ?? 0;
+      else r.a = lerp(r.a, Math.round(r.a / (Math.PI / 2)) * (Math.PI / 2), 0.15);
+    }
     const ground = road.roadY(r.u);
+    const foot = m.animal ? r.foot : Math.max(4 * f, b.bounds.max.y - b.position.y);
     let thud = false;
-    if (r.v + r.foot >= ground) {
-      r.v = ground - r.foot;
-      if (!r.landed && !m.animal && r.vv > 4 * f) r.vv *= -0.25;
-      else {
+    if (r.v + foot >= ground) {
+      r.v = ground - foot;
+      const hit = r.vv / f;
+      const first = !r.touched;
+      r.touched = true;
+      if (m.animal) {
+        thud = !r.landed;
+        r.vv = 0;
+        r.landed = true;
+      } else if (first && m.bomb) {
+        // The impact bomb doesn't survive a fall onto the road.
+        m.dead = true;
+        shatter(b);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          puff(b.position.x + Math.cos(a) * 18 * f, b.position.y + Math.sin(a) * 18 * f, 1, 2);
+        }
+        announce('The bomb went off on the road behind the truck.');
+        return;
+      } else if (first && hit > roadImpact(b).breaksAt) {
+        m.dead = true;
+        smashOnRoad(b, r);
+        event(b, 'smashed', `${ed.calledCap(b)} smashed on the road.`, '{n} {name} smashed on the road.');
+        return;
+      } else if (hit > 1.2) {
+        // A hop: it loses some height and speed each time, and the skid sets it spinning.
+        thud = first;
+        r.vv = -r.vv * roadImpact(b).bounce;
+        r.vu *= 0.8;
+        r.va = (r.va ?? 0) * 0.5 + (r.vu / f) * 0.012;
+      } else {
         thud = !r.landed;
         r.vv = 0;
         r.landed = true;
@@ -1433,21 +1700,49 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     M.Body.setPosition(b, { x: ox + rel.x, y: oy + rel.y });
     M.Body.setAngle(b, r.a - pose.angle);
     if (thud) puff(b.position.x, b.bounds.max.y, 3, 1.2);
-    // The impact bomb doesn't survive a fall onto the road.
-    if (thud && m.bomb && !m.dead) {
-      m.dead = true;
-      shatter(b);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        puff(b.position.x + Math.cos(a) * 18 * f, b.position.y + Math.sin(a) * 18 * f, 1, 2);
-      }
-      announce('The bomb went off on the road behind the truck.');
-    }
   }
 
   // ---------------------------------------------------------------- the step
 
+  /** Lets every piece held still while packing move again. */
+  function wakeResting(): void {
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      m.stillFor = 0;
+      if (!m.resting) continue;
+      m.resting = false;
+      if (b !== ed.held) M.Body.setStatic(b, false);
+    }
+  }
+
+  // ---------------------------------------------------------------- smooth drawing
+
+  /** Where each piece, the truck and the camera were one step ago, for drawing in between. */
+  const prevAt = new Map<Body, { x: number; y: number; a: number }>();
+  let prevTravel = 0;
+  let prevPose = pose;
+  let prevZoom = 1;
+  let drawAlpha = 1;
+  function remember(): void {
+    for (const b of shown()) prevAt.set(b, { x: b.position.x, y: b.position.y, a: b.angle });
+    prevTravel = travel;
+    prevPose = pose;
+    prevZoom = zoom;
+  }
+  /** How far back to draw a piece, as an offset from where the physics has it now. */
+  function lagOf(b: Body): { dx: number; dy: number; da: number } | null {
+    const p = prevAt.get(b);
+    if (drawAlpha >= 1 || !p || b === ed.held || b.isStatic) return null;
+    const back = 1 - drawAlpha;
+    const dx = (p.x - b.position.x) * back;
+    const dy = (p.y - b.position.y) * back;
+    // A jump (a piece put back, or a load restored) is drawn where it landed.
+    if (Math.abs(dx) > 40 * f || Math.abs(dy) > 40 * f) return null;
+    return { dx, dy, da: (p.a - b.angle) * back };
+  }
+
   function before(): void {
+    remember();
     if (watching) {
       if (st.phase !== 'run') return;
       age++;
@@ -1457,12 +1752,17 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     for (const b of ed.bodies) {
       const m = meta(b);
-      // While packing, a piece that has come to rest stays at rest: small sideways and
-      // rocking motion is damped, so tall pieces like the potted plant don't creep off.
-      if (st.phase === 'plan' && b !== ed.held && !b.isStatic && !m.animal) {
-        if (Math.hypot(b.velocity.x, b.velocity.y) < 1.2 * f && Math.abs(b.angularVelocity) < 0.05) {
-          M.Body.setVelocity(b, { x: b.velocity.x * 0.8, y: b.velocity.y });
-          M.Body.setAngularVelocity(b, b.angularVelocity * 0.8);
+      // While packing, a piece that has come to rest is held still. Matter nudges resting
+      // stacks a little every step, and left alone a whole stack creeps towards the open
+      // back. Anything the player does wakes them all (see onChange). A slow rock on the floor
+      // dies away sooner; a fall or a piece tipping over is never slowed.
+      if (st.phase === 'plan' && b !== ed.held && !m.animal && !m.resting && !b.isStatic) {
+        const speed = Math.hypot(b.velocity.x, b.velocity.y);
+        if (speed < 0.5 * f && Math.abs(b.angularVelocity) < 0.1) M.Body.setAngularVelocity(b, b.angularVelocity * 0.93);
+        m.stillFor = speed < 0.03 * f && Math.abs(b.angularVelocity) < 0.001 ? (m.stillFor ?? 0) + 1 : 0;
+        if (m.stillFor > 45) {
+          m.resting = true;
+          M.Body.setStatic(b, true);
         }
       }
       if (!m.animal) continue;
@@ -1544,6 +1844,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     for (const b of ed.bodies) moveRunner(b);
     movePuffs();
     moveBits();
+    moveRoadBits();
     blowWind();
     // The aquarium's water sloshes against the truck's acceleration, then settles.
     for (const b of ed.bodies) {
@@ -1579,15 +1880,19 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     }
     if (st.phase === 'plan') {
       const returned: string[] = [];
+      const roofed: string[] = [];
       for (const b of [...ed.bodies]) {
         const m = meta(b);
-        if (b !== ed.held && fellOff(b) && (!m.animal || !b.isStatic)) {
-          const name = ed.calledCap(b);
+        if (b === ed.held || (m.animal && b.isStatic)) continue;
+        const name = ed.calledCap(b);
+        if (fellOff(b)) {
           if (ed.returnItem(b)) returned.push(name);
-        }
+        } else if (onRoof(b) && ed.returnItem(b)) roofed.push(name);
       }
       if (returned.length === 1) hud.say(`${returned[0]} fell off and went back to your cargo.`);
       else if (returned.length > 1) hud.say(`${returned.length} pieces fell off and went back to your cargo.`);
+      if (roofed.length === 1) hud.say(`${roofed[0]} can't ride on the roof and went back to your cargo.`);
+      else if (roofed.length > 1) hud.say(`${roofed.length} pieces can't ride on the roof and went back to your cargo.`);
     }
     if (st.phase === 'run') {
       for (const b of ed.bodies) {
@@ -1618,11 +1923,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       crush();
       noteTrips();
     }
+    // Something happened: the status chips change with the message, not up to 30 steps later.
     if (said.length) {
       hud.say(said.map((s) => (s.count > 1 && s.many ? s.many.replace('{n}', String(s.count)) : s.text)).join(' '));
       said.length = 0;
-    }
-    if (st.tick % 30 === 0) update();
+      update();
+    } else if (st.tick % 30 === 0) update();
     if (st.phase === 'run' && travel >= ROUTE * f && !delivered) {
       delivered = true;
       const arrived = ed.bodies.filter((b) => {
@@ -1669,8 +1975,12 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     for (const b of walls) drawBody(P, b);
     for (const p of features) {
       const bb = p.bounds;
-      if (meta(p).surface === 'grip') {
-        for (let x = bb.min.x + 4 * f; x < bb.max.x; x += 8 * f) P.line(x, bb.min.y - 2 * f, x + 4 * f, bb.min.y - 2 * f, '#c1e0b5', 2 * f);
+      const surface = meta(p).surface;
+      if (surface === 'grip') {
+        for (let x = bb.min.x + 4 * f; x < bb.max.x; x += 8 * f) P.line(x, bb.min.y - 2 * f, x + 4 * f, bb.min.y - 2 * f, '#e2f7d6', 2 * f);
+      } else if (surface === 'arch' || surface === 'step') {
+        // Moulded into the bed: a lighter top edge, no planks.
+        P.line(bb.min.x + 2 * f, bb.min.y + 1.5 * f, bb.max.x - 2 * f, bb.min.y + 1.5 * f, '#8cc9c2', 2 * f);
       } else {
         for (let x = bb.min.x + 3 * f; x < bb.max.x - 4 * f; x += 10 * f) P.line(x, bb.min.y + 2 * f, x + 5 * f, bb.max.y - 2 * f, '#6c6554', 2 * f);
       }
@@ -1700,6 +2010,14 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     for (const b of pieces) {
       const m = meta(b);
       if (m.redeemed) continue;
+      // Drawn between its last two physics steps (see draw), turned about its centre.
+      const lag = lagOf(b);
+      if (lag) {
+        P.save();
+        P.translate(b.position.x + lag.dx, b.position.y + lag.dy);
+        P.rotate(lag.da);
+        P.translate(-b.position.x, -b.position.y);
+      }
       if (!m.dead) {
         P.alpha = b === ed.held ? 0.75 : 1;
         drawCargo(P, b, st.tick);
@@ -1713,8 +2031,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
         P.line(x - 5 * f, y - 10 * f, x + 2 * f, y, C.red, 2 * f);
         P.line(x + 2 * f, y, x - 3 * f, y + 9 * f, C.red, 2 * f);
       }
+      if (lag) P.restore();
     }
     drawBits(P);
+    drawRoadBits(P);
     const sel = ed.selected;
     if (sel && st.phase === 'plan') {
       const bb = sel.bounds;
@@ -1843,7 +2163,26 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     P.restore();
   }
 
-  function draw(): void {
+  function draw(alpha = 1): void {
+    drawAlpha = clamp(alpha, 0, 1);
+    // The truck and camera are drawn between steps too; the real values come back after.
+    const real = { travel, pose, zoom };
+    if (drawAlpha < 1 && st.phase === 'run') {
+      const k = drawAlpha;
+      travel = lerp(prevTravel, travel, k);
+      pose = { x: lerp(prevPose.x, pose.x, k), y: lerp(prevPose.y, pose.y, k), angle: lerp(prevPose.angle, pose.angle, k) };
+      zoom = lerp(prevZoom, zoom, k);
+    }
+    try {
+      paint();
+    } finally {
+      travel = real.travel;
+      pose = real.pose;
+      if (st.phase === 'run') zoom = real.zoom;
+    }
+  }
+
+  function paint(): void {
     const { bg, truck, fg, truckLayer } = env;
     bg.begin();
     truck.begin();
@@ -1937,11 +2276,21 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       // Animals always stand upright, whatever angle was used last.
       if (ed.held && meta(ed.held).animal) M.Body.setAngle(ed.held, 0);
     },
+    takeBack(p) {
+      if (st.phase !== 'plan' || watching) return;
+      if (gelMode) toggleGel();
+      ed.takeBack(p);
+    },
     move: (p) => { if (!gelMode) ed.move(p); },
     up: () => {
       ed.release();
     },
     key(k, fine) {
+      // During the count, Enter or Space on the truck skips to the result.
+      if (st.phase === 'tally' && (k === 'Enter' || k === ' ')) {
+        completeScoring();
+        return true;
+      }
       if (st.phase !== 'plan' || watching) return false;
       if (k.toLowerCase() === 'g') { toggleGel(); return true; }
       if (gelMode && k === 'Escape') { toggleGel(); return true; }

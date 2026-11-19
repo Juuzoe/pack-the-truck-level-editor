@@ -125,13 +125,14 @@ export function showInventory(show: boolean): void {
 }
 
 /**
- * The cargo list only does something while packing. On the road and on the result card it is
- * put away, which gives the truck that space, and it stays out of the Tab order.
+ * The cargo list and the packing hint only matter while packing. On the road and on the result
+ * card they are put away, which gives the truck that space, and the list leaves the Tab order.
  */
 export function setPacking(packing: boolean): void {
   const host = el('inventory');
   host.inert = !packing;
   host.classList.toggle('stowed', !packing);
+  el('hint').hidden = !packing;
 }
 
 export type Control = {
@@ -180,7 +181,8 @@ export function bindNav(handlers: NavHandlers): void {
 }
 
 export type InventoryItem = { id: string; name: string; note: string; icon: string; count: () => number; emptyLabel?: string };
-export type Inventory = { update: () => void };
+/** `select` marks a card as the active one without picking it (after a tool is put away). */
+export type Inventory = { update: () => void; select: (id: string) => void };
 
 export function inventory(items: InventoryItem[], onPick: (id: string) => void): Inventory {
   let active = items[0]?.id ?? '';
@@ -211,7 +213,13 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
     }
   }
   update();
-  return { update };
+  return {
+    update,
+    select(id: string) {
+      active = id;
+      update();
+    },
+  };
 }
 
 export type ResultView = {
@@ -359,6 +367,12 @@ export function resultActions(actions: Control[]): void {
 }
 
 export function hideResult(): void {
-  el('result').hidden = true;
+  const card = el('result');
+  const focused = document.activeElement;
+  card.hidden = true;
+  // Focus left on an action inside the hidden card would be lost: hand it to the truck.
+  if (focused instanceof HTMLElement && card.contains(focused)) {
+    document.querySelector<HTMLElement>('#game-container canvas')?.focus({ preventScroll: true });
+  }
   syncResultScroll();
 }

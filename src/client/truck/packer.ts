@@ -21,11 +21,19 @@ type PackInput = {
 
 /**
  * Greedy bottom-up packing that tries three rotations per piece, letting each piece settle
- * before the next. Returns how many pieces found a supported spot inside the bed.
+ * before the next. `seed` picks the order and side; `careful` picks how each piece is placed
+ * (see below). Returns how many pieces found a supported spot inside the bed.
  */
-export function autoPack({ world, editor, cargo, passengers, optional, walls, bed, precious }: PackInput, seed = 1): number {
+export function autoPack(
+  { world, editor, cargo, passengers, optional, walls, bed, precious }: PackInput,
+  seed = 1,
+  careful = true,
+  /** Adds to what is already loaded instead of starting from an empty truck. */
+  keep = false
+): number {
   const { f, cw, ch, ox, oy, left, right } = bed;
-  editor.clear();
+  const existing = keep ? [...editor.bodies] : [];
+  if (!keep) editor.clear();
   // Passengers go down first, side by side along the floor. On odd seeds the animals go by
   // the open back, as in the original packer: they keep the cargo in like a wall, which
   // loses far less than cargo stacked at the back. The bomb always goes by the cab, since
@@ -49,9 +57,9 @@ export function autoPack({ world, editor, cargo, passengers, optional, walls, be
     if (back) atBack += width;
     else atCab -= width;
   }
-  const animal = riders.find((b) => meta(b).shape === 'elephant');
+  const animal = [...existing, ...riders].find((b) => meta(b).shape === 'elephant');
 
-  const placed: Body[] = [...riders];
+  const placed: Body[] = [...existing, ...riders];
   const pending: Body[] = [];
   for (const d of cargo) {
     for (let i = 0; i < d.limit; i++) {
@@ -90,33 +98,76 @@ export function autoPack({ world, editor, cargo, passengers, optional, walls, be
     b.bounds.max.x > animal.bounds.min.x - 5 * f &&
     b.bounds.max.y > animal.bounds.min.y - 3 * f;
 
-  /** Moves `b` to the first supported free spot on this row, trying each rotation. */
-  const tryRow = (b: Body, row: number): boolean => {
-    // Animals (a bonus passenger, say) always stand on their feet.
-    for (const turn of meta(b).animal ? [0] : [0, Math.PI / 2, -Math.PI / 2]) {
-      M.Body.setAngle(b, turn);
-      const bw = width(b);
-      const bh = height(b);
-      if (oy - row - bh < oy - ch + 2 * f) continue;
-      const fromCab = seed % 2 === 1 || meta(b).kind === precious;
-      for (let xx = 0; xx <= cw - bw - 5 * f; xx += 5 * f) {
-        const x = fromCab ? right - 3 * f - xx - bw : left + 3 * f + xx;
-        M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
-        if (hits(b, [...walls, ...placed]) || blocksElephant(b)) continue;
-        M.Body.translate(b, { x: 0, y: 5 * f });
-        // Animals are round and move once the truck drives: nothing is stacked on them.
-        const supported = hits(b, [...walls, ...placed.filter((o) => !riders.includes(o))]);
-        M.Body.translate(b, { x: 0, y: -5 * f });
-        if (supported) return true;
-      }
+  // Nothing is stacked on an animal (it moves once the truck drives), and a fragile piece only
+  // carries something when there is no other room.
+  let spareFragile = true;
+  const canCarry = (o: Body) => !riders.includes(o) && !meta(o).animal && !(spareFragile && meta(o).fragile);
+
+  /** Moves `b` to the first supported free spot on this row at angle `turn`. */
+  const tryRow = (b: Body, row: number, turn: number): boolean => {
+    M.Body.setAngle(b, turn);
+    const bw = width(b);
+    const bh = height(b);
+    if (oy - row - bh < oy - ch + 2 * f) return false;
+    const fromCab = seed % 2 === 1 || meta(b).kind === precious;
+    for (let xx = 0; xx <= cw - bw - 5 * f; xx += 5 * f) {
+      const x = fromCab ? right - 3 * f - xx - bw : left + 3 * f + xx;
+      M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
+      if (hits(b, [...walls, ...placed]) || blocksElephant(b)) continue;
+      M.Body.translate(b, { x: 0, y: 5 * f });
+      // Something very heavy (the statue, a big bonus animal) only goes on the floor: on top
+      // of light cargo it crushes the stack and drives it into the roof.
+      // (Its weight from the item settings: a piece held still while packing has infinite mass.)
+      const heavy = (meta(b).tuning?.weight ?? 0) >= 1;
+      // Resting even partly on an animal (or, when careful, on a fragile piece) won't do:
+      // the moment it moves, whatever is on it slides off.
+      const onTop = hits(b, placed.filter((o) => !canCarry(o)));
+      const supported = !onTop && hits(b, heavy ? walls : [...walls, ...placed.filter(canCarry)]);
+      M.Body.translate(b, { x: 0, y: -5 * f });
+      if (supported) return true;
     }
     return false;
   };
 
+  // A careful layout lays each piece where its top ends up lowest, over every rotation, so a
+  // long crate lies flat on the second layer rather than standing on end at the open back.
+  // A tight one takes the first free spot from the floor up, which fits more in.
+  const lowest = careful;
+  // Animals stand on their feet; a careful layout also keeps fragile pieces (a plant, a lamp,
+  // the cake) upright, as a mover would.
+  const turns = (b: Body) => (meta(b).animal || (careful && meta(b).fragile) ? [0] : [0, Math.PI / 2, -Math.PI / 2]);
+  const placeOnce = (b: Body): boolean => {
+    if (!lowest) {
+      for (let row = 0; row < ch; row += 5 * f) for (const turn of turns(b)) if (tryRow(b, row, turn)) return true;
+      return false;
+    }
+    let best: { turn: number; top: number; x: number; y: number } | null = null;
+    for (const turn of turns(b)) {
+      for (let row = 0; row < ch; row += 5 * f) {
+        if (!tryRow(b, row, turn)) continue;
+        const top = b.bounds.min.y;
+        if (!best || top > best.top + 2 * f) best = { turn, top, x: b.position.x, y: b.position.y };
+        break;
+      }
+    }
+    if (!best) return false;
+    M.Body.setAngle(b, best.turn);
+    M.Body.setPosition(b, { x: best.x, y: best.y });
+    return true;
+  };
+  // The careful variants also keep cargo off fragile pieces while there is other room; the
+  // tight ones use every surface, so a full truck can still be packed.
+  const place = (b: Body): boolean => {
+    spareFragile = lowest;
+    if (placeOnce(b)) return true;
+    if (!spareFragile) return false;
+    spareFragile = false;
+    return placeOnce(b);
+  };
+
   let packed = riders.length;
   for (const b of pending) {
-    let found = false;
-    for (let row = 0; row < ch && !found; row += 5 * f) found = tryRow(b, row);
+    const found = place(b);
     if (found && !extras.has(b)) packed++;
     else if (!found && extras.has(b)) {
       // No room for an optional piece: leave it in the cargo list.

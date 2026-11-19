@@ -543,6 +543,11 @@ h1 {
   border-top: 2px solid transparent;
 }
 
+/* Four to six actions take two or three rows: they share each row evenly so the stack looks deliberate. */
+.actions button {
+  flex: 1 1 auto;
+}
+
 .result.more .actions {
   border-top-color: rgb(23 19 43 / 0.18);
   box-shadow: 0 -10px 14px -10px rgb(23 19 43 / 0.35);
@@ -679,6 +684,11 @@ h1 {
   color: var(--muted);
 }
 
+/* The packing hint is put away on the road and on the result card. */
+.hint[hidden] {
+  display: none;
+}
+
 /* The game's voice: a speech-bubble strip under the scene. */
 .msg {
   flex: none;
@@ -796,7 +806,7 @@ dialog .muted {
    * Each row is its own grid, so every column has a fixed size to keep rows aligned, and every
    * row is as tall as one with a Watch button.
    */
-  grid-template-columns: 2.6em minmax(0, 1fr) 4.4em 98px;
+  grid-template-columns: 2.6em minmax(0, 1fr) 5em 98px;
   gap: 10px;
   align-items: center;
   min-height: 56px;
@@ -1012,7 +1022,8 @@ dialog .muted {
 
   /* The Watch button shows only its icon here (see button.labelled), which leaves the name room. */
   .board-list li {
-    grid-template-columns: 2.5em minmax(0, 1fr) 4em 44px;
+    /* Wide enough for a five-digit score such as "11268 pts". */
+    grid-template-columns: 2.5em minmax(0, 1fr) 4.7em 44px;
     gap: 6px;
     padding: 4px 6px 4px 8px;
     font-size: 14px;
@@ -1028,6 +1039,11 @@ dialog .muted {
 
   .board-body {
     padding: 4px 10px 12px;
+  }
+
+  /* Text in the board body lines up with the title and the note under it. */
+  .board-body > p:not(.board-notice) {
+    padding: 0 4px;
   }
 
   dialog > p {
@@ -1055,7 +1071,6 @@ dialog .muted {
     line-height: 1.6;
   }
 
-  /* Five actions take three rows here; they share each row evenly so the stack looks deliberate. */
   .actions {
     gap: 6px;
     margin: 4px -14px -10px;
@@ -1064,7 +1079,6 @@ dialog .muted {
   }
 
   .actions button {
-    flex: 1 1 auto;
     padding: 6px 10px;
     font-size: 14px;
   }
@@ -1175,18 +1189,143 @@ dialog .muted {
   }
 }
 
-.item-settings { width: min(620px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
-.item-settings::backdrop { background: #071415bb; }
-.item-settings select { width: 100%; min-height: 44px; margin: 12px 0 16px; }
-.item-fields { display: grid; gap: 10px; }
-.item-fields label { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
-.item-fields input { width: 120px; min-height: 44px; }
-.item-settings .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+/*
+ * The route preview and Item settings are paper cards like the leaderboard, so they share its
+ * ink text, its dark-blue focus ring and light form controls.
+ */
+.item-settings,
+.route-preview {
+  color-scheme: light;
+  overflow-y: auto;
+}
 
-.route-preview { width: min(1000px, calc(100vw - 20px)); max-height: 92dvh; overflow: auto; padding: 22px; color: var(--text); background: var(--panel); border: 2px solid var(--line); border-radius: 16px; }
-.route-preview::backdrop { background: #12152abb; }
-.route-preview svg { display: block; width: 100%; min-height: 170px; margin: 16px 0; }
-.route-preview p { margin: 10px 0; }
-.route-preview button { margin-top: 12px; }
+.route-preview {
+  width: min(1000px, calc(100vw - 16px));
+  padding: 16px 20px;
+}
 
-@media (max-width: 600px) { .route-preview { padding: 18px; } .route-preview svg { min-height: 0; } }
+.item-settings {
+  width: min(620px, calc(100vw - 16px));
+  /* No bottom padding: the actions bar sits flush with the bottom edge. */
+  padding: 16px 20px 0;
+}
+
+.route-preview > p,
+.item-settings > p {
+  max-width: 70ch;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.item-settings > p {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.route-preview svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 12px 0 4px;
+}
+
+.route-preview button {
+  margin-top: 14px;
+}
+
+.item-pick {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0 6px;
+  font-weight: 800;
+}
+
+.item-pick select,
+.item-fields input {
+  min-height: var(--tap);
+  padding: 6px 10px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+}
+
+.item-fields {
+  display: grid;
+  margin: 0;
+}
+
+.item-fields label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.item-fields label + label {
+  border-top: 1px solid rgb(23 19 43 / 0.14);
+}
+
+.item-fields input[type='number'] {
+  flex: none;
+  width: 8.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-fields input[type='checkbox'] {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.item-pick select:focus-visible,
+.item-fields input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Apply and Cancel stay in reach at the bottom while the long list of values scrolls. */
+.settings-actions {
+  position: sticky;
+  /* One pixel past the edge, so no sliver of the list shows under the bar after rounding. */
+  bottom: -1px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px -20px 0;
+  padding: 10px 20px 11px;
+  background: var(--paper);
+  border-top: 2px solid rgb(23 19 43 / 0.18);
+}
+
+@media (max-width: 750px) {
+  .route-preview {
+    padding: 12px 14px;
+  }
+
+  .item-settings {
+    padding: 12px 14px 0;
+  }
+
+  .settings-actions {
+    gap: 6px;
+    margin: 10px -14px 0;
+    padding: 8px 14px 9px;
+  }
+
+  .settings-actions button {
+    flex: 1 1 auto;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+}

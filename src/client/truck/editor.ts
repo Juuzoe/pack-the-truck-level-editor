@@ -35,7 +35,10 @@ type EditorOptions = {
   onChange: () => void;
 };
 
-export const ROTATE_STEP = Math.PI / 12;
+/** Q and R (and the rotate buttons) turn a piece a quarter turn; with Shift, a fine step. */
+export const ROTATE_STEP = Math.PI / 2;
+const FINE_ROTATE = Math.PI / 12;
+const HANDLING = 'Drag to move it. Rotate turns it a quarter turn, and Remove takes it back out.';
 const KEY_STEP = 8;
 const FINE_STEP = 2;
 
@@ -99,6 +102,11 @@ export class Editor {
 
   refreshInventory(): void { this.inv.update(); }
 
+  /** Marks the cargo card picked last as active again, after a tool such as glue is put away. */
+  showChosen(): void {
+    this.inv.select(this.chosen);
+  }
+
   private changed(): void {
     this.inv.update();
     this.o.onChange();
@@ -143,12 +151,15 @@ export class Editor {
     const existing = bodyAt(p, this.bodies);
     if (existing) {
       this.lift(existing, M.Vector.sub(existing.position, p));
-      say('Drag to move it. Q and R rotate it, Delete takes it out.');
+      say(HANDLING);
       return;
     }
     const [x0, y0, x1, y1] = this.o.bounds;
-    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return;
-    if (this.create(p)) say('Drag to move it. Q and R rotate it, Delete takes it out.');
+    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) {
+      say('Tap inside the truck to place a piece.');
+      return;
+    }
+    if (this.create(p)) say(HANDLING);
   }
 
   move(p: Vec): void {
@@ -164,6 +175,12 @@ export class Editor {
   release(): boolean {
     const b = this.held;
     if (!b) return true;
+    // Dropped a little into another piece: lift it just clear, and gravity settles it.
+    if (!this.valid(b)) {
+      const start = { ...b.position };
+      for (let up = 0; up < 30 && !this.valid(b); up++) M.Body.translate(b, { x: 0, y: -2 });
+      if (!this.valid(b)) M.Body.setPosition(b, start);
+    }
     const ok = this.valid(b);
     if (!ok) {
       if (this.old) {
@@ -203,7 +220,23 @@ export class Editor {
     const keepHolding = !!this.held;
     if (!this.held) this.lift(s, { x: 0, y: 0 });
     M.Body.rotate(s, delta);
-    if (keepHolding || this.o.pointerDown() || this.release()) say(delta < 0 ? 'Rotated left.' : 'Rotated right.');
+    // A quarter turn of a long piece resting in a stack bumps into its neighbours: lift it
+    // just clear of them, and gravity settles it again.
+    if (!keepHolding && !this.o.pointerDown()) {
+      for (let up = 0; up < 40 && !this.valid(s); up++) M.Body.translate(s, { x: 0, y: -2 });
+    }
+    const turn = Math.abs(delta) < ROTATE_STEP / 2 ? 'a little' : 'a quarter turn';
+    if (keepHolding || this.o.pointerDown() || this.release()) say(`${this.calledCap(s)} turned ${turn} to the ${delta < 0 ? 'left' : 'right'}.`);
+  }
+
+  /** Takes the held piece, or the one at `p`, back to the cargo list. */
+  takeBack(p: Vec): boolean {
+    if (!this.o.isPlanning()) return false;
+    const b = this.held ?? bodyAt(p, this.bodies);
+    if (!b) return false;
+    this.selected = b;
+    this.remove();
+    return true;
   }
 
   remove(): void {
@@ -227,11 +260,11 @@ export class Editor {
     switch (k) {
       case 'q':
       case 'Q':
-        this.rotate(-ROTATE_STEP);
+        this.rotate(fine ? -FINE_ROTATE : -ROTATE_STEP);
         return true;
       case 'r':
       case 'R':
-        this.rotate(ROTATE_STEP);
+        this.rotate(fine ? FINE_ROTATE : ROTATE_STEP);
         return true;
       case 'Delete':
       case 'Backspace':

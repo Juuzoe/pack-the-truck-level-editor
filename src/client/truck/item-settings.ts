@@ -64,17 +64,20 @@ export function openItemSettings(onApply: () => void): void {
   dialog.setAttribute('aria-labelledby', 'settings-title');
   const title = document.createElement('h2'); title.id = 'settings-title'; title.textContent = 'Item settings';
   const description = document.createElement('p');
-  description.textContent = 'Values are saved in this browser. Applying restarts the delivery. Custom runs use local scores. Size also changes score.';
-  const select = document.createElement('select'); select.setAttribute('aria-label', 'Cargo type');
+  description.textContent = 'Change how each piece behaves. Your values are saved in this browser, and applying them restarts the delivery. Runs with changed values keep their own best scores in this browser and stay off the leaderboard. Size also changes a piece\'s score.';
+  const opener = document.activeElement;
+  const pick = document.createElement('label'); pick.className = 'item-pick'; pick.textContent = 'Piece to change';
+  const select = document.createElement('select'); pick.append(select);
   const draft = Object.fromEntries([...ITEM_CATALOG.keys()].map((id) => [id, itemSettings(id)]));
   for (const [id, d] of ITEM_CATALOG) if (d.shape !== 'glue') select.add(new Option(d.name, id));
   select.add(new Option('Glue (placement tool)', '__gel'));
   const gelDraft = gripSettings();
   const fields = document.createElement('form'); fields.className = 'item-fields';
+  fields.onsubmit = (e) => e.preventDefault();
   function render(): void {
     fields.replaceChildren();
     if (select.value === '__gel') {
-      for (const [key, label, min, max, step] of [['applications', 'Applications per delivery', 0, 10, 1], ['friction', 'Coated sliding friction', 0, 3, 0.1], ['staticFriction', 'Coated resting grip', 0, 10, 0.1], ['radius', 'Floor patch radius', 5, 100, 1]] as const) {
+      for (const [key, label, min, max, step] of [['applications', 'Glue supply (3 is standard)', 0, 10, 1], ['friction', 'Coated sliding friction', 0, 3, 0.1], ['staticFriction', 'Coated resting grip', 0, 10, 0.1], ['radius', 'Floor patch radius', 5, 100, 1]] as const) {
         const row = document.createElement('label'); row.textContent = label;
         const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max); input.step = String(step); input.required = true; input.value = String(gelDraft[key]);
         input.oninput = () => { if (input.checkValidity()) gelDraft[key] = input.valueAsNumber; };
@@ -92,7 +95,7 @@ export function openItemSettings(onApply: () => void): void {
       input.oninput = () => { if (input.checkValidity()) config[key] = input.valueAsNumber; };
       row.append(input); fields.append(row);
     }
-    for (const [key, label] of [['fragile', 'Fragile'], ['invulnerable', 'Invulnerable'], ['explosive', 'Explosive'], ['anchored', 'Lock to truck during drive'], ['shatterOnImpact', 'Break on first impact']] as const) {
+    for (const [key, label] of [['fragile', 'Fragile'], ['invulnerable', 'Invulnerable'], ['explosive', 'Explosive'], ['anchored', 'Lock to the truck while driving'], ['shatterOnImpact', 'Break on the first hit']] as const) {
       if (key === 'explosive' && d.shape !== 'bomb') continue;
       const row = document.createElement('label'); row.textContent = label;
       const input = document.createElement('input'); input.type = 'checkbox'; input.checked = config[key];
@@ -100,11 +103,20 @@ export function openItemSettings(onApply: () => void): void {
     }
   }
   select.onchange = render;
-  const actions = document.createElement('div'); actions.className = 'actions';
-  const button = (text: string, action: () => void) => {
+  const actions = document.createElement('div'); actions.className = 'settings-actions';
+  const button = (text: string, action: () => void, primary = false) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = action; actions.append(b);
+    if (primary) b.className = 'primary';
   };
-  const close = () => { dialog.close(); dialog.remove(); };
+  // Escape and Cancel both end here, not on the close event, which can come late. Focus goes back
+  // to the button that opened the dialog.
+  const close = () => {
+    if (dialog.open) dialog.close();
+    if (!dialog.isConnected) return;
+    dialog.remove();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  };
+  dialog.addEventListener('cancel', close);
   button('Reset this item', () => { if (select.value === '__gel') Object.assign(gelDraft, DEFAULT_GRIP); else draft[select.value] = defaultItemSettings(select.value); render(); });
   button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); Object.assign(gelDraft, DEFAULT_GRIP); render(); });
   button('Cancel', close);
@@ -115,7 +127,6 @@ export function openItemSettings(onApply: () => void): void {
     try { localStorage.setItem('pack-the-truck:grip-gel:v1', JSON.stringify(gelConfig)); } catch { /* Keep session values. */ }
     try { localStorage.setItem(KEY, JSON.stringify(overrides)); } catch { /* Keep session values. */ }
     close(); onApply();
-  });
-  dialog.addEventListener('cancel', () => dialog.remove());
-  dialog.append(title, description, select, fields, actions); document.body.append(dialog); render(); dialog.showModal();
+  }, true);
+  dialog.append(title, description, pick, fields, actions); document.body.append(dialog); render(); dialog.showModal();
 }

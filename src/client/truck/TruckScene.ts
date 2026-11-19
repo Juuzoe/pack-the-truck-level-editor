@@ -102,6 +102,11 @@ export class TruckScene extends Phaser.Scene {
     };
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       canvas.focus({ preventScroll: true });
+      // The right button takes a piece back out instead of picking it up.
+      if (p.rightButtonDown()) {
+        this.delivery.takeBack(at(p));
+        return;
+      }
       this.state.pointerDown = true;
       this.delivery.down(at(p));
     });
@@ -144,6 +149,7 @@ export class TruckScene extends Phaser.Scene {
       }
       this.acc -= STEP_MS;
     }
-    this.delivery.draw();
+    // Between steps the scene is drawn part of the way from the last state to the current one.
+    this.delivery.draw(st.sim ? Math.min(1, this.acc / STEP_MS) : 1);
   }
 }

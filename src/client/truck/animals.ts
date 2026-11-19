@@ -493,7 +493,9 @@ export function drawAnimal(P: Painter, b: Body): void {
   // Off the truck and back on its feet: it runs after the truck, offended.
   const running = !!m.runner?.landed || m.mood === 2;
   const flying = (!!m.runner && !m.runner.landed) || m.mood === 1;
-  const state = brain?.state ?? (m.mood === 3 ? 'sleep' : m.mood === 4 ? 'grumpy' : m.mood === 5 ? 'windup' : m.mood === 6 ? 'push' : undefined);
+  const state =
+    brain?.state ??
+    (m.mood === 3 ? 'sleep' : m.mood === 4 ? 'grumpy' : m.mood === 5 ? 'windup' : m.mood === 6 ? 'push' : m.mood === 7 ? 'brace' : undefined);
   const asleep = k === 'sloth' && !dancing && !running && !flying && (state === 'sleep' || state === undefined);
   const sulking = running || (k === 'sloth' && !asleep && !dancing);
   // Small animals breathe quickly, big ones slowly.
@@ -513,7 +515,27 @@ export function drawAnimal(P: Painter, b: Body): void {
   const fear = dancing || running ? 0 : flying ? 1 : (brain?.fear ?? m.fear ?? 0);
   const stroke = (pts: [number, number][], width = 3, color = '#65706a') =>
     P.polyline(pts.map(([x, y]) => ({ x, y })), width, color);
+  // A hard bump makes it hide its face behind its paws. Near the open back fear wins
+  // instead: eyes wide and mouth open, watching the drop.
+  const cover =
+    activity === 'brace' && fear <= 0.5 && !dancing && !running && !flying && !asleep
+      ? brain
+        ? Math.min(1, Math.sin((brain.progress ?? 0) * Math.PI) * 2.5)
+        : 1
+      : 0;
+  /** A paw over the eye at (x, y), sliding up from below as `cover` grows. */
+  const paw = (x: number, y: number) => {
+    const py = y + 1 + (1 - cover) * 9;
+    P.ellipse(x, py, 6, 5.2, col, '#182b2b', 1.3);
+    for (const dx of [-2.5, 0, 2.5]) P.line(x + dx, py - 4.6, x + dx, py - 2.2, '#182b2b', 1);
+  };
   const eye = (x: number, y: number) => {
+    if (cover > 0) {
+      // Squeezed shut behind the paw.
+      P.line(x - 3, y, x + 3, y, '#182b2b', 2);
+      paw(x, y);
+      return;
+    }
     // A cross brow, slanting down towards the nose.
     if (sulking || activity === 'windup') P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, '#182b2b', 1.8);
     if (asleep) {

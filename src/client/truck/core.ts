@@ -60,6 +60,10 @@ export type Runner = {
   /** Centre to the bottom of the piece. */
   foot: number;
   landed: boolean;
+  /** Spin while it tumbles, in radians per step. */
+  va?: number;
+  /** Whether it has touched the road yet (it may bounce before it lands). */
+  touched?: boolean;
 };
 
 /** Springs that make an animal's body react to the ride. */
@@ -99,6 +103,9 @@ export type Meta = {
   packScale?: number;
   animalGroup?: number;
   planningFrozen?: boolean;
+  /** While packing: steps it has been still, and whether it is held still because of that. */
+  stillFor?: number;
+  resting?: boolean;
   brain?: Brain | null;
   animalTime?: number;
   dead?: boolean;

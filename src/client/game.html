@@ -42,7 +42,7 @@
         </nav>
       </header>
 
-      <div id="stats" class="stats" aria-label="Delivery status"></div>
+      <div id="stats" class="stats" role="group" aria-label="Delivery status"></div>
       <div id="inventory" class="inventory" role="group" aria-label="Cargo to load"></div>
 
       <div id="stage" class="stage">
@@ -77,8 +77,10 @@
 
       <p id="keys-help" class="visually-hidden">
         Choose a piece from the cargo list. With the truck focused, press Enter to place it, the arrow keys to move it
-        (hold Shift for small steps), Q and R to rotate it, Enter again to drop it, and Escape to cancel. Press [ and ]
-        to select pieces already in the truck, and Delete to take one out. When glue is supplied, press G to apply glue, then tap a piece or the floor.
+        (hold Shift for small steps), Enter again to drop it, and Escape to cancel. Q and R turn the selected piece a
+        quarter turn, and with Shift held they turn it a small step. Press [ and ] to select pieces already in the truck,
+        and Delete to take one back to the cargo list. With a mouse, right-click a placed piece to take it back. When glue
+        is supplied, press G, then Enter to coat the selected piece, or the middle of the floor when no piece is selected.
       </p>
     </main>
 
@@ -94,8 +96,8 @@
       </header>
       <div id="board-body" class="board-body" aria-live="polite"></div>
       <p class="muted">
-        Delivered pieces score by size and remaining condition. The special bonus adds up to 150 points. Ties go to
-        whoever got there first.
+        Delivered pieces score by size and remaining condition. Most deliveries also have an optional bonus piece worth
+        up to 150 points. Ties go to whoever got there first.
       </p>
     </dialog>
 

@@ -49,7 +49,7 @@ const mul = (m: Mat, n: Mat): Mat => [
   m[1] * n[4] + m[3] * n[5] + m[5],
 ];
 
-type TextSlot = { t: Phaser.GameObjects.Text; s: string; size: number; color: string };
+type TextSlot = { t: Phaser.GameObjects.Text; s: string; size: number; color: string; outline: string };
 
 /**
  * Immediate-mode drawing on a Phaser Graphics object, with the same small API the
@@ -227,8 +227,11 @@ export class Painter {
     for (const p of pts) this.g.fillCircle(p.x, p.y, width / 2);
   }
 
-  /** Text whose `y` is the baseline, matching canvas `fillText`. */
-  text(s: string, x: number, y: number, size = 16, col: string = C.text, align: Align = 'left'): void {
+  /**
+   * Text whose `y` is the baseline, matching canvas `fillText`. `outline` draws a thick edge
+   * in that colour, so light text stays readable over sky and walls.
+   */
+  text(s: string, x: number, y: number, size = 16, col: string = C.text, align: Align = 'left', outline?: string): void {
     let slot = this.slots[this.used];
     if (!slot) {
       const t = this.scene.add.text(0, 0, '', {
@@ -240,8 +243,13 @@ export class Painter {
       });
       if (this.holder) this.holder.add(t);
       else t.setDepth(this.depth + 1);
-      slot = { t, s: '', size, color: col };
+      slot = { t, s: '', size, color: col, outline: '' };
       this.slots.push(slot);
+    }
+    const edge = outline ? `${outline} ${size}` : '';
+    if (slot.outline !== edge) {
+      slot.t.setStroke(outline ?? '#000000', outline ? Math.max(2, size * 0.22) : 0);
+      slot.outline = edge;
     }
     this.used++;
     const { t } = slot;

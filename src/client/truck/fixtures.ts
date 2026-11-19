@@ -38,7 +38,10 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
 
   const fixture = (kind: string, x: number, y: number, w: number, h: number, angle = 0) => {
     const grip = kind === 'grip';
-    const b = box(x, y, w, h, grip ? '#78b69b' : kind === 'shelf' ? '#829da1' : '#c59a65', {
+    // The mat is a strong green against the teal bed; the wheel arch and the raised floor are
+    // part of the truck, so they share its colour instead of looking like a wooden crate.
+    const color = grip ? '#7cc96b' : kind === 'shelf' ? '#829da1' : kind === 'arch' || kind === 'step' ? '#4f948f' : '#c59a65';
+    const b = box(x, y, w, h, color, {
       angle,
       friction: grip ? 1 : 0.3,
       restitution: grip ? 0.02 : 0.08,
