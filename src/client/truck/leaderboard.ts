@@ -1,18 +1,34 @@
 import { handleOf, type Leaderboard, type LeaderboardEntry } from '../../shared/api';
 import { jobAt } from '../../shared/levels';
-import { fetchLeaderboard, type Failure } from './api';
+import { fetchDaily, fetchLeaderboard, type Failure, type Outcome } from './api';
 import { localBest } from './storage';
 
 const LOADER_DELAY_MS = 300;
 let request = 0;
-/** Starts watching a player's recorded ride, given their name and how it is shown; set by whoever opens the board. */
-let watch: ((username: string, handle: string) => void) | null = null;
+/**
+ * Starts watching a player's recorded ride, given their name, how it is shown, and the day
+ * for a ride on a day's board; set by whoever opens the board.
+ */
+export type OnWatch = (username: string, handle: string, day?: number) => void;
+let watch: OnWatch | null = null;
+
+/**
+ * What the board shows. On the delivery of the day it has two views, that day's scores and
+ * all time, with the day's first. Boards already known are shown without a fetch.
+ */
+let shown = { level: 0, daily: false, today: false };
+let known: { all: Leaderboard | null; today: Leaderboard | null } = { all: null, today: null };
 
 function parts() {
   const dialog = document.getElementById('board');
   const title = document.getElementById('board-title');
   const body = document.getElementById('board-body');
-  return dialog instanceof HTMLDialogElement && title && body ? { dialog, title, body } : null;
+  const views = document.getElementById('board-views');
+  const todayButton = document.getElementById('board-today');
+  const allButton = document.getElementById('board-all');
+  return dialog instanceof HTMLDialogElement && title && body && views && todayButton && allButton
+    ? { dialog, title, body, views, todayButton, allButton }
+    : null;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -30,7 +46,7 @@ function span(className: string, text: string): HTMLSpanElement {
  * One player: rank, name with the pieces delivered under it, points, and a Watch button when
  * the ride was recorded. Every row has the same columns and height, with or without a button.
  */
-function row(e: LeaderboardEntry, total: number, you: string | null, site: Leaderboard['site']): HTMLLIElement {
+function row(e: LeaderboardEntry, total: number, you: string | null, site: Leaderboard['site'], day: number | undefined): HTMLLIElement {
   const li = document.createElement('li');
   const mine = e.username === you;
   if (mine) li.className = 'you';
@@ -38,9 +54,9 @@ function row(e: LeaderboardEntry, total: number, you: string | null, site: Leade
   who.className = 'who';
   const name = document.createElement('span');
   name.className = 'name';
-  const shown = handleOf(e.username, site);
-  const handle = span('handle', shown);
-  handle.title = shown;
+  const handleText = handleOf(e.username, site);
+  const handle = span('handle', handleText);
+  handle.title = handleText;
   name.append(handle);
   if (mine) name.append(span('you-tag', 'You'));
   who.append(name, span('delivered', `${e.delivered} of ${total} delivered`));
@@ -53,8 +69,8 @@ function row(e: LeaderboardEntry, total: number, you: string | null, site: Leade
     button.type = 'button';
     button.className = 'watch icon labelled';
     button.innerHTML = `${PLAY_ICON}<span>Watch</span>`;
-    button.setAttribute('aria-label', `Watch the ride of ${shown}`);
-    button.onclick = () => onWatch(e.username, shown);
+    button.setAttribute('aria-label', `Watch the ride of ${handleText}`);
+    button.onclick = () => onWatch(e.username, handleText, day);
     li.append(button);
   } else {
     const none = document.createElement('span');
@@ -78,24 +94,34 @@ function deviceBest(level: number): HTMLParagraphElement | null {
 
 function render(body: HTMLElement, board: Leaderboard): void {
   const you = board.you?.username ?? null;
+  const day = board.day;
   const nodes: Node[] = [];
   if (!board.entries.length) {
-    nodes.push(paragraph('No scores yet. Finish this delivery to set the first one.'));
+    nodes.push(
+      paragraph(day === undefined ? 'No scores yet. Finish this delivery to set the first one.' : 'No scores yet today. Finish this delivery to set the first one.')
+    );
   } else {
     const list = document.createElement('ol');
     list.className = 'board-list';
-    list.append(...board.entries.map((e) => row(e, board.total, you, board.site)));
+    list.append(...board.entries.map((e) => row(e, board.total, you, board.site, day)));
     nodes.push(list);
     if (board.you && !board.entries.some((e) => e.username === you)) {
       const mine = document.createElement('ol');
       mine.className = 'board-list board-you';
-      mine.append(row(board.you, board.total, you, board.site));
+      mine.append(row(board.you, board.total, you, board.site, day));
       nodes.push(mine);
     }
-    nodes.push(paragraph(`${plural(board.players, 'player', 'players')} on this delivery.`, 'muted'));
-    if (!board.you) nodes.push(paragraph('Finish this delivery to get a rank.', 'muted'));
+    nodes.push(paragraph(`${plural(board.players, 'player', 'players')} ${day === undefined ? 'on this delivery' : 'today'}.`, 'muted'));
+    if (!board.you) nodes.push(paragraph(day === undefined ? 'Finish this delivery to get a rank.' : 'Finish this delivery to get a rank for today.', 'muted'));
   }
   body.replaceChildren(...nodes);
+}
+
+/** Today's board, when today's delivery of the day is still the one being shown. */
+async function fetchToday(level: number): Promise<Outcome<Leaderboard> | 'new-day'> {
+  const outcome = await fetchDaily();
+  if (!outcome.ok) return outcome;
+  return outcome.value.level === level ? { ok: true, value: outcome.value.board } : 'new-day';
 }
 
 function renderFailure(body: HTMLElement, level: number, failure: Failure): void {
@@ -110,7 +136,7 @@ function renderFailure(body: HTMLElement, level: number, failure: Failure): void
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = 'Try again';
-    retry.onclick = () => load(level);
+    retry.onclick = () => load();
     nodes.push(retry);
   }
   const best = deviceBest(level);
@@ -118,38 +144,67 @@ function renderFailure(body: HTMLElement, level: number, failure: Failure): void
   body.replaceChildren(...nodes);
 }
 
-function load(level: number): void {
+function load(): void {
   const ui = parts();
   if (!ui) return;
   const id = ++request;
+  const { level, today } = shown;
   const loader = window.setTimeout(() => {
     if (id === request) ui.body.replaceChildren(paragraph('Loading scores…', 'muted'));
   }, LOADER_DELAY_MS);
-  void fetchLeaderboard(level).then((outcome) => {
+  void (today ? fetchToday(level) : fetchLeaderboard(level)).then((outcome) => {
     window.clearTimeout(loader);
     if (id !== request || !ui.dialog.open) return;
-    if (outcome.ok) render(ui.body, outcome.value);
-    else renderFailure(ui.body, level, outcome);
+    if (outcome === 'new-day') {
+      ui.body.replaceChildren(paragraph('A new day has started, with a new delivery of the day. All time still has the scores for this one.'));
+      return;
+    }
+    if (outcome.ok) {
+      known[today ? 'today' : 'all'] = outcome.value;
+      render(ui.body, outcome.value);
+    } else renderFailure(ui.body, level, outcome);
   });
+}
+
+/** Shows the chosen view: the board already known, or a fetch. */
+function showView(): void {
+  const ui = parts();
+  if (!ui) return;
+  ui.views.hidden = !shown.daily;
+  ui.todayButton.setAttribute('aria-pressed', String(shown.today));
+  ui.allButton.setAttribute('aria-pressed', String(!shown.today));
+  const board = shown.today ? known.today : known.all;
+  if (board) {
+    request++;
+    render(ui.body, board);
+  } else {
+    ui.body.replaceChildren();
+    load();
+  }
 }
 
 /**
  * Opens the leaderboard for a level. A board the caller already has is shown without a fetch.
- * `onWatch` adds a Watch button to players whose best ride was recorded.
+ * `onWatch` adds a Watch button to players whose best ride was recorded. `today` is given on
+ * the delivery of the day, whose board then opens on that day's scores.
  */
-export function openLeaderboard(level: number, known?: Leaderboard | null, onWatch?: (username: string, handle: string) => void): void {
+export function openLeaderboard(level: number, all?: Leaderboard | null, onWatch?: OnWatch, today?: { board: Leaderboard | null }): void {
   const ui = parts();
   if (!ui) return;
   watch = onWatch ?? null;
+  shown = { level, daily: !!today, today: !!today };
+  known = { all: all ?? null, today: today?.board ?? null };
+  ui.todayButton.onclick = () => {
+    shown.today = true;
+    showView();
+  };
+  ui.allButton.onclick = () => {
+    shown.today = false;
+    showView();
+  };
   ui.title.textContent = `${jobAt(level).name} leaderboard`;
   if (!ui.dialog.open) ui.dialog.showModal();
-  if (known) {
-    request++;
-    render(ui.body, known);
-  } else {
-    ui.body.replaceChildren();
-    load(level);
-  }
+  showView();
 }
 
 export function closeLeaderboard(): void {

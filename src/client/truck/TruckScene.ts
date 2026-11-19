@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { dailyLevel, dayOf } from '../../shared/daily';
 import { levelIndex } from '../../shared/levels';
 import { bindMatter, type Vec } from './core';
 import { createDelivery, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
@@ -43,7 +44,8 @@ export class TruckScene extends Phaser.Scene {
 
   create(data: SceneData): void {
     const { W, H, dpr } = this.view;
-    this.level = levelIndex(data.level ?? 0);
+    // The game opens on the delivery of the day, the one the home screen shows.
+    this.level = levelIndex(data.level ?? dailyLevel(dayOf(Date.now())));
     this.acc = 0;
     closeLeaderboard();
 

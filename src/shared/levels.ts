@@ -330,7 +330,9 @@ export function bonusOf(job: Job = JOBS[0]!): CargoDef {
   const candidates = [...BONUS_CARGO.slice(index % BONUS_CARGO.length), ...BONUS_CARGO.slice(0, index % BONUS_CARGO.length)];
   const choice = candidates.find(([shape]) => !occupied.has(shape)) ?? BONUS_CARGO[0]!;
   const [shape, label, scale, mass] = choice;
-  return { id: 'bonus_' + shape, shape, name: 'Bonus ' + label.toLowerCase(), single: label.toLowerCase(), limit: 1, scale, mass, bonus: true, ...(PET_NAMES[shape] ? { pet: PET_NAMES[shape] } : {}) };
+  // Messages say "The bonus glass panel broke.", so nobody looks for it in the Broken count,
+  // which is about the required load.
+  return { id: 'bonus_' + shape, shape, name: 'Bonus ' + label.toLowerCase(), single: 'bonus ' + label.toLowerCase(), limit: 1, scale, mass, bonus: true, ...(PET_NAMES[shape] ? { pet: PET_NAMES[shape] } : {}) };
 }
 
 /** Cargo, passengers and that route's unique bonus. */

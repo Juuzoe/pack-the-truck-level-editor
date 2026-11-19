@@ -56,7 +56,26 @@ export const customItems = (): boolean => customGel() || Object.keys(overrides).
   const defaults = defaultItemSettings(id);
   return Object.entries(overrides[id] ?? {}).some(([key, value]) => defaults[key as keyof ItemSettings] !== value);
 });
-export const settingsProfile = (): string => customItems() ? JSON.stringify({ items: overrides, gel: gelConfig }) : 'standard';
+/** A short name for a set of values (FNV-1a of them), so a custom run's best key stays small. */
+const fingerprint = (text: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+};
+export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig })) : 'standard');
+
+/**
+ * Item settings is a tuning tool, not part of the game: its button shows with `?tune` in the
+ * address, and for anyone who already changed a value, so they can put it back.
+ */
+export const tuningOn = (): boolean => {
+  try {
+    if (new URLSearchParams(window.location.search).has('tune')) return true;
+  } catch {
+    /* No address to read: keep it hidden. */
+  }
+  return customItems();
+};
 
 export function openItemSettings(onApply: () => void): void {
   const dialog = document.createElement('dialog');

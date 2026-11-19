@@ -1,9 +1,37 @@
 /** Personal bests kept in this browser, so scores still mean something off Reddit. */
 
+import { extendStreak, formatStreak, parseStreak, type Streak } from '../../shared/daily';
+import { settingsProfile } from './item-settings';
+
 export type Best = { points: number; delivered: number };
 
-import { settingsProfile } from './item-settings';
 const key = () => 'pack-the-truck:best:v7:' + settingsProfile();
+
+/**
+ * The streak of days with the delivery of the day finished, in this browser. The game uses it
+ * when there is no leaderboard to ask (a static copy, or offline); otherwise the server's
+ * streak, which follows the player's account, wins.
+ */
+const STREAK_KEY = 'pack-the-truck:streak:v1';
+
+export function localStreak(): Streak | null {
+  try {
+    return parseStreak(localStorage.getItem(STREAK_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Counts a finished delivery of the day. Returns the streak after it. */
+export function recordLocalDaily(day: number): Streak {
+  const after = extendStreak(localStreak(), day);
+  try {
+    localStorage.setItem(STREAK_KEY, formatStreak(after));
+  } catch {
+    // Not kept, but this run still shows its streak.
+  }
+  return after;
+}
 
 function readAll(): Record<string, Best> {
   try {

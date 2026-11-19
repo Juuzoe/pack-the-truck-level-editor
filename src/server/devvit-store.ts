@@ -22,4 +22,5 @@ export const devvitStore: Store = {
     await redis.hIncrBy(key, field, by);
   },
   hGetAll: (key) => redis.hGetAll(key),
+  expire: (key, seconds) => redis.expire(key, seconds),
 };

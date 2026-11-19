@@ -60,6 +60,9 @@ export function upstashStore(url: string, token: string): Store {
       await run('HINCRBY', key, field, by);
     },
     hGetAll: async (key) => Object.fromEntries(pairs(await run('HGETALL', key))),
+    expire: async (key, seconds) => {
+      await run('EXPIRE', key, seconds);
+    },
   };
 }
 

@@ -111,6 +111,8 @@ export type Meta = {
   dead?: boolean;
   lost?: boolean;
   hitFlashUntil?: number;
+  /** When the last hit flash started, to keep flashes under three a second. */
+  hitFlashAt?: number;
   idle?: boolean;
   offset?: Vec;
   packingOrder?: number;

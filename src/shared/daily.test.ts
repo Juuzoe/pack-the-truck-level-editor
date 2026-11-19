@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { isDaily, isScoreResponse } from './api.ts';
+import { DAY_MS, currentStreak, dailyLevel, dayOf, extendStreak, formatStreak, parseStreak, runDay } from './daily.ts';
+import { JOBS } from './levels.ts';
+
+void test('a day changes at midnight UTC', () => {
+  const day = 20_400;
+  assert.equal(dayOf(day * DAY_MS), day);
+  assert.equal(dayOf((day + 1) * DAY_MS - 1), day);
+  assert.equal(dayOf((day + 1) * DAY_MS), day + 1);
+});
+
+void test('every delivery comes up once in each round of days, and neighbouring days differ', () => {
+  const start = 20_400;
+  const round = Array.from({ length: JOBS.length }, (_, i) => dailyLevel(start + i));
+  assert.deepEqual([...round].sort((a, b) => a - b), JOBS.map((_, i) => i));
+  for (let day = start; day < start + 3 * JOBS.length; day++) {
+    assert.notEqual(dailyLevel(day), dailyLevel(day + 1), `day ${day}`);
+    assert.equal(dailyLevel(day), dailyLevel(day + JOBS.length));
+  }
+  assert.ok(dailyLevel(-5) >= 0 && dailyLevel(-5) < JOBS.length);
+});
+
+void test('a run counts for the day it names, give or take a day of clock drift', () => {
+  const today = 20_400;
+  for (const day of [today - 1, today, today + 1]) assert.equal(runDay(day, dailyLevel(day), today), day);
+  assert.equal(runDay(today - 2, dailyLevel(today - 2), today), null);
+  assert.equal(runDay(today, (dailyLevel(today) + 1) % JOBS.length, today), null);
+  assert.equal(runDay(today + 0.5, dailyLevel(today), today), null);
+  assert.equal(runDay(String(today), dailyLevel(today), today), null);
+  assert.equal(runDay(undefined, dailyLevel(today), today), null);
+});
+
+void test('a streak grows by one a day, survives the next day, and starts over after a gap', () => {
+  let s = extendStreak(null, 100);
+  assert.deepEqual(s, { last: 100, count: 1, best: 1 });
+  assert.equal(extendStreak(s, 100), s, 'a second run on the same day changes nothing');
+  s = extendStreak(extendStreak(s, 101), 102);
+  assert.deepEqual(s, { last: 102, count: 3, best: 3 });
+  assert.equal(currentStreak(s, 102), 3);
+  assert.equal(currentStreak(s, 103), 3, 'still alive the day after');
+  assert.equal(currentStreak(s, 104), 0);
+  s = extendStreak(s, 105);
+  assert.deepEqual(s, { last: 105, count: 1, best: 3 });
+  assert.equal(currentStreak(null, 105), 0);
+});
+
+void test('a stored streak reads back, and junk reads as none', () => {
+  const s = { last: 20_400, count: 4, best: 9 };
+  assert.deepEqual(parseStreak(formatStreak(s)), s);
+  for (const raw of [null, undefined, '', '1:2', '1:2:3:4', 'a:b:c', '5:0:0', '5:3:2', '5:-1:2', '5:1.5:2']) {
+    assert.equal(parseStreak(raw), null, String(raw));
+  }
+});
+
+void test('the daily answer is checked, and a score without one still passes', () => {
+  const board = { level: 3, total: 9, players: 0, entries: [], you: null, day: 20_400 };
+  const daily = { day: 20_400, level: 3, board, streak: 2, best: 5, played: true };
+  assert.equal(isDaily(daily), true);
+  assert.equal(isDaily({ ...daily, played: 'yes' }), false);
+  assert.equal(isDaily({ ...daily, board: { ...board, day: '20400' } }), false);
+  const score = {
+    type: 'score',
+    improved: true,
+    leaderboard: { ...board, day: undefined },
+    stats: { runs: 1, pieces: [] },
+    community: { subreddit: '', delivered: 9, runs: 1 },
+  };
+  assert.equal(isScoreResponse(score), true);
+  assert.equal(isScoreResponse({ ...score, daily }), true);
+  assert.equal(isScoreResponse({ ...score, daily: { ...daily, streak: null } }), false);
+});

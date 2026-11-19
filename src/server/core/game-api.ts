@@ -1,16 +1,18 @@
 import { Hono, type Context } from 'hono';
-import type { ErrorResponse, Leaderboard, LeaderboardResponse, ReplayResponse, ScoreResponse } from '../../shared/api';
+import type { DailyResponse, ErrorResponse, Leaderboard, LeaderboardResponse, ReplayResponse, ScoreResponse } from '../../shared/api';
+import { dayOf, runDay } from '../../shared/daily';
 import { JOBS } from '../../shared/levels';
 import { isReplay } from '../../shared/replay';
 import { parseResult } from '../../shared/score';
-import { readLeaderboard, readReplay, submitResult } from './leaderboard';
+import { readDaily, recordDailyRun } from './daily';
+import { readLeaderboard, readReplay, submitDayResult, submitResult } from './leaderboard';
 import { readCommunity, readRunStats, recordRun } from './stats';
 import type { Store } from './store';
 
 export const fail = (message: string, need?: 'name'): ErrorResponse => ({ status: 'error', message, ...(need ? { need } : {}) });
 
 /** Who is saving a score: their name, or the error to answer with. */
-export type Saver = { ok: true; name: string } | { ok: false; status: 400 | 401 | 409; body: ErrorResponse };
+export type Saver = { ok: true; name: string } | { ok: false; status: 200 | 400 | 401 | 409; body: ErrorResponse };
 
 /** What differs between the Reddit post and the web build. */
 export type Platform = {
@@ -47,6 +49,17 @@ export function gameApi(platform: Platform): Hono {
     }
   });
 
+  /** The board of the delivery of the day, today by the server's clock. */
+  api.get('/daily', async (c) => {
+    try {
+      const daily = await readDaily(store, dayOf(Date.now()), await platform.viewer(c));
+      return c.json<DailyResponse>({ type: 'daily', daily: { ...daily, board: onSite(daily.board) } });
+    } catch (error) {
+      console.error('Daily read failed:', error);
+      return c.json(fail('The leaderboard is unavailable right now.'), 503);
+    }
+  });
+
   api.post('/score', async (c) => {
     // The result first, so a score that can't be saved never claims a web name.
     const body: unknown = await c.req.json().catch(() => null);
@@ -57,17 +70,32 @@ export function gameApi(platform: Platform): Hono {
     if (!saver.ok) return c.json(saver.body, saver.status);
     const username = saver.name;
     // A replay is optional; one that doesn't match the result is dropped, not an error.
-    const sent = typeof body === 'object' && body !== null && 'replay' in body ? body.replay : null;
+    const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
+    const sent = fields.replay;
     const replay = isReplay(sent) && sent.level === result.level ? sent : null;
+    // A run of the delivery of the day also goes on that day's board and counts for the streak.
+    const day = runDay(fields.day, result.level, dayOf(Date.now()));
     try {
       const improved = await submitResult(store, username, result, replay);
       await recordRun(store, result);
-      const [leaderboard, stats, community] = await Promise.all([
+      if (day !== null) {
+        await submitDayResult(store, day, username, result, replay);
+        await recordDailyRun(store, username, day);
+      }
+      const [leaderboard, stats, community, daily] = await Promise.all([
         readLeaderboard(store, result.level, username),
         readRunStats(store, result.level),
         readCommunity(store, platform.community()),
+        day === null ? Promise.resolve(null) : readDaily(store, day, username),
       ]);
-      return c.json<ScoreResponse>({ type: 'score', improved, leaderboard: onSite(leaderboard), stats, community });
+      return c.json<ScoreResponse>({
+        type: 'score',
+        improved,
+        leaderboard: onSite(leaderboard),
+        stats,
+        community,
+        ...(daily ? { daily: { ...daily, board: onSite(daily.board) } } : {}),
+      });
     } catch (error) {
       console.error(`Score submit failed for ${username}:`, error);
       // The game adds "Your score was not saved." after this.
@@ -79,8 +107,12 @@ export function gameApi(platform: Platform): Hono {
     const level = levelParam(c.req.param('level'));
     const username = c.req.param('username');
     if (level === null || !username) return c.json(fail('There is no such ride.'), 404);
+    // `?day=` asks for the ride on that day's board of the delivery of the day.
+    const dayParam = c.req.query('day');
+    const day = dayParam === undefined ? undefined : Number(dayParam);
+    if (day !== undefined && !Number.isInteger(day)) return c.json(fail('There is no such ride.'), 404);
     try {
-      const replay = await readReplay(store, level, username);
+      const replay = await readReplay(store, level, username, day);
       if (!replay) return c.json(fail('That player has no recorded ride for this delivery.'), 404);
       return c.json<ReplayResponse>({ type: 'replay', username, replay });
     } catch (error) {

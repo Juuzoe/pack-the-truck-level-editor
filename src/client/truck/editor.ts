@@ -184,10 +184,13 @@ export class Editor {
   release(): boolean {
     const b = this.held;
     if (!b) return true;
-    // Dropped a little into another piece: lift it just clear, and gravity settles it.
+    // Dropped into the floor or another piece: lift it just clear, and gravity settles it.
+    // A tap on the floor puts a big piece's middle there, so it may need to rise by up to its
+    // own height (an elephant tapped onto the floor used to be refused outright).
     if (!this.valid(b)) {
       const start = { ...b.position };
-      for (let up = 0; up < 30 && !this.valid(b); up++) M.Body.translate(b, { x: 0, y: -2 });
+      const most = (b.bounds.max.y - b.bounds.min.y) / 2 + 20;
+      for (let up = 0; up < most && !this.valid(b); up += 2) M.Body.translate(b, { x: 0, y: -2 });
       if (!this.valid(b)) M.Body.setPosition(b, start);
     }
     const ok = this.valid(b);

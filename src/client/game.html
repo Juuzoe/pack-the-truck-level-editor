@@ -48,6 +48,7 @@
 
       <div id="stage" class="stage">
         <div id="game-container"></div>
+        <p class="keys-tip" aria-hidden="true">Enter places the chosen piece. The arrow keys move it, Q and R turn it, and Escape cancels.</p>
         <section id="result" class="result" aria-labelledby="result-title" hidden>
           <div id="result-stars" class="stars" role="img" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" /></svg>
@@ -102,7 +103,6 @@
       </p>
     </main>
 
-
     <dialog id="board" aria-labelledby="board-title">
       <header>
         <h2 id="board-title">Leaderboard</h2>
@@ -112,6 +112,10 @@
           </button>
         </form>
       </header>
+      <div id="board-views" class="board-views" role="group" aria-label="Which scores" hidden>
+        <button id="board-today" type="button" aria-pressed="true">Today</button>
+        <button id="board-all" type="button" aria-pressed="false">All time</button>
+      </div>
       <div id="board-body" class="board-body" aria-live="polite"></div>
       <p class="muted">
         Delivered pieces score by size and remaining condition. Most deliveries also have an optional bonus piece worth

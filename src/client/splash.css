@@ -243,6 +243,29 @@ h1 span {
   color: var(--ink-soft);
 }
 
+/* The player's streak, right above the button it asks them to press. */
+.docket-streak {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+/* How today's board stands, from the server; absent without one. */
+.docket-board {
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.docket-streak[hidden],
+.docket-board[hidden] {
+  display: none;
+}
+
 /* Wide: words and docket on the left third, the truck on the rest, both standing on one road. */
 @media (min-width: 900px) {
   .home {
@@ -325,8 +348,14 @@ h1 span {
   }
 
   .pitch,
-  .docket-meta {
+  .docket-meta,
+  .docket-board {
     display: none;
+  }
+
+  .docket-streak {
+    margin-top: 4px;
+    font-size: 12.5px;
   }
 
   .docket {
@@ -402,7 +431,8 @@ h1 span {
   }
 
   .docket-label,
-  .docket-details {
+  .docket-details,
+  .docket-streak {
     display: none;
   }
 

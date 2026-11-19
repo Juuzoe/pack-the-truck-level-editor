@@ -54,8 +54,11 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   };
 
   const profile = level % 8;
-  const matAt = profile === 2 ? 0.27 : profile === 7 ? 0.76 : profile % 2 ? 0.28 : 0.76;
-  fixture('grip', left + cw * matAt, oy - 2 * f, cw * (profile === 2 ? 0.45 : 0.5), 4 * f);
+  // The first delivery is the gentle one: its mat lies by the open back, where a first stack
+  // tends to slide out, and stops just short of the wheel arch.
+  const gentle = level === 0;
+  const matAt = gentle ? 0.24 : profile === 2 ? 0.27 : profile === 7 ? 0.76 : profile % 2 ? 0.28 : 0.76;
+  fixture('grip', left + cw * matAt, oy - 2 * f, cw * (gentle ? 0.4 : profile === 2 ? 0.45 : 0.5), 4 * f);
   const animals = animalsOf(job);
   hints.push(animals.length ?'The green mat grips cargo and calms an animal standing on it.' : 'The green mat stops cargo from sliding.');
 

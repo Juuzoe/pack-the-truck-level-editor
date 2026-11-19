@@ -12,10 +12,12 @@ import {
   gripSettings,
   itemSettings,
   openItemSettings,
+  tuningOn,
 } from './item-settings';
 import type * as Phaser from 'phaser';
 import { showForm, showToast } from '@devvit/web/client';
-import type { Leaderboard } from '../../shared/api';
+import type { Daily, Leaderboard } from '../../shared/api';
+import { currentStreak, dailyLevel, dayOf } from '../../shared/daily';
 import { cleanName } from '../../shared/player';
 import {
   JOBS,
@@ -92,7 +94,9 @@ import { playFall, playGrumble } from './sound';
 import {
   currentWebPlayer,
   localBest,
+  localStreak,
   recordLocalBest,
+  recordLocalDaily,
   setWebPlayerName,
 } from './storage';
 
@@ -321,6 +325,14 @@ export function createDelivery(
   const losses = new Map<string, Loss>();
   let blueprint: Placement[] | null = null;
   let board: Leaderboard | null = null;
+  /**
+   * The day, when this is the delivery of the day. Taken as the delivery opens, so a run that
+   * ends just after midnight still counts for the day it started on.
+   */
+  const today = dayOf(Date.now());
+  const daily = level === dailyLevel(today) ? today : null;
+  /** That day's board, once the server has sent it. */
+  let dayBoard: Leaderboard | null = null;
   const light: Light | null = job.light
     ? { state: 'green', since: 0, stoppedAt: null, done: false }
     : null;
@@ -416,9 +428,15 @@ export function createDelivery(
     for (const b of scoring.items) meta(b).redeemed = true;
     // Skipping still shows the full count, not where the animation had got to.
     const all = scoring.items.reduce((sum, b) => sum + pointsFor(b), 0);
-    hud.status('Score ' + all, 'Counted ' + scoring.items.length + ' of ' + scoring.items.length, ...(customRun ? ['Custom settings'] : []));
+    const pieces = scoring.items.filter(required).length;
+    hud.status('Score ' + all, countedChip(pieces, pieces), ...(customRun ? ['Custom settings'] : []));
     finish(scoring.items);
   }
+  /**
+   * "Counted 4 of 9 pieces": the required pieces that arrived, the same number the result
+   * card gives. A bonus earns its points without changing it.
+   */
+  const countedChip = (done: number, of: number) => `Counted ${done} of ${of} ${of === 1 ? 'piece' : 'pieces'}`;
   function beginScoring(items: Body[]): void {
     st.sim = false;
     st.phase = 'tally';
@@ -441,7 +459,7 @@ export function createDelivery(
     };
     hud.setPacking(false);
     hud.setControls([{ key: 'skip', label: 'Skip scoring', onClick: completeScoring }]);
-    hud.status('Score 0', 'Counted 0 of ' + items.length, ...(customRun ? ['Custom settings'] : []));
+    hud.status('Score 0', countedChip(0, items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
     hud.say('The truck has arrived, and the cargo is being counted.');
   }
   function drawScoring(P: Painter): void {
@@ -465,7 +483,8 @@ export function createDelivery(
       meta(b).redeemed = true;
       scoring.total += pointsFor(b);
       scoring.awarded = true;
-      hud.status('Score ' + scoring.total, 'Counted ' + (scoring.index + 1) + ' of ' + scoring.items.length, ...(customRun ? ['Custom settings'] : []));
+      const counted = scoring.beats.slice(0, scoring.index + 1).filter((x) => required(x.body)).length;
+      hud.status('Score ' + scoring.total, countedChip(counted, scoring.items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
       // The quick run of small pieces is announced once, when it ends.
       const next = scoring.beats[scoring.index + 1];
       if (!beat.small) hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
@@ -527,7 +546,7 @@ export function createDelivery(
       limit: d.limit,
       note: [
         noteFor(d),
-        itemBasePoints(d, itemSettings(d.id)) + ' points before damage',
+        'Worth ' + itemBasePoints(d, itemSettings(d.id)) + ' points',
       ]
         .filter(Boolean)
         .join('. '),
@@ -752,7 +771,8 @@ export function createDelivery(
     st.sim = false;
     st.phase = 'result';
     hud.setControls([]);
-    update();
+    // The last recorded frame can stop just short of the line: the ride is over, so say so.
+    hud.status('Replay', 'Route 100%', ...missionChip);
     const now = performance.now();
     const dancers = ghosts.filter((g) => meta(g).animal && !meta(g).dead && !meta(g).lost);
     dancers.forEach((g, i) => (meta(g).dancing = now + i * 140));
@@ -772,10 +792,10 @@ export function createDelivery(
   }
 
   /** Loads a player's recorded best ride from the leaderboard and plays it. */
-  function watchPlayer(username: string, handle: string): void {
+  function watchPlayer(username: string, handle: string, day?: number): void {
     leaderboardMessage(`Loading the ride of ${handle}…`);
     const back = st.phase === 'plan' && !watching ? save() : (blueprint ?? watch?.back);
-    void fetchReplay(level, username).then((outcome) => {
+    void fetchReplay(level, username, day).then((outcome) => {
       if (disposed) return;
       if (!outcome.ok) {
         leaderboardMessage(outcome.message);
@@ -787,7 +807,7 @@ export function createDelivery(
   }
 
   function showBoard(): void {
-    openLeaderboard(level, board, watchPlayer);
+    openLeaderboard(level, board, watchPlayer, daily === null ? undefined : { board: dayBoard });
   }
 
   // ---------------------------------------------------------------- controls
@@ -800,7 +820,7 @@ export function createDelivery(
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
       { key: 'route', label: 'View route', onClick: showRoute },
-      { key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) },
+      ...(tuningOn() ? [{ key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) }] : []),
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
       { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },
@@ -820,7 +840,12 @@ export function createDelivery(
     if (disposed) return;
     if (st.phase === 'plan') {
       const bonus = ed.bodies.some((b) => !required(b));
-      hud.status(`Loaded ${loadedRequired()} of ${total}`, ...(bonus ? ['Bonus on board'] : []), ...missionChip);
+      hud.status(
+        ...(daily !== null && !watching ? ['Today’s delivery'] : []),
+        `Loaded ${loadedRequired()} of ${total}`,
+        ...(bonus ? ['Bonus on board'] : []),
+        ...missionChip
+      );
       return;
     }
     if (st.phase === 'tally' || st.phase === 'result') return;
@@ -847,7 +872,7 @@ export function createDelivery(
     ed.release(); gelMode = !gelMode; planControls();
     if (!gelMode) ed.showChosen();
     document.querySelector<HTMLCanvasElement>('#game-container canvas')?.focus({ preventScroll: true });
-    hud.say(gelMode ? 'Tap cargo or the truck floor to apply glue. Enter coats the selected piece or the centre of the floor. Pick Bonus glue again or press G to stop.' : 'Pick a piece, then tap inside the truck to place it.');
+    hud.say(gelMode ? 'Tap cargo or the truck floor to apply glue. Enter coats the selected piece or the center of the floor. Pick Bonus glue again or press G to stop.' : 'Pick a piece, then tap inside the truck to place it.');
   }
   function applyGel(p: Vec): void {
     if (st.phase !== 'plan' || !gelMode || gelUsed >= gel.applications) return;
@@ -894,16 +919,44 @@ export function createDelivery(
    */
   function pack(): void {
     if (st.phase !== 'plan') return;
-    floorGel.length = 0; gelUsed = 0; gelMode = false; planControls();
-    const input = {
-      world,
-      editor: ed,
-      cargo: job.cargo.map(d => ({ ...d, scale: d.scale * itemSettings(d.id).size })),
-      passengers: passengers.map(d => ({ ...d, scale: d.scale * itemSettings(d.id).size })),
-      optional: pieceDefs.filter((d) => d.bonus && d.shape !== 'glue'),
-      walls,
-      bed,
-      ...(job.mission ? { precious: job.mission.piece } : {}),
+    gelMode = false;
+    ed.showChosen();
+    // With some of the load placed by the player, Auto-pack keeps those pieces (and their glue)
+    // and fits the rest around them. With none or all of it placed, or when the rest won't fit
+    // around them, it packs the whole truck from scratch and the glue comes back.
+    const placedRequired = ed.bodies.filter(required).length;
+    const tryFill = placedRequired > 0 && placedRequired < total;
+    const playerLoad = tryFill ? save() : [];
+    const inTruck = new Map<string, number>();
+    for (const b of ed.bodies) inTruck.set(meta(b).kind ?? '', (inTruck.get(meta(b).kind ?? '') ?? 0) + 1);
+    const sized = (d: CargoDef) => ({ ...d, scale: d.scale * itemSettings(d.id).size });
+    /** What to pack: everything, or only what the player hasn't placed yet. */
+    const inputFor = (fill: boolean) => {
+      const rest = (list: CargoDef[]) =>
+        (fill ? list.map((d) => ({ ...d, limit: d.limit - (inTruck.get(d.id) ?? 0) })).filter((d) => d.limit > 0) : list).map(sized);
+      return {
+        world,
+        editor: ed,
+        cargo: rest(job.cargo),
+        passengers: rest(passengers),
+        optional: pieceDefs.filter((d) => d.bonus && d.shape !== 'glue' && !(fill && inTruck.has(d.id))),
+        walls,
+        bed,
+        ...(job.mission ? { precious: job.mission.piece } : {}),
+      };
+    };
+    /** Puts a saved load back exactly, glue included, with the animals standing still. */
+    const reload = (load: Placement[]) => {
+      ed.clear();
+      floorGel.length = 0;
+      gelUsed = 0;
+      restore(load);
+      for (const b of ed.bodies) {
+        if (!meta(b).animal) continue;
+        M.Body.setStatic(b, true);
+        meta(b).planningFrozen = true;
+      }
+      M.Pairs.clear(world.engine.pairs);
     };
     const SEEDS = 8;
     const settle = (steps: number) => {
@@ -924,39 +977,67 @@ export function createDelivery(
      * right by it, since an animal can wander or slide out. Of the layouts that fit
      * everything, the one with the least is kept.
      */
-    const risk = () =>
-      ed.bodies.reduce((sum, b) => {
+    /** Whether `b` rests on `under`: its bottom on the other's top, overlapping across. */
+    const restsOn = (b: Body, under: Body) =>
+      b !== under &&
+      Math.abs(b.bounds.max.y - under.bounds.min.y) < 8 * f &&
+      Math.min(b.bounds.max.x, under.bounds.max.x) - Math.max(b.bounds.min.x, under.bounds.min.x) > 6 * f;
+    const risk = () => {
+      const fragile = ed.bodies.filter((b) => meta(b).fragile);
+      return ed.bodies.reduce((sum, b) => {
         const high = Math.max(0, oy - b.bounds.min.y) / ch;
         const back = clamp(1 - (b.position.x - left) / cw, 0, 1);
-        return sum + high * high * back * back + (meta(b).animal ? back ** 4 * 0.6 : 0);
+        // A big animal at the back pushes against nothing but air; a small one barely matters.
+        const size = (b.bounds.max.x - b.bounds.min.x) / cw;
+        const animal = meta(b).animal ? back ** 4 * (0.6 + 4 * size) : 0;
+        // Weight on the cake or the aquarium breaks it on the first bump.
+        const crushing = fragile.filter((o) => restsOn(b, o)).length * (1 + (meta(b).tuning?.weight ?? 0.5));
+        // Anything sticking out past the open back.
+        const over = Math.max(0, left - b.bounds.min.x) / f;
+        return sum + high * high * back * back + animal + crushing + over * 0.2;
       }, 0);
+    };
     // The required load first: a heavy bonus dropped on top can shake a good layout apart.
     // Careful layouts (flat, nothing on fragile pieces) and tight ones take turns. Once one
     // fits everything, the search stops after a short while, so the button never hangs.
-    let best = { seed: 1, careful: true, value: -1, risk: Infinity, load: [] as Placement[] };
-    const began = performance.now();
-    search: for (let seed = 1; seed <= SEEDS; seed++) {
-      for (const careful of [true, false]) {
-        autoPack({ ...input, optional: [] }, seed, careful);
-        settle(90);
-        const { value } = rate();
-        const r = risk();
-        if (value > best.value || (value === best.value && r < best.risk)) best = { seed, careful, value, risk: r, load: save() };
-        if (best.value >= total * 101 && performance.now() - began > 800) break search;
+    type Best = { seed: number; careful: boolean; value: number; risk: number; load: Placement[] };
+    const fits = (b: Best) => b.value >= total * 101;
+    const search = (fill: boolean): Best => {
+      const input = inputFor(fill);
+      let best: Best = { seed: 1, careful: true, value: -1, risk: Infinity, load: [] };
+      const began = performance.now();
+      search: for (let seed = 1; seed <= SEEDS; seed++) {
+        for (const careful of [true, false]) {
+          if (fill) reload(playerLoad);
+          autoPack({ ...input, optional: [] }, seed, careful, fill);
+          settle(90);
+          const { value } = rate();
+          const r = risk();
+          if (value > best.value || (value === best.value && r < best.risk)) best = { seed, careful, value, risk: r, load: save() };
+          // With the player's pieces fixed there are few ways to go, so a fit is taken at once.
+          if (fits(best) && (fill || performance.now() - began > 800)) break search;
+        }
       }
+      return best;
+    };
+    let fill = tryFill;
+    if (!fill) {
+      floorGel.length = 0;
+      gelUsed = 0;
     }
+    planControls();
+    let best = search(fill);
+    if (fill && !fits(best)) {
+      fill = false;
+      floorGel.length = 0;
+      gelUsed = 0;
+      best = search(false);
+    }
+    const input = inputFor(fill);
+    const repacked = tryFill && !fill;
     // Back to the best layout exactly as it was rated: packing it again from scratch can turn
     // out a little differently, since the physics depends on the order bodies were made in.
-    const putBack = () => {
-      ed.clear();
-      restore(best.load);
-      for (const b of ed.bodies) {
-        if (!meta(b).animal) continue;
-        M.Body.setStatic(b, true);
-        meta(b).planningFrozen = true;
-      }
-      M.Pairs.clear(world.engine.pairs);
-    };
+    const putBack = () => reload(best.load);
     putBack();
     // Then the bonus on top of it, unless that makes the required load worse.
     if (input.optional.length) {
@@ -970,10 +1051,15 @@ export function createDelivery(
     for (const b of loose) ed.returnItem(b);
     if (loose.length) for (let i = 0; i < 30; i++) world.step(STEP_MS);
     update();
+    const allIn = loadedRequired() === total && ed.bodies.filter(required).filter(settledIn).length === total;
     hud.say(
-      loadedRequired() < total || ed.bodies.filter(required).filter(settledIn).length < total
+      !allIn
         ? "Auto-pack couldn't fit everything. Rotate pieces into the gaps."
-        : 'Everything is in. Check the stack, then start the delivery.'
+        : repacked
+          ? "The rest didn't fit around your pieces, so Auto-pack repacked the whole truck. Check the stack, then start the delivery."
+          : tryFill
+            ? 'Auto-pack added the rest around your pieces. Check the stack, then start the delivery.'
+            : 'Everything is in. Check the stack, then start the delivery.'
     );
   }
 
@@ -1196,6 +1282,8 @@ export function createDelivery(
     const result: DeliveryResult = { level, delivered: pieces.length, broken, lost, points, bonus, losses: [...losses.values()] };
     const previous = localBest(level);
     const improved = recordLocalBest(level, { points, delivered: pieces.length });
+    // Any finished run of the delivery of the day keeps the streak going, whatever arrived.
+    if (daily !== null && !customRun) recordLocalDaily(daily);
 
     const perfect = pieces.length === total;
     const title = perfect ? `All ${total} pieces arrived` : `${pieces.length} of ${total} pieces arrived`;
@@ -1211,11 +1299,15 @@ export function createDelivery(
         ? " The bonus didn't make it."
         : '';
     const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + bonusLine;
+    // The fragile advice only where the job carries something fragile.
+    const hasFragile = job.cargo.some((d) => itemSettings(d.id).fragile);
     const tip = perfect
       ? ''
-      : passengers.some((p) => p.shape !== 'bomb')
+      : hasFragile && passengers.some((p) => p.shape !== 'bomb')
         ? ` Keep stacks low, put heavy pieces by the cab, and keep fragile ones away from ${passengers.length > 1 ? 'the animals' : 'the animal'}.`
-        : ' Keep stacks low and put heavy pieces by the cab.';
+        : hasFragile
+          ? ' Keep stacks low, put heavy pieces by the cab, and put nothing on fragile pieces.'
+          : ' Keep stacks low and put heavy pieces by the cab.';
     // A special mission is all or nothing: every piece of its kind must arrive.
     const mission = job.mission;
     const missionDef = mission ? pieceDefs.find((d) => d.id === mission.piece) : undefined;
@@ -1289,6 +1381,10 @@ export function createDelivery(
     return [
       { key: 'again', label: 'Try again', primary: !nailed, onClick: retry },
       { key: 'next', label: last ? 'Back to delivery 1' : 'Next delivery', primary: nailed, onClick: () => env.restart(level + 1) },
+      // From any other delivery, the way back to the one that counts for today.
+      ...(daily === null && dailyLevel(today) !== (level + 1) % JOBS.length
+        ? [{ key: 'today', label: 'Today’s delivery', onClick: () => env.restart(dailyLevel(today)) }]
+        : []),
       ...(replay
         ? [{ key: 'watch', label: 'Watch replay', onClick: () => env.restart(level, undefined, { replay, who: null, ...(blueprint ? { back: blueprint } : {}) }) }]
         : []),
@@ -1301,21 +1397,37 @@ export function createDelivery(
   async function submit(result: DeliveryResult): Promise<void> {
     if (customRun) { hud.updateResult({ rank: 'Custom settings', note: 'Custom scores stay in this browser.' }); return; }
     hud.updateResult({ rank: 'Saving…' });
-    const outcome = await submitScore(result, myReplay);
+    const outcome = await submitScore(result, myReplay, daily);
     if (disposed) return;
     if (outcome.ok) {
       board = outcome.value.leaderboard;
       const you = board.you;
+      const day = outcome.value.daily;
+      if (day) dayBoard = day.board;
+      // On the delivery of the day the card shows the day's board: that is the race that
+      // matters today, and it starts empty each day.
+      const mine = day?.board.you;
       hud.updateResult({
-        rank: you ? `#${you.rank} of ${board.players}` : 'Not ranked',
-        best: you ? String(you.points) : String(result.points),
-        note: outcome.value.improved ? 'Saved to the leaderboard.' : 'Your leaderboard best is still higher.',
-        stats: [...localLines, ...statLines(result, outcome.value)],
+        ...(day && mine
+          ? {
+              scope: 'today',
+              rank: `#${mine.rank} of ${day.board.players}`,
+              best: String(mine.points),
+              note: mine.points === result.points ? 'Saved to today’s leaderboard.' : 'Your best today is still higher.',
+            }
+          : {
+              rank: you ? `#${you.rank} of ${board.players}` : 'Not ranked',
+              best: you ? String(you.points) : String(result.points),
+              note: outcome.value.improved ? 'Saved to the leaderboard.' : 'Your leaderboard best is still higher.',
+            }),
+        stats: [...localLines, ...streakLines(day), ...statLines(result, outcome.value)],
       });
       // Comments go on the Reddit post, so the web build has nowhere to put one.
       hud.resultActions(resultActions(result, { save: false, comment: board.site !== 'web' }));
       return;
     }
+    // With no server to ask, the streak kept in this browser.
+    hud.updateResult({ stats: [...localLines, ...streakLines(null)] });
     if (outcome.kind === 'needs-name') {
       hud.updateResult({ rank: 'Not ranked', note: '' });
       askForName(result, outcome.message);
@@ -1329,6 +1441,21 @@ export function createDelivery(
           : `${outcome.message} Your score was not saved.`;
     hud.updateResult({ rank: 'Not ranked', note });
     if (outcome.kind === 'offline' || outcome.kind === 'failed') hud.resultActions(resultActions(result, { save: true, comment: false }));
+  }
+
+  /**
+   * The streak after a run of the delivery of the day: the server's, which follows the
+   * player's account, or this browser's when there is no server to ask.
+   */
+  function streakLines(day: Daily | null): string[] {
+    if (daily === null || customRun) return [];
+    const count = day ? day.streak : currentStreak(localStreak(), daily);
+    if (count <= 0) return [];
+    return [
+      count === 1
+        ? 'Your streak starts today. Come back tomorrow for a new truck.'
+        : `You have finished the delivery of the day ${count} days in a row. Come back tomorrow for a new truck.`,
+    ];
   }
 
   /** The web leaderboard needs a name before it keeps a score; the form sits in the result card. */
@@ -1364,11 +1491,13 @@ export function createDelivery(
     }
     // "Toby the giraffe", or "A duckling" for animals without a name of their own.
     const nameOf = (d: CargoDef) => (d.pet ? calledCap(d) : cap(withArticle(d.single)));
-    const lines = [
+    // Shares only mean something once a few drivers have tried: "100% of trucks" after a
+    // single run says nothing.
+    const lines = (stats.runs < 10 ? [] : [
       ...lostAnimals.map((a) => `${nameOf(a)} fell out of ${pct(statOf(a.id).lost)} of trucks.`),
       ...pieceLines,
       ...keptAnimals.map((a) => `${nameOf(a)} fell out of ${pct(statOf(a.id).lost)} of trucks.`),
-    ].slice(0, 4);
+    ]).slice(0, 4);
     // The web build has no subreddit: its numbers cover everyone who plays there.
     const web = leaderboard.site === 'web';
     const sub = `r/${community.subreddit}`;
@@ -1422,7 +1551,12 @@ export function createDelivery(
     // Resistance starts from the piece's material (shared/items.ts).
     const strength = tuning.resistance * (tuning.fragile ? 2 / 3 : 1);
     m.health = tuning.shatterOnImpact && !crush ? 0 : (m.health ?? 100) - amount / strength;
-    if (!crush) m.hitFlashUntil = performance.now() + 200;
+    // A new flash starts at most three times a second, however often the piece is hit.
+    const now = performance.now();
+    if (!crush && now - (m.hitFlashAt ?? -Infinity) >= 334) {
+      m.hitFlashAt = now;
+      m.hitFlashUntil = now + 200;
+    }
     if (m.health <= 0) {
       m.health = 0;
       m.dead = true;
@@ -2270,6 +2404,7 @@ export function createDelivery(
         const m = meta(b);
         return !m.dead && !m.lost && b.position.x > left - 3 * f && b.position.x < right + 5 * f && b.bounds.max.y < oy + 15 * f;
       });
+      const leftBehind: string[] = [];
       for (const b of ed.bodies) {
         const m = meta(b);
         if (!m.dead && !m.lost && !arrived.includes(b)) {
@@ -2277,10 +2412,17 @@ export function createDelivery(
           if (required(b)) {
             lost++;
             tally(b, 'lost');
+            leftBehind.push(ed.called(b));
           }
         }
       }
       beginScoring(arrived);
+      // A piece hanging off the back at the depot is lost too, and the message says so, so the
+      // count on the result card never disagrees with what was announced.
+      if (leftBehind.length) {
+        const names = leftBehind.length === 1 ? leftBehind[0] : `${leftBehind.slice(0, -1).join(', ')} and ${leftBehind.at(-1)}`;
+        hud.say(`The truck has arrived, but ${names} ${leftBehind.length === 1 ? 'was' : 'were'} no longer inside, so ${leftBehind.length === 1 ? 'it counts' : 'they count'} as lost. The rest is being counted.`);
+      }
       update();
     }
   }

@@ -37,5 +37,7 @@ export function memoryStore(): Store {
       h.set(field, String((Number(h.get(field)) || 0) + by));
     },
     hGetAll: async (key) => Object.fromEntries(hash(key)),
+    // Everything here is gone on restart anyway.
+    expire: async () => {},
   };
 }

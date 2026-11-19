@@ -2,7 +2,11 @@
 
 A physics packing game for Reddit, built with Devvit Web for Reddit's Game of the Day hackathon.
 
-Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 23 deliveries uses a different truck. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Pack Today's Truck button. For now today's load is always delivery 1.
+Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 23 deliveries uses a different truck. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Pack Today's Truck button.
+
+## The delivery of the day
+
+Every day at midnight UTC one of the deliveries becomes the delivery of the day. All of them come round in a fixed shuffled order, so neighbouring days get different trucks (`src/shared/daily.ts`). The home screen shows it, and the game opens on it. It has its own leaderboard for that day, which starts empty each day and is kept for a week, next to the delivery's all-time board. Finishing it on days in a row builds a streak, shown on the home screen and the result card. In the Reddit post the streak follows the account, and without a server it is kept in the browser.
 
 ## The deliveries
 
@@ -10,7 +14,7 @@ Three deliveries are special missions: get a wedding cake there in one piece, ke
 
 Deliveries 17 to 20 bring special cargo. Ice cubes have the lowest friction. Glass panels shatter on their first impact on the road. Statues are compact, weigh 60, and can slide and topple. Gravity orbs pull nearby loose cargo towards them, with a strength of 0.00003, and score no points. Loads grow from delivery 9 on, and deliveries 17 to 20 need 13 to 15 pieces each.
 
-Most deliveries offer an optional bonus piece worth up to 150 points: ice, glass, a statue, a gravity orb, an animal or a mission object. On deliveries 4, 6, 11, 14, 17 and 20 the bonus is glue instead, which scores nothing. Pick Bonus glue in the cargo list and tap a piece or the floor to coat it, two or three times per delivery. The glue applications setting in Item settings scales that allowance. Coated pieces grip harder, and the coating stays visible, survives a repack and shows in replays. From the keyboard, select a piece, press G, then Enter; with nothing selected, Enter coats the middle of the floor. Auto-pack starts a fresh load and refills the glue.
+Most deliveries offer an optional bonus piece worth up to 150 points: ice, glass, a statue, a gravity orb, an animal or a mission object. On deliveries 4, 6, 11, 14, 17 and 20 the bonus is glue instead, which scores nothing. Pick Bonus glue in the cargo list and tap a piece or the floor to coat it, two or three times per delivery. The glue applications setting in Item settings scales that allowance. Coated pieces grip harder, and the coating stays visible, survives a repack and shows in replays. From the keyboard, select a piece, press G, then Enter; with nothing selected, Enter coats the middle of the floor. With some pieces already placed, Auto-pack fits the rest around them and keeps their glue. On an empty or full truck, or when the rest won't fit around them, it packs the whole truck afresh and refills the glue.
 
 Every delivery has its own road, and the first is almost flat. Later ones mix long climbs, high summits, valleys and runs of small hills, while bulky animal loads and fragile missions get smoother roads. A fresh delivery opens with a preview of the whole route: hills, bumps, slow zones, any traffic light and the depot at the end. View route opens it again while packing. On the road, a traffic light makes the truck brake hard and pull away fast, and an oil bottle that breaks leaves a slippery puddle.
 
@@ -28,7 +32,7 @@ Each delivery has its own leaderboard. In the Reddit post it ranks Reddit userna
 
 The web version at https://pack-the-truck.vercel.app has a leaderboard of its own, separate from Reddit's. There, players pick a name the first time they save a score, and the browser keeps a secret key that stops anyone else saving under that name. Web names never get a u/ prefix. The game also keeps your best scores in the browser.
 
-Item settings, during packing, changes how each piece behaves: weight, score, size, health, damage, friction, animal forces, bomb effects, gravity orb reach and pull, glue, and whether a piece locks to the truck or breaks on its first hit. Settings stay in the browser. Runs with changed settings keep their own bests there and stay off the leaderboards.
+Item settings is a tuning tool for the team. Its button shows during packing when the address ends in `?tune` (for example http://localhost:5199/game.html?tune), and for anyone who has already changed a value. It changes how each piece behaves: weight, score, size, health, damage, friction, animal forces, bomb effects, gravity orb reach and pull, glue, and whether a piece locks to the truck or breaks on its first hit. Settings stay in the browser. Runs with changed settings keep their own bests there and stay off the leaderboards.
 
 ## Playing
 
@@ -58,7 +62,7 @@ Leaderboard and personal-best keys carry a version (`board:v7`). Change it whene
 
 ```
 DESIGN.md              the visual system and the home screen's commitments
-src/shared/            levels, materials, scoring rules, names and API types, used by both sides
+src/shared/            levels, the delivery of the day, materials, scoring rules, names and API types, used by both sides
 src/client/
   splash.*             the home screen: the post's feed view and the web version's front page
   game.*               the full-screen game page and Phaser setup
@@ -79,9 +83,9 @@ src/client/
     hud.ts             status, inventory, controls and the result card
     leaderboard.ts     the leaderboard dialog
     api.ts             server calls with timeouts and offline handling
-    storage.ts         personal bests and the web player's name
+    storage.ts         personal bests, the streak kept in the browser, and the web player's name
 src/server/
-  core/                leaderboard, stats and the shared API routes, on a swappable store
+  core/                leaderboards (all time and by day), streaks, stats and the shared API routes, on a swappable store
   routes/              Devvit routes: the API, post menu, install trigger
   web/                 the web version's API: names, Upstash, memory store, Vercel entry
 tools/                 local preview server, web API bundle, Vercel output

@@ -22,7 +22,24 @@ export type Leaderboard = {
    * the Reddit post, where every name is a Reddit username.
    */
   site?: 'web';
+  /** Set on the board of one day's delivery of the day (see daily.ts), which starts empty each day. */
+  day?: number;
 };
+
+/** The delivery of the day, its board for that day, and the viewer's streak. */
+export type Daily = {
+  day: number;
+  level: number;
+  board: Leaderboard;
+  /** The viewer's days in a row, 0 when they have none going or are not known. */
+  streak: number;
+  /** The viewer's longest run of days. */
+  best: number;
+  /** Whether the viewer has finished this day's delivery. */
+  played: boolean;
+};
+
+export type DailyResponse = { type: 'daily'; daily: Daily };
 
 /**
  * How a player's name is shown. Reddit usernames get their u/ prefix; names picked on the web
@@ -45,6 +62,8 @@ export type ScoreResponse = {
   leaderboard: Leaderboard;
   stats: RunStats;
   community: Community;
+  /** Present when the run was the delivery of the day. */
+  daily?: Daily;
 };
 
 export type ReplayResponse = { type: 'replay'; username: string; replay: Replay };
@@ -77,8 +96,25 @@ export function isLeaderboard(v: unknown): v is Leaderboard {
     Array.isArray(v.entries) &&
     v.entries.every(isEntry) &&
     (v.you === null || isEntry(v.you)) &&
-    (v.site === undefined || v.site === 'web')
+    (v.site === undefined || v.site === 'web') &&
+    (v.day === undefined || isNumber(v.day))
   );
+}
+
+export function isDaily(v: unknown): v is Daily {
+  return (
+    isRecord(v) &&
+    isNumber(v.day) &&
+    isNumber(v.level) &&
+    isLeaderboard(v.board) &&
+    isNumber(v.streak) &&
+    isNumber(v.best) &&
+    typeof v.played === 'boolean'
+  );
+}
+
+export function isDailyResponse(v: unknown): v is DailyResponse {
+  return isRecord(v) && v.type === 'daily' && isDaily(v.daily);
 }
 
 const isPieceStat = (v: unknown): v is PieceStat =>
@@ -101,7 +137,8 @@ export function isScoreResponse(v: unknown): v is ScoreResponse {
     typeof v.improved === 'boolean' &&
     isLeaderboard(v.leaderboard) &&
     isRunStats(v.stats) &&
-    isCommunity(v.community)
+    isCommunity(v.community) &&
+    (v.daily === undefined || isDaily(v.daily))
   );
 }
 

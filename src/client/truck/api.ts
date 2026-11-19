@@ -1,11 +1,13 @@
 import {
   errorMessage,
   isCommentResponse,
+  isDailyResponse,
   isLeaderboardResponse,
   isReplayResponse,
   isScoreResponse,
   needsName,
   type Community,
+  type Daily,
   type Leaderboard,
   type RunStats,
 } from '../../shared/api';
@@ -73,24 +75,35 @@ export async function fetchLeaderboard(level: number): Promise<Outcome<Leaderboa
   return failure(res);
 }
 
-export type Saved = { improved: boolean; leaderboard: Leaderboard; stats: RunStats; community: Community };
+/** Today's delivery of the day by the server's clock, its board, and the player's streak. */
+export async function fetchDaily(): Promise<Outcome<Daily>> {
+  const res = await call('/api/daily');
+  if (res && isDailyResponse(res.body)) return { ok: true, value: res.body.daily };
+  return failure(res);
+}
 
-/** Saves the result, with the ride's replay for others to watch if it is a new best. */
-export async function submitScore(result: DeliveryResult, replay: Replay | null): Promise<Outcome<Saved>> {
+export type Saved = { improved: boolean; leaderboard: Leaderboard; stats: RunStats; community: Community; daily: Daily | null };
+
+/**
+ * Saves the result, with the ride's replay for others to watch if it is a new best. `day` is
+ * set for a run of the delivery of the day, which also goes on that day's board.
+ */
+export async function submitScore(result: DeliveryResult, replay: Replay | null, day: number | null = null): Promise<Outcome<Saved>> {
   const res = await call('/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(replay ? { ...result, replay } : result),
+    body: JSON.stringify({ ...result, ...(replay ? { replay } : {}), ...(day !== null ? { day } : {}) }),
   });
   if (res && isScoreResponse(res.body)) {
-    const { improved, leaderboard, stats, community } = res.body;
-    return { ok: true, value: { improved, leaderboard, stats, community } };
+    const { improved, leaderboard, stats, community, daily } = res.body;
+    return { ok: true, value: { improved, leaderboard, stats, community, daily: daily ?? null } };
   }
   return failure(res);
 }
 
-export async function fetchReplay(level: number, username: string): Promise<Outcome<Replay>> {
-  const res = await call(`/api/replay/${level}/${encodeURIComponent(username)}`);
+/** A player's best ride on a level, or on one day's board of the delivery of the day. */
+export async function fetchReplay(level: number, username: string, day?: number): Promise<Outcome<Replay>> {
+  const res = await call(`/api/replay/${level}/${encodeURIComponent(username)}${day === undefined ? '' : `?day=${day}`}`);
   if (res && isReplayResponse(res.body)) return { ok: true, value: res.body.replay };
   return failure(res);
 }

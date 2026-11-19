@@ -1,4 +1,5 @@
-import type { Job } from '../../shared/levels';
+import { JOBS, type Job } from '../../shared/levels';
+import { hintText } from './hud';
 import { ROUTE, type Road } from './road';
 
 /** The same road profile used by the simulation, fitted in a complete start-to-depot view. */
@@ -65,13 +66,23 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     group.innerHTML = `<line x1="${sx}" y1="${sy - 4}" x2="${sx}" y2="${top + h}" stroke="#49425b" stroke-width="3"/><rect x="${sx - w / 2}" y="${top}" width="${w}" height="${h}" rx="5" fill="${label !== 'Slow' ? '#ffd051' : '#ff9675'}" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${top + 19 * k}" text-anchor="middle" font-size="${16 * k}" fill="#211d37">${label}</text>`;
     svg.append(group);
   }
+  // The first delivery says what the game is about: a player who came in from the feed card
+  // has not seen the pitch on the home screen.
+  const goal = document.createElement('p');
+  goal.className = 'route-goal';
+  goal.textContent = 'Pack every piece inside the dashed lines, then drive the load to the depot. Pieces that arrive score points by their size and condition, so keep the load low and clear of the open back.';
+  // This truck's tips in full. On a phone the hint under the truck shows only its first three lines.
+  const tipsText = hintText();
+  const tips = document.createElement('p');
+  tips.className = 'route-tips';
+  tips.textContent = tipsText;
   const note = document.createElement('p');
-  const light = job.light ? 'The traffic light makes the truck brake hard and pull away fast. ' : '';
   const extra = job.glue
     ? 'Bonus glue is optional and scores no points. Pick it in the cargo list, then tap a piece or the truck floor to make it grip. With the keyboard, select a piece, press G, then Enter.'
     : `${bonus} is optional. You can start the delivery without it.`;
-  // A special delivery says up front what its mission is.
-  const mission = job.mission ? `${job.mission.goal} ` : '';
+  // The tips already name the mission and the traffic light; without them the note does.
+  const light = !tipsText && job.light ? 'The traffic light makes the truck brake hard and pull away fast. ' : '';
+  const mission = !tipsText && job.mission ? `${job.mission.goal} ` : '';
   note.textContent = mission + light + extra;
   // The button and Escape both end here, not on the close event, which can come late. Focus goes
   // back where it was, or to the truck.
@@ -85,7 +96,12 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     back?.focus({ preventScroll: true });
   };
   const button = document.createElement('button'); button.type = 'button'; button.className = 'primary'; button.textContent = 'Pack the truck'; button.onclick = close;
+  // The button stays pinned to the bottom of a card that is taller than a short phone.
+  const actions = document.createElement('div'); actions.className = 'route-actions'; actions.append(button);
   dialog.addEventListener('cancel', close);
-  dialog.append(title, description, svg, note, button); document.body.append(dialog); dialog.showModal();
+  dialog.append(title, ...(job === JOBS[0] ? [goal] : []), description, svg, ...(tipsText ? [tips] : []), note, actions);
+  document.body.append(dialog); dialog.showModal();
+  // Opening focuses the button, which can scroll a tall card to its end: start at the title.
+  dialog.scrollTop = 0;
   return close;
 }

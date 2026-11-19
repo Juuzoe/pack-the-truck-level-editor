@@ -36,7 +36,9 @@ async function saver(store: Store, c: Context): Promise<Saver> {
   const raw = header(c, 'x-player-name');
   const key = c.req.header('x-player-key') ?? '';
   if (!raw || !isPlayerKey(key)) {
-    return { ok: false, status: 401, body: fail('Pick a name to put your score on the leaderboard.', 'name') };
+    // Asking for a name is a normal step, not a failure: a 401 here showed up as a red error
+    // in every first-time player's console. The client reads `need: 'name'` either way.
+    return { ok: false, status: 200, body: fail('Pick a name to put your score on the leaderboard.', 'name') };
   }
   const checked = cleanName(raw);
   if (!checked.ok) return { ok: false, status: 400, body: fail(checked.error, 'name') };
@@ -61,6 +63,7 @@ export function createWebApp(store: Store | null): Hono {
   if (!store) {
     const notYet = (c: Context) => c.json(fail('The leaderboard is not set up on this site yet.'), 503);
     app.get('/leaderboard/:level', notYet);
+    app.get('/daily', notYet);
     app.get('/replay/:level/:username', notYet);
     app.post('/score', notYet);
     app.post('/comment', notYet);

@@ -805,15 +805,52 @@ h1 {
   flex: none;
 }
 
-/* While paused, Resume is the way on: it lights up like a primary button. */
-.controls button[aria-pressed='true'] {
+/*
+ * While paused, Resume is the way on: it lights up like a primary button. The pause button has
+ * no pressed state (its label says what it does next), so the Paused chip is the signal.
+ */
+.controls button[aria-pressed='true'],
+#app:has(#stats .stat.paused) .controls button[data-key='pause'] {
   background: var(--sun);
   color: var(--ink);
   font-weight: 800;
 }
 
-.controls button[aria-pressed='true']:hover {
+.controls button[aria-pressed='true']:hover,
+#app:has(#stats .stat.paused) .controls button[data-key='pause']:hover {
   background: var(--sun-hover);
+}
+
+/*
+ * The keyboard controls, shown over the road while the truck has keyboard focus during packing.
+ * The sky above is left clear for the load limit, which reaches the top on tall trucks. Screen
+ * readers get the full text from #keys-help, so this copy is hidden from them.
+ */
+.keys-tip {
+  display: none;
+}
+
+@supports selector(:has(*)) {
+  #app:has(#hint:not([hidden])) .stage:has(canvas:focus-visible) .keys-tip {
+    display: block;
+    position: absolute;
+    bottom: 6px;
+    left: 50%;
+    z-index: 1;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 16px);
+    padding: 3px 10px;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+    pointer-events: none;
+  }
 }
 
 dialog {
@@ -1020,6 +1057,34 @@ dialog .muted {
 
 .board-list .watch-none {
   min-width: 1px;
+}
+
+/*
+ * On the delivery of the day the board has two views, today's scores and all time. The one
+ * shown is lit like a primary button, as pressed toggles are in the control bar.
+ */
+.board-views {
+  display: flex;
+  gap: 8px;
+  padding: 2px 18px 8px;
+}
+
+.board-views[hidden] {
+  display: none;
+}
+
+.board-views button {
+  flex: 1;
+}
+
+.board-views button[aria-pressed='true'] {
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.board-views button[aria-pressed='true']:hover {
+  background: var(--sun-hover);
 }
 
 @keyframes card-pop {
@@ -1254,6 +1319,18 @@ dialog .muted {
   }
 }
 
+/*
+ * A short phone, such as Reddit's in-app view on a 667 px screen, squeezes the truck into a strip.
+ * The route preview shows the packing tips in full (View route opens it again) and the status chip
+ * counts the pieces, so the clamped hint and the job details give the truck their room.
+ */
+@media (max-width: 750px) and (max-height: 720px) {
+  .hint,
+  .sub {
+    display: none;
+  }
+}
+
 /* Common 360 px Android phones: slightly tighter buttons keep the packing controls on one row. */
 @media (max-width: 370px) {
   .controls {
@@ -1278,7 +1355,8 @@ dialog .muted {
 
 .route-preview {
   width: min(1000px, calc(100vw - 16px));
-  padding: 16px 20px;
+  /* No bottom padding: the button's bar sits flush with the bottom edge. */
+  padding: 16px 20px 0;
 }
 
 .item-settings {
@@ -1299,6 +1377,20 @@ dialog .muted {
   color: var(--ink-soft);
 }
 
+/* The first delivery's one-line goal, and the truck's tips set apart from the road description. */
+.route-preview > p.route-goal {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.route-preview > p.route-tips {
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 600;
+}
+
 .route-preview svg {
   display: block;
   width: 100%;
@@ -1306,8 +1398,16 @@ dialog .muted {
   margin: 12px 0 4px;
 }
 
-.route-preview button {
-  margin-top: 14px;
+/* Like Item settings' actions: Pack the truck stays in reach while a long briefing scrolls. */
+.route-actions {
+  position: sticky;
+  bottom: -1px;
+  z-index: 1;
+  display: flex;
+  margin: 12px -20px 0;
+  padding: 10px 20px 12px;
+  background: var(--paper);
+  border-top: 2px solid rgb(23 19 43 / 0.18);
 }
 
 .item-pick {
@@ -1387,7 +1487,12 @@ dialog .muted {
 
 @media (max-width: 750px) {
   .route-preview {
-    padding: 12px 14px;
+    padding: 12px 14px 0;
+  }
+
+  .route-actions {
+    margin: 10px -14px 0;
+    padding: 8px 14px 9px;
   }
 
   .item-settings {

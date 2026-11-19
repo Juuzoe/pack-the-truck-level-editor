@@ -20,4 +20,6 @@ export type Store = {
   hDel(key: string, fields: string[]): Promise<void>;
   hIncrBy(key: string, field: string, by: number): Promise<void>;
   hGetAll(key: string): Promise<Record<string, string>>;
+  /** Deletes the key after this many seconds, so one day's board doesn't stay forever. */
+  expire(key: string, seconds: number): Promise<void>;
 };

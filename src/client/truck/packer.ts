@@ -49,7 +49,12 @@ export function autoPack(
       x: back ? atBack - rider.bounds.min.x : atCab - rider.bounds.max.x,
       y: oy - rider.bounds.max.y - f,
     });
-    for (let up = 0; up < 45 && hits(rider, [...walls, ...riders]); up++) M.Body.translate(rider, { x: 0, y: -f });
+    // Pieces the player placed stay where they are: a rider slides along the floor past them
+    // to the first free spot, and only stands on something when the floor is full.
+    const inWay = [...walls, ...existing, ...riders];
+    for (let side = 0; side < cw && hits(rider, inWay); side += 5 * f) M.Body.translate(rider, { x: back ? 5 * f : -5 * f, y: 0 });
+    if (hits(rider, inWay)) M.Body.translate(rider, { x: back ? atBack - rider.bounds.min.x : atCab - rider.bounds.max.x, y: 0 });
+    for (let up = 0; up < 45 && hits(rider, inWay); up++) M.Body.translate(rider, { x: 0, y: -f });
     M.Body.setStatic(rider, true);
     meta(rider).planningFrozen = true;
     riders.push(rider);
@@ -100,8 +105,14 @@ export function autoPack(
 
   // Nothing is stacked on an animal (it moves once the truck drives), and a fragile piece only
   // carries something when there is no other room.
+  // The mission piece (the aquarium, the cake) is spared by every layout while there is room.
   let spareFragile = true;
-  const canCarry = (o: Body) => !riders.includes(o) && !meta(o).animal && !(spareFragile && meta(o).fragile);
+  let sparePrecious = true;
+  const canCarry = (o: Body) =>
+    !riders.includes(o) &&
+    !meta(o).animal &&
+    !(spareFragile && meta(o).fragile) &&
+    !(sparePrecious && !!precious && meta(o).kind === precious);
 
   /** Moves `b` to the first supported free spot on this row at angle `turn`. */
   const tryRow = (b: Body, row: number, turn: number): boolean => {
@@ -157,12 +168,17 @@ export function autoPack(
   };
   // The careful variants also keep cargo off fragile pieces while there is other room; the
   // tight ones use every surface, so a full truck can still be packed.
+  const tries: [boolean, boolean][] = lowest
+    ? [[true, true], [false, true], [false, false]]
+    : [[false, true], [false, false]];
   const place = (b: Body): boolean => {
-    spareFragile = lowest;
-    if (placeOnce(b)) return true;
-    if (!spareFragile) return false;
-    spareFragile = false;
-    return placeOnce(b);
+    for (const [fragile, mission] of tries) {
+      if (!mission && !precious) continue;
+      spareFragile = fragile;
+      sparePrecious = mission;
+      if (placeOnce(b)) return true;
+    }
+    return false;
   };
 
   let packed = riders.length;

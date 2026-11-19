@@ -19,7 +19,9 @@ function statKind(s: string): string {
   if (s.startsWith('Route')) return 'route';
   if (s.startsWith('Bonus')) return 'bonus';
   if (s.startsWith('Mission')) return 'mission';
-  if (s === 'Replay' || s === 'Paused') return 'tag';
+  // `paused` also lights up the Resume button (see game.css).
+  if (s === 'Paused') return 'tag paused';
+  if (s === 'Replay' || s === 'Custom settings' || s === 'Today’s delivery') return 'tag';
   return '';
 }
 
@@ -103,6 +105,11 @@ function celebrate(): void {
 
 export function hint(text: string): void {
   el('hint').textContent = text;
+}
+
+/** The current delivery's packing tips, which the route preview shows in full. */
+export function hintText(): string {
+  return el('hint').textContent ?? '';
 }
 
 export function level(index: number, count: number, name: string, details: string): void {
@@ -260,7 +267,7 @@ export function showResult(view: ResultView): void {
   renderReviews(view.reviews ?? []);
   el('name-form').hidden = true;
   onNameSubmit = null;
-  updateResult(view);
+  updateResult({ ...view, scope: 'all' });
   if (view.score) countUp(el('result-points'), view.score.points, ` of ${view.score.max}`);
   // Replay the pop-in each time the card opens.
   const card = el('result');
@@ -275,7 +282,8 @@ export function showResult(view: ResultView): void {
   // A card opened earlier may have been scrolled; each result starts at its title.
   card.scrollTop = 0;
   syncResultScroll();
-  actions[0]?.focus({ preventScroll: true });
+  // Focus starts on the suggested next step (Next delivery after three stars), so Enter takes it.
+  (actions.find((b) => b.classList.contains('primary')) ?? actions[0])?.focus({ preventScroll: true });
 }
 
 let resultScrollWatched = false;
@@ -297,7 +305,22 @@ function syncResultScroll(): void {
   card.classList.toggle('more', !card.hidden && card.scrollTop + card.clientHeight < card.scrollHeight - 2);
 }
 
-export function updateResult(view: Partial<Pick<ResultView, 'points' | 'best' | 'rank' | 'note' | 'stats'>>): void {
+/**
+ * `today` labels Best and Rank as the day's, for the board of the delivery of the day.
+ * A new result card starts with the all-time labels.
+ */
+export type ResultUpdate = Partial<Pick<ResultView, 'points' | 'best' | 'rank' | 'note' | 'stats'>> & { scope?: 'today' | 'all' };
+
+export function updateResult(view: ResultUpdate): void {
+  if (view.scope !== undefined) {
+    const today = view.scope === 'today';
+    const label = (id: string, text: string) => {
+      const dt = el(id).previousElementSibling;
+      if (dt) dt.textContent = text;
+    };
+    label('result-best', today ? 'Best today' : 'Best');
+    label('result-rank', today ? 'Rank today' : 'Rank');
+  }
   if (view.points !== undefined) figure(el('result-points'), view.points);
   if (view.best !== undefined) figure(el('result-best'), view.best);
   if (view.rank !== undefined) figure(el('result-rank'), view.rank);
@@ -384,7 +407,10 @@ export function nameNote(text: string): void {
 
 export function hideNameForm(): void {
   const form = el('name-form');
-  if (form.contains(document.activeElement)) el('result-actions').querySelector('button')?.focus({ preventScroll: true });
+  if (form.contains(document.activeElement)) {
+    const host = el('result-actions');
+    (host.querySelector<HTMLElement>('button.primary') ?? host.querySelector('button'))?.focus({ preventScroll: true });
+  }
   form.hidden = true;
   onNameSubmit = null;
   syncResultScroll();
