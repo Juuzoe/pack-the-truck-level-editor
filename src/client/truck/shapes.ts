@@ -1,11 +1,37 @@
+import { SvgArt, glueArtIcon } from './svg-art';
 import { BONUS_POINTS } from '../../shared/levels';
 import { drawAnimal } from './animals';
+import { drawIllustratedCargo } from './cargo-art';
 import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
 import type { Painter } from './painter';
 
-const ANIMALS = new Set(['elephant', 'giraffe', 'sheep', 'crocodile', 'penguin', 'rabbit', 'tortoise', 'sloth', 'duck', 'duckling', 'gorilla', 'goose', 'cat']);
+const ANIMALS = new Set([
+  'elephant',
+  'giraffe',
+  'sheep',
+  'crocodile',
+  'penguin',
+  'rabbit',
+  'tortoise',
+  'sloth',
+  'duck',
+  'duckling',
+  'gorilla',
+  'goose',
+  'cat',
+]);
 const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'bonus']);
-const FURNITURE = new Set(['barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug']);
+const FURNITURE = new Set([
+  'barrel',
+  'longcrate',
+  'ladder',
+  'bench',
+  'bicycle',
+  'armchair',
+  'wardrobe',
+  'basket',
+  'rug',
+]);
 /** Mission pieces: delicate, with their own drawings. */
 const KEEPSAKES = new Set(['cake', 'aquarium']);
 const FRAGILE = new Set(['lamp', 'plant', 'oil', 'cake', 'aquarium']);
@@ -71,9 +97,23 @@ function everyday(kind: string, x: number, y: number, s: number): Body {
     R(0, 0, 63, 63);
     color = '#ba9b73';
   }
-  const b = M.Body.create({ parts, friction: 0.82, frictionStatic: 1, restitution: 0.06, density: 0.0018 });
+  const b = M.Body.create({
+    parts,
+    friction: 0.82,
+    frictionStatic: 1,
+    restitution: 0.06,
+    density: 0.0018,
+  });
+  const visualOffset = { x: b.position.x - x, y: b.position.y - y };
   M.Body.setPosition(b, { x, y });
-  b.plugin = { color, cargo: kind, fragile: FRAGILE.has(kind), health: 100, visualScale: s } satisfies Meta;
+  b.plugin = {
+    color,
+    cargo: kind,
+    fragile: FRAGILE.has(kind),
+    health: 100,
+    visualScale: s,
+    visualOffset,
+  } satisfies Meta;
   return b;
 }
 
@@ -320,21 +360,27 @@ export function makeShape(kind: string, x: number, y: number, s = 1): Body {
 
 const icons = new Map<string, string>();
 
-/** An inline SVG thumbnail traced from the real collision shape. */
+/** A matching SVG thumbnail rendered with the same detailed object artwork. */
 export function shapeIcon(kind: string): string {
   const cached = icons.get(kind);
   if (cached) return cached;
+  if (kind === 'glue') {
+    const svg = glueArtIcon();
+    icons.set(kind, svg);
+    return svg;
+  }
   const b = makeShape(kind, 0, 0, 1);
   const bb = b.bounds;
-  const margin = 7;
-  const view = [bb.min.x - margin, bb.min.y - margin, bb.max.x - bb.min.x + margin * 2, bb.max.y - bb.min.y + margin * 2];
-  let svg = `<svg viewBox="${view.map((n) => n.toFixed(1)).join(' ')}" aria-hidden="true" fill="${meta(b).color}" stroke="#17132b" stroke-width="3" stroke-linejoin="round">`;
-  for (const p of partsOf(b)) {
-    svg += p.circleRadius
-      ? `<circle cx="${p.position.x.toFixed(1)}" cy="${p.position.y.toFixed(1)}" r="${p.circleRadius.toFixed(1)}"/>`
-      : `<polygon points="${(p.vertices ?? []).map((v) => `${v.x.toFixed(1)},${v.y.toFixed(1)}`).join(' ')}"/>`;
-  }
-  svg += '</svg>';
+  const margin = kind === 'sloth' ? 24 : 9;
+  const view = [
+    bb.min.x - margin,
+    bb.min.y - margin,
+    bb.max.x - bb.min.x + margin * 2,
+    bb.max.y - bb.min.y + margin * 2,
+  ];
+  const art = new SvgArt();
+  drawCargo(art.pen(), b, 0);
+  const svg = art.svg(view);
   icons.set(kind, svg);
   return svg;
 }
@@ -413,6 +459,7 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
     drawAnimal(P, b);
     return;
   }
+  if (drawIllustratedCargo(P, b, tick)) return;
   drawBody(P, b);
   const k = m.shape ?? m.cargo ?? m.kind ?? '';
   if (FURNITURE.has(k)) {
@@ -424,20 +471,38 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
     return;
   }
   if (['ice', 'glass', 'statue', 'gravityorb'].includes(k)) {
-    const scale = m.visualScale ?? 1, offset = m.visualOffset ?? { x: 0, y: 0 };
-    P.save(); P.translate(b.position.x, b.position.y); P.rotate(b.angle); P.translate(-offset.x, -offset.y); P.scale(scale);
+    const scale = m.visualScale ?? 1,
+      offset = m.visualOffset ?? { x: 0, y: 0 };
+    P.save();
+    P.translate(b.position.x, b.position.y);
+    P.rotate(b.angle);
+    P.translate(-offset.x, -offset.y);
+    P.scale(scale);
     if (k === 'ice') {
       P.strokeRect(-24, -24, 48, 48, '#edfcff', 3);
-      P.poly([{ x: -27, y: -27 }, { x: 27, y: -27 }, { x: 17, y: -16 }, { x: -17, y: -16 }], '#dbf8ff');
-      P.line(-17, 12, 10, -15, '#ffffff', 4); P.line(-5, 22, 20, -3, '#dcf6ff', 2);
+      P.poly(
+        [
+          { x: -27, y: -27 },
+          { x: 27, y: -27 },
+          { x: 17, y: -16 },
+          { x: -17, y: -16 },
+        ],
+        '#dbf8ff'
+      );
+      P.line(-17, 12, 10, -15, '#ffffff', 4);
+      P.line(-5, 22, 20, -3, '#dcf6ff', 2);
     } else if (k === 'glass') {
       P.strokeRect(-7, -62, 14, 124, '#e8fcff', 2);
-      P.line(-4, -44, 4, -19, '#ffffff', 3); P.line(-4, 9, 4, 34, '#ffffff', 2);
+      P.line(-4, -44, 4, -19, '#ffffff', 3);
+      P.line(-4, 9, 4, 34, '#ffffff', 2);
       for (const y of [-60, 56]) P.rect(-10, y, 20, 5, '#688f9b', 1);
     } else if (k === 'statue') {
-      P.line(-17, -30, -7, -32, '#515965', 3); P.line(7, -32, 17, -30, '#515965', 3);
-      P.line(0, -29, -3, -13, '#5f6771', 2); P.line(-8, -7, 8, -7, '#616772', 2);
-      P.rect(-22, 5, 44, 7, '#bbc0c7', 2); P.rect(-34, 37, 68, 7, '#c6c9cc', 2);
+      P.line(-17, -30, -7, -32, '#515965', 3);
+      P.line(7, -32, 17, -30, '#515965', 3);
+      P.line(0, -29, -3, -13, '#5f6771', 2);
+      P.line(-8, -7, 8, -7, '#616772', 2);
+      P.rect(-22, 5, 44, 7, '#bbc0c7', 2);
+      P.rect(-34, 37, 68, 7, '#c6c9cc', 2);
       P.line(-29, 48, 29, 48, '#747c88', 2);
       P.line(-10, 17, 8, 28, '#747c88', 2);
     } else {
@@ -445,9 +510,13 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
       P.circle(0, 0, 24, '#251536', '#bb8bff', 2);
       P.circle(0, 0, 12, '#100b1c', '#e0c8ff', 2);
       P.ellipse(0, 0, 34, 10, null, '#b99aee', 3);
-      for (let i = 0; i < 3; i++) { const a = phase + i * Math.PI * 2 / 3; P.circle(Math.cos(a) * 27, Math.sin(a) * 11, 3, '#e3bfff'); }
+      for (let i = 0; i < 3; i++) {
+        const a = phase + (i * Math.PI * 2) / 3;
+        P.circle(Math.cos(a) * 27, Math.sin(a) * 11, 3, '#e3bfff');
+      }
     }
-    P.restore(); return;
+    P.restore();
+    return;
   }
   if (k === 'oil') {
     // The body's centre of mass sits about 5 units above the middle of the bottle.
@@ -483,7 +552,14 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
     P.translate(b.position.x, b.position.y);
     P.rotate(b.angle);
     P.scale(clamp(Math.sqrt(b.area) / 70, 0.5, 1.4));
-    P.text(fuse > 0 ? String(Math.ceil(fuse / 60)) : '!', 0, 14, 23, C.text, 'center');
+    P.text(
+      fuse > 0 ? String(Math.ceil(fuse / 60)) : '!',
+      0,
+      14,
+      23,
+      C.text,
+      'center'
+    );
     P.line(0, -29, 12, -43, C.gold, 4);
     if (fuse > 0) P.circle(13, -44, 5 + (tick % 8) / 3, C.red);
     P.restore();

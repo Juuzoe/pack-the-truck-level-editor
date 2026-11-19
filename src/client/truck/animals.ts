@@ -1,8 +1,28 @@
+import { INK } from './ink-art';
 import { PUSH_WINDUP_TICKS } from '../../shared/specials';
-import { C, M, clamp, dist, lerp, meta, partsOf, type Body, type Brain, type Pair, type Vec } from './core';
+import {
+  C,
+  M,
+  clamp,
+  dist,
+  lerp,
+  meta,
+  partsOf,
+  type Body,
+  type Brain,
+  type Pair,
+  type Vec,
+} from './core';
 import type { Painter } from './painter';
 
-type ElephantPose = { reach: number; walk: number; walking: boolean; dir: number; shift: number; ear: number };
+type ElephantPose = {
+  reach: number;
+  walk: number;
+  walking: boolean;
+  dir: number;
+  shift: number;
+  ear: number;
+};
 
 /** Deliberate bouts of activity separated by long, uneven rests. */
 export function elephantPose(age: number): ElephantPose {
@@ -98,7 +118,8 @@ const JUMPY: Record<string, number> = {
 };
 
 /** Size on a log scale of mass: rabbit about 0, sheep about 0.4, elephant 1. */
-export const heftOf = (mass: number) => clamp((Math.log10(mass) + 1.5) / 3.1, 0, 1);
+export const heftOf = (mass: number) =>
+  clamp((Math.log10(mass) + 1.5) / 3.1, 0, 1);
 
 /** Heavy animals shake the bed when a foot comes down. Lighter loose pieces hop. */
 function stomp(b: Body, others: Body[], heft: number, f: number): void {
@@ -525,12 +546,31 @@ export function drawAnimal(P: Painter, b: Body): void {
   const flying = (!!m.runner && !m.runner.landed) || m.mood === 1;
   const state =
     brain?.state ??
-    (m.mood === 3 ? 'sleep' : m.mood === 4 ? 'grumpy' : m.mood === 5 ? 'windup' : m.mood === 6 ? 'push' : m.mood === 7 ? 'brace' : undefined);
-  const asleep = k === 'sloth' && !dancing && !running && !flying && (state === 'sleep' || state === undefined);
+    (m.mood === 3
+      ? 'sleep'
+      : m.mood === 4
+        ? 'grumpy'
+        : m.mood === 5
+          ? 'windup'
+          : m.mood === 6
+            ? 'push'
+            : m.mood === 7
+              ? 'brace'
+              : undefined);
+  const asleep =
+    k === 'sloth' &&
+    !dancing &&
+    !running &&
+    !flying &&
+    (state === 'sleep' || state === undefined);
   const sulking = running || (k === 'sloth' && !asleep && !dancing);
   // Small animals breathe quickly, big ones slowly.
   const breath = Math.sin(t * lerp(3.8, 1.6, heft)) * 1.35;
-  const step = dancing ? Math.sin(beat * 2) : running ? Math.sin(t * 14) : Math.sin(t * 2.7);
+  const step = dancing
+    ? Math.sin(beat * 2)
+    : running
+      ? Math.sin(t * 14)
+      : Math.sin(t * 2.7);
   const s = m.visualScale ?? 1;
   const o = m.visualOffset ?? { x: 0, y: 0 };
   const col = m.color;
@@ -542,14 +582,20 @@ export function drawAnimal(P: Painter, b: Body): void {
     : activity && activity !== 'look' && activity !== 'brace'
       ? Math.sin(progress * Math.PI)
       : 0;
-  const fear = dancing || running ? 0 : flying ? 1 : (brain?.fear ?? m.fear ?? 0);
-  const stroke = (pts: [number, number][], width = 3, color = '#65706a') =>
-    P.polyline(pts.map(([x, y]) => ({ x, y })), width, color);
+  const fear =
+    dancing || running ? 0 : flying ? 1 : (brain?.fear ?? m.fear ?? 0);
   // A hard bump makes it hide its face behind its paws. Near the open back fear wins
   // instead: eyes wide and mouth open, watching the drop.
   // (The gorilla drums its chest instead, and the goose flaps.)
   const cover =
-    activity === 'brace' && k !== 'gorilla' && k !== 'goose' && fear <= 0.5 && !dancing && !running && !flying && !asleep
+    activity === 'brace' &&
+    k !== 'gorilla' &&
+    k !== 'goose' &&
+    fear <= 0.5 &&
+    !dancing &&
+    !running &&
+    !flying &&
+    !asleep
       ? brain
         ? Math.min(1, Math.sin((brain.progress ?? 0) * Math.PI) * 2.5)
         : 1
@@ -558,36 +604,48 @@ export function drawAnimal(P: Painter, b: Body): void {
   const paw = (x: number, y: number) => {
     const py = y + 1 + (1 - cover) * 9;
     P.ellipse(x, py, 6, 5.2, col, '#182b2b', 1.3);
-    for (const dx of [-2.5, 0, 2.5]) P.line(x + dx, py - 4.6, x + dx, py - 2.2, '#182b2b', 1);
   };
   const eye = (x: number, y: number) => {
     if (cover > 0) {
-      // Squeezed shut behind the paw.
-      P.line(x - 3, y, x + 3, y, '#182b2b', 2);
+      P.line(x - 3, y, x + 3, y, INK, 2);
       paw(x, y);
       return;
     }
+
     // A cross brow, slanting down towards the nose.
-    if (sulking || activity === 'windup') P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, '#182b2b', 1.8);
+    if (sulking || activity === 'windup')
+      P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, '#182b2b', 1.8);
     if (asleep) {
-      P.polyline([{ x: x - 3, y: y - 1 }, { x, y: y + 1.5 }, { x: x + 3, y: y - 1 }], 1.6, '#182b2b');
+      P.polyline(
+        [
+          { x: x - 3, y: y - 1 },
+          { x, y: y + 1.5 },
+          { x: x + 3, y: y - 1 },
+        ],
+        1.6,
+        '#182b2b'
+      );
     } else if (fear > 0.3) {
       // Wide, white-ringed eyes.
-      P.circle(x, y, 3.2 + fear * 2, 'white', '#182b2b', 1);
-      P.circle(x + 0.5, y, 1.6, '#182b2b');
+      P.circle(x, y, 4.6 + fear * 2, '#fff8e5', INK, 1.4);
+      P.circle(x + 0.7, y + 0.3, 2.1, INK);
+      P.circle(x + 1.3, y - 0.8, 0.7, 'white');
+      if (fear > 0.5) P.ellipse(x + 3, y + 10, 3, 4 * fear, '#49352f');
     } else if (dancing) {
-      P.polyline([{ x: x - 3, y: y + 1 }, { x, y: y - 2 }, { x: x + 3, y: y + 1 }], 1.8, '#182b2b');
+      P.polyline(
+        [
+          { x: x - 3, y: y + 1 },
+          { x, y: y - 2 },
+          { x: x + 3, y: y + 1 },
+        ],
+        1.8,
+        '#182b2b'
+      );
     } else if (t % 4.6 > 4.35) P.line(x - 3, y, x + 3, y, '#182b2b', 2);
     else {
-      P.circle(x, y, 3.2, '#182b2b');
-      P.circle(x + 0.8, y - 0.8, 1, 'white');
+      P.ellipse(x, y, 2.5, 3.4, INK);
+      P.line(x - 4, y - 7, x + 3, y - 5, INK, 2.2);
     }
-  };
-  /** A mouth that opens wider the more scared the animal is. */
-  const mouth = (x: number, y: number, w: number, h: number) => {
-    if (fear < 0.08) return;
-    P.ellipse(x, y, w * (0.55 + 0.45 * fear), h * fear, '#3b1c24');
-    if (fear > 0.5) P.ellipse(x, y + h * fear * 0.45, w * 0.45, h * fear * 0.35, '#d9808c');
   };
   // Where the feet are in drawing units, so squash and dance keep them on the floor.
   const foot = (b.bounds.max.y - b.position.y + o.y) / s;
@@ -596,13 +654,25 @@ export function drawAnimal(P: Painter, b: Body): void {
   P.rotate(b.angle);
   P.translate(-o.x, -o.y);
   P.scale(s);
-  const windup = activity === 'windup' ? Math.sin(progress * Math.PI / 2) : 0;
+  const windup = activity === 'windup' ? Math.sin((progress * Math.PI) / 2) : 0;
   if (windup) {
     P.translate(-(brain?.dir ?? 1) * 5 * windup, foot);
-    P.scale(1 + windup * 0.09, 1 - windup * 0.12); P.translate(0, -foot);
-    for (const side of [-1, 1]) P.polyline([{ x: side * 42, y: foot - 9 }, { x: side * 48, y: foot - 5 }, { x: side * 45, y: foot - 1 }], 2.5, '#e8a94b');
+    P.scale(1 + windup * 0.09, 1 - windup * 0.12);
+    P.translate(0, -foot);
+    for (const side of [-1, 1])
+      P.polyline(
+        [
+          { x: side * 42, y: foot - 9 },
+          { x: side * 48, y: foot - 5 },
+          { x: side * 45, y: foot - 1 },
+        ],
+        2.5,
+        '#e8a94b'
+      );
   }
-  const squash = dancing ? (1 - Math.abs(Math.sin(beat))) * 0.12 : (m.lively?.squash ?? 0);
+  const squash = dancing
+    ? (1 - Math.abs(Math.sin(beat))) * 0.12
+    : (m.lively?.squash ?? 0);
   if (running) P.translate(0, -Math.abs(Math.sin(t * 7)) * 6);
   if (dancing || squash) {
     P.translate(0, foot - (dancing ? Math.abs(Math.sin(beat)) * 9 : 0));
@@ -610,271 +680,888 @@ export function drawAnimal(P: Painter, b: Body): void {
     P.scale(1 + squash * 0.5, 1 - squash);
     P.translate(0, -foot);
   }
-  if (k === 'elephant') {
-    const p = elephantPose(m.animalTime ?? 0);
-    if (brain) {
-      p.walking = activity === 'step' || activity === 'push';
-      p.walk = progress;
-      p.dir = brain.dir;
-      p.reach = activity === 'reach' ? active : 0;
-      p.ear += activity === 'brace' || activity === 'push' || activity === 'windup' ? 0.18 : Math.sin(t * 2.7) * 0.07;
-    }
-    if (dancing) {
-      // Trunk up, ears flapping, feet stepping in place.
-      p.reach = 0.55 + 0.45 * Math.sin(beat);
-      p.ear += Math.sin(beat * 2) * 0.25;
-      p.walking = true;
-      p.walk = (dt * 1.1) % 1;
-    }
-    if (fear > 0.3) p.ear += fear * 0.2;
-    const gait = p.walking ? Math.sin(p.walk * Math.PI * 4) : 0;
-    stroke([[-46, 0], [-62, 14], [-64 + Math.sin(t * 0.8) * 3, 27]], 4, '#80818c');
-    for (const [x, offset] of [[-40, 0], [21, Math.PI]] as const) {
-      const lift = p.walking ? Math.max(0, Math.sin(p.walk * Math.PI * 4 + offset)) * 7 : 0;
-      P.rect(x - 6, 23, 13, 41 - lift, '#7f8490', 3);
-    }
-    P.rect(-51, -29 - breath * 0.5, 102, 60 + breath * 0.5, col, 18);
-    for (const [x, phase] of [[-35, 1], [27, -1]] as const) {
-      const lift = Math.max(0, gait * phase) * 6;
-      const dx = p.walking ? gait * phase * 4 * p.dir : 0;
-      P.rect(x - 8 + dx, 23, 16, 43 - lift, col, 4);
-      P.line(x - 5 + dx, 64 - lift, x + 5 + dx, 64 - lift, '#d2ced0', 2);
-    }
-    P.circle(46, -10 + p.shift, 27, col);
-    P.polyline([{ x: 65, y: 0 }, ...((dancing ? null : m.trunkDraw) ?? elephantTrunkPoints(p))], 14, col);
-    eye(54, -18 + p.shift);
-    mouth(50, 11 + p.shift, 9, 11);
-    P.save();
-    P.translate(21, -11);
-    P.rotate(p.ear);
-    P.ellipse(0, 5, 20 + breath * 0.5, 27, '#9193a1', '#7c8091', 2);
-    P.restore();
-  } else if (k === 'giraffe') {
-    P.rect(-57, -8 - breath, 96, 45 + breath, col, 12);
-    for (const [x, d] of [[-40, 1], [18, -1]] as const) P.rect(x - 6, 34, 12, 49 - Math.max(0, step * d) * 3, col, 2);
-    stroke([[-55, 3], [-69, 15], [-72 + step * 4, 32]], 3, '#a3834b');
-    P.save();
-    P.translate(29, 10);
-    P.rotate(Math.sin(t * 1.7) * 0.035 + look * 0.045 + active * 0.04 + (dancing ? Math.sin(beat) * 0.16 : 0));
-    P.rect(-10, -103, 20, 106, col, 5);
-    P.rect(-1, -113 + breath * 2, 48, 25, col, 9);
-    P.line(3, -111, 0, -124, col, 5);
-    P.line(20, -111, 22, -124, col, 5);
-    eye(28, -103 + breath * 2);
-    mouth(40, -94 + breath * 2, 7, 7);
-    for (const yy of [-80, -54, -28]) P.rect(-6, yy, 9, 11, '#a07844', 3);
-    P.restore();
-    for (const [x, y] of [[-37, 4], [-11, 19], [13, 3]] as const) P.rect(x, y, 13, 11, '#a07844', 3);
-  } else if (k === 'sheep') {
-    for (const [x, d] of [[-25, 1], [22, -1]] as const) P.rect(x - 5, 18, 10, 30 - Math.max(0, step * d) * 3, '#736e63', 2);
-    for (const [x, y, r] of [[-23, -6, 28], [8, -12, 32], [30, 0, 23]] as const) P.circle(x, y + breath, r, '#e7dfc7');
-    P.circle(48 + look * 4, 3 + step * 3 + active * 8, 18, '#736e63');
-    eye(54 + look * 4, step * 3 + active * 8);
-    mouth(56 + look * 4, 12 + step * 3 + active * 8, 6, 7);
-    P.line(-52, -3, -61 + step * 4, -13, '#e7dfc7', 8);
-  } else if (k === 'penguin') {
-    P.ellipse(0, 0, 31, 35 + breath, col);
-    P.circle(look * 4, -34 + breath, 22, col);
-    P.circle(0, 5, 21, '#ece5ce');
-    for (const d of [-1, 1]) {
-      // Flippers go up to dance, and flap when scared.
-      const raise = dancing ? 26 + d * step * 8 : fear > 0.3 ? fear * (14 + Math.sin(t * 25) * 6) : 0;
-      P.line(d * 22, -5, d * (37 + step * 4), 22 - raise, col, 10);
-      P.rect(d * 17 - 16, 31, 32, 12, C.gold, 4);
-    }
-    P.poly([{ x: 8, y: -35 + breath }, { x: 28, y: -28 + breath }, { x: 7, y: -23 + breath }], C.gold);
-    eye(9, -39 + breath);
-    mouth(16, -28 + breath, 5, 7);
-  } else if (k === 'crocodile') {
+  // Connected paper-cut silhouettes: a single contour joins head, body and limbs.
+  // Colour patches are unoutlined; movement stays inside the original drawing transform.
+  const cut = (
+    pts: [number, number][],
+    fill: string,
+    edge: string | null = INK,
+    width = 3
+  ) =>
     P.poly(
-      [{ x: -53, y: -13 }, { x: -97 + step * 7 + active * 10, y: 5 + step * 4 + active * 9 }, { x: -49, y: 11 }],
-      col
+      pts.map(([x, y]) => ({ x, y: k === 'giraffe' && y < 0 ? y * 0.87 : y })),
+      fill,
+      edge,
+      width
     );
-    P.rect(-60, -15, 106, 31, col, 12);
-    for (const x of [-32, 26]) P.rect(x - 9, 9, 18, 28 - Math.max(0, step) * 2, col, 5);
-    P.rect(31, -12 + breath, 55, 21, col, 6);
-    P.line(45, 4 + breath, 81, 4 + breath, '#496d48', 2);
-    if (fear > 0.08) {
-      // The jaw drops open, teeth showing.
-      const j = 4 + breath;
-      P.poly([{ x: 47, y: j }, { x: 86, y: j - fear * 4 }, { x: 86, y: j + fear * 12 }], '#3b1c24');
-      P.poly([{ x: 47, y: j }, { x: 86, y: j + fear * 12 }, { x: 86, y: j + 5 + fear * 12 }, { x: 47, y: j + 5 }], col);
-      for (let x = 54; x < 82; x += 8) P.poly([{ x, y: j - 1 }, { x: x + 3, y: j + 3 + fear * 2 }, { x: x + 6, y: j - 1 }], '#f3eedc');
-    }
-    eye(47, -11 + breath);
-    for (let x = -45; x < 35; x += 16) P.poly([{ x, y: -14 }, { x: x + 6, y: -24 }, { x: x + 12, y: -14 }], '#668b5d');
-  } else if (k === 'rabbit') {
-    P.circle(-24, 18, 13, '#e7d7df');
-    P.circle(0, 9 + breath, 27, col);
-    P.rect(-2, 31, 40, 13, col, 5);
-    P.save();
-    P.translate(19 + look * 4, -18 + step * 2 + (activity === 'sniff' ? active * 8 : 0));
-    P.circle(0, 0, 22, col);
-    for (const [x, d] of [[-5, 1], [13, -1]] as const) {
-      P.save();
-      P.translate(x, -11);
-      P.rotate(
-        Math.sin(t * 1.4 + d) * 0.12 +
-          look * 0.15 +
-          (activity === 'brace' ? d * 0.25 : 0) +
-          (dancing ? Math.sin(beat * 2 + d) * 0.3 : 0) -
-          fear * 0.35
+  const cream = '#f4e4c9',
+    pink = '#df9c86',
+    ochre = '#dfa956';
+  const moving =
+    running ||
+    dancing ||
+    activity === 'step' ||
+    activity === 'hop' ||
+    activity === 'waddle' ||
+    activity === 'crawl' ||
+    activity === 'push' ||
+    activity === 'prowl' ||
+    activity === 'pounce';
+  const gait = moving ? step * 3 : 0;
+  // Gentle breathing rather than layered torso pieces; feet remain on the baseline.
+  P.translate(0, foot);
+  P.scale(1, 1 + breath * 0.002);
+  P.translate(0, -foot);
+  if (k === 'rabbit') {
+    cut(
+      [
+        [-24, 10],
+        [-36, 6],
+        [-43, 15],
+        [-40, 25],
+        [-27, 28],
+        [-23, 39],
+        [-9, 44],
+        [18, 44],
+        [22, 40],
+        [38, 44],
+        [42, 38],
+        [34, 31],
+        [33, 17],
+        [44, 7],
+        [43, -9],
+        [33, -22],
+        [30, -64],
+        [20, -71],
+        [12, -66],
+        [14, -28],
+        [-8, -65],
+        [-20, -68],
+        [-25, -59],
+        [-10, -18],
+        [-18, -3],
+      ],
+      cream
+    );
+    cut(
+      [
+        [20, -33],
+        [20, -61],
+        [24, -64],
+        [26, -59],
+        [27, -31],
+      ],
+      pink,
+      null
+    );
+    cut(
+      [
+        [-12, -29],
+        [-20, -56],
+        [-17, -59],
+        [-10, -53],
+        [2, -28],
+      ],
+      pink,
+      null
+    );
+    eye(31 + look, -5 + breath * 0.2);
+    cut(
+      [
+        [40, -2],
+        [47, 0],
+        [43, 5],
+        [39, 3],
+      ],
+      '#cd8068',
+      null
+    );
+    P.polyline(
+      [
+        { x: 38, y: 10 },
+        { x: 35, y: 12 },
+        { x: 32, y: 10 },
+      ],
+      1.5,
+      INK
+    );
+    P.polyline(
+      [
+        { x: -8, y: 36 },
+        { x: -4, y: 31 },
+        { x: 4, y: 32 },
+        { x: 9, y: 39 },
+      ],
+      2,
+      INK
+    );
+  } else if (k === 'penguin') {
+    cut(
+      [
+        [-23, 28],
+        [-31, 14],
+        [-33, -8],
+        [-25, -35],
+        [-15, -53],
+        [2, -58],
+        [19, -51],
+        [25, -38],
+        [30, -19],
+        [33, 12],
+        [24, 31],
+        [28, 37],
+        [25, 43],
+        [6, 43],
+        [0, 37],
+        [-8, 43],
+        [-30, 43],
+        [-32, 37],
+      ],
+      '#3d4a4d'
+    );
+    cut(
+      [
+        [-7, 29],
+        [-14, 13],
+        [-14, -9],
+        [-7, -31],
+        [2, -44],
+        [15, -44],
+        [21, -35],
+        [23, -14],
+        [25, 9],
+        [18, 29],
+      ],
+      cream,
+      null
+    );
+    cut(
+      [
+        [-26, -11],
+        [-36, 5 - gait],
+        [-33, 18 - gait],
+        [-25, 16],
+        [-17, 4],
+      ],
+      '#3d4a4d',
+      null
+    );
+    P.line(-31, 14 - gait, -22, 7, INK, 2);
+    cut(
+      [
+        [-27, 34],
+        [-11, 33],
+        [-4, 38],
+        [-5, 42],
+        [-31, 42],
+      ],
+      ochre,
+      null
+    );
+    cut(
+      [
+        [8, 34],
+        [22, 34],
+        [27, 39],
+        [24, 42],
+        [6, 42],
+      ],
+      ochre,
+      null
+    );
+    cut(
+      [
+        [18, -37],
+        [35, -31],
+        [33, -26],
+        [19, -26],
+      ],
+      '#e7a04f'
+    );
+    eye(14 + look, -40);
+  } else if (k === 'giraffe') {
+    cut(
+      [
+        [-54, 0],
+        [-67, 14],
+        [-72, 30],
+        [-68, 34],
+        [-62, 19],
+        [-50, 12],
+      ],
+      '#a77748'
+    );
+    cut(
+      [
+        [-53, -2],
+        [-31, -10],
+        [9, -8],
+        [19, -16],
+        [20, -85],
+        [15, -99],
+        [7, -108],
+        [10, -116],
+        [27, -111],
+        [33, -119],
+        [51, -115],
+        [57, -106],
+        [75, -101],
+        [80, -90],
+        [73, -80],
+        [46, -81],
+        [39, -58],
+        [37, 22],
+        [29, 34],
+        [31 + gait, 80],
+        [19 + gait, 83],
+        [14, 38],
+        [-22, 38],
+        [-29 - gait, 83],
+        [-42 - gait, 83],
+        [-39, 34],
+        [-53, 24],
+      ],
+      ochre
+    );
+    // Far legs use quieter colour and are revealed only below the belly.
+    cut(
+      [
+        [-27, 39],
+        [-19, 39],
+        [-17 - gait, 78],
+        [-26 - gait, 78],
+      ],
+      '#be8848',
+      null
+    );
+    cut(
+      [
+        [26, 36],
+        [34, 30],
+        [40 - gait, 78],
+        [31 - gait, 78],
+      ],
+      '#be8848',
+      null
+    );
+    cut(
+      [
+        [33, -111],
+        [30, -128],
+        [36, -131],
+        [40, -127],
+        [39, -113],
+      ],
+      '#a77748'
+    );
+    cut(
+      [
+        [49, -113],
+        [51, -129],
+        [57, -130],
+        [60, -125],
+        [55, -111],
+      ],
+      '#a77748'
+    );
+    for (const [x, y] of [
+      [-37, 4],
+      [-12, 21],
+      [16, 6],
+      [25, -28],
+      [26, -57],
+      [29, -82],
+    ] as const)
+      cut(
+        [
+          [x - 7, y - 6],
+          [x + 3, y - 8],
+          [x + 8, y],
+          [x + 3, y + 8],
+          [x - 6, y + 5],
+        ],
+        '#b87943',
+        null
       );
-      P.rect(-6, -40, 12, 47, col, 6);
-      P.rect(-3, -35, 6, 32, '#e4c3cf', 3);
-      P.restore();
-    }
-    eye(6, -2);
-    P.circle(18, -1, 2.5, '#8c6b83');
-    mouth(15, 9, 5, 7);
-    for (const d of [-1, 1]) P.line(14, 2 + d * 2, 26 + Math.sin(t * 12) * 2, 3 + d * 5, '#94798b', 0.8);
-    P.restore();
+    cut(
+      [
+        [62, -98],
+        [74, -99],
+        [78, -91],
+        [72, -84],
+        [60, -84],
+      ],
+      '#eac085',
+      null
+    );
+    eye(53 + look, -102 * 0.87);
+    P.circle(73, -92 * 0.87, 1.8, INK);
+    P.line(-41 - gait, 79, -29 - gait, 79, '#79583f', 5);
+    P.line(19 + gait, 79, 30 + gait, 79, '#79583f', 5);
+  } else if (k === 'sheep') {
+    cut(
+      [
+        [-35, 22],
+        [-30, 46],
+        [-20, 46],
+        [-17, 23],
+        [15, 23],
+        [18, 46],
+        [29, 46],
+        [30, 20],
+      ],
+      '#665d51'
+    );
+    cut(
+      [
+        [-44, 15],
+        [-53, 4],
+        [-50, -13],
+        [-40, -18],
+        [-34, -30],
+        [-17, -33],
+        [-9, -38],
+        [8, -35],
+        [17, -30],
+        [31, -28],
+        [42, -15],
+        [43, 7],
+        [33, 24],
+        [16, 29],
+        [-5, 25],
+        [-22, 28],
+        [-36, 22],
+      ],
+      cream
+    );
+    cut(
+      [
+        [26, -8],
+        [34, -16],
+        [49, -13],
+        [63, -3],
+        [64, 13],
+        [55, 23],
+        [40, 20],
+        [32, 9],
+      ],
+      '#6e6659'
+    );
+    cut(
+      [
+        [34, -11],
+        [21, -18],
+        [18, -13],
+        [27, -4],
+      ],
+      '#6e6659'
+    );
+    eye(52 + look, 1);
+    P.circle(61, 11, 2, INK);
+    P.line(-30, 45, -20, 45, INK, 4);
+    P.line(19, 45, 28, 45, INK, 4);
+  } else if (k === 'elephant') {
+    const pose = elephantPose(m.animalTime ?? 0);
+    const reach = dancing ? 0.7 : activity === 'reach' ? active : pose.reach;
+    cut(
+      [
+        [-50, -10],
+        [-65, 2],
+        [-64, 28],
+        [-59, 30],
+        [-58, 8],
+        [-47, 1],
+      ],
+      '#96a9b0'
+    );
+    cut(
+      [
+        [-51, -22],
+        [-34, -32],
+        [21, -32],
+        [38, -39],
+        [62, -37],
+        [74, -25],
+        [76, -5],
+        [85, 18],
+        [91, 20],
+        [94, 10],
+        [101, 13],
+        [101, 30],
+        [91, 40],
+        [78, 36],
+        [65, 14],
+        [61, 1],
+        [50, 4],
+        [46, 32],
+        [44 + gait, 65],
+        [28 + gait, 65],
+        [25, 30],
+        [-24, 30],
+        [-26 - gait, 65],
+        [-42 - gait, 65],
+        [-44, 27],
+        [-54, 13],
+      ],
+      '#96a9b0'
+    );
+    // One broad ear fold, not a ring of nested skin seams.
+    cut(
+      [
+        [28, -25],
+        [12, -25],
+        [5, -12],
+        [9, 10],
+        [23, 22],
+        [35, 13],
+        [39, -8],
+      ],
+      '#b2bec0'
+    );
+    if (reach > 0.1)
+      P.polyline(
+        [
+          { x: 88, y: 27 },
+          { x: 97 + reach * 6, y: 18 - reach * 15 },
+        ],
+        7,
+        '#96a9b0'
+      );
+    eye(61 + look, -21);
+    cut(
+      [
+        [63, 3],
+        [74, 8],
+        [67, 13],
+      ],
+      cream,
+      null
+    );
+    for (const x of [-34 - gait, 35 + gait])
+      P.line(x - 5, 61, x + 5, 61, '#d8d7c4', 3);
+  } else if (k === 'crocodile') {
+    cut(
+      [
+        [-52, -10],
+        [-94, 7 + gait],
+        [-66, 13],
+        [-47, 14],
+        [-41, 33],
+        [-24, 36],
+        [-21, 16],
+        [21, 16],
+        [23, 34],
+        [41, 35],
+        [39, 13],
+        [79, 13],
+        [88, 7],
+        [87, -8],
+        [58, -12],
+        [52, -21],
+        [42, -22],
+        [34, -14],
+        [19, -16],
+        [12, -23],
+        [5, -16],
+        [-9, -17],
+        [-16, -24],
+        [-23, -16],
+        [-37, -15],
+        [-44, -21],
+      ],
+      '#87a473'
+    );
+    cut(
+      [
+        [-39, 7],
+        [73, 7],
+        [79, 11],
+        [37, 14],
+        [-35, 13],
+      ],
+      '#b9c28a',
+      null
+    );
+    P.line(52, 1, 82, 1, INK, 1.8);
+    eye(49 + look, -12);
+    P.circle(81, -4, 1.6, INK);
+    if (fear > 0.3)
+      cut(
+        [
+          [57, 3],
+          [84, 3],
+          [84, 5 + fear * 9],
+        ],
+        '#493b32',
+        null
+      );
   } else if (k === 'duck' || k === 'duckling') {
-    const baby = k === 'duckling';
-    const flap = dancing ? Math.sin(beat * 2) * 0.6 : fear > 0.3 ? Math.sin(t * 22) * 0.5 * fear : 0;
-    for (const [x, d] of [[-7, 1], [9, -1]] as const) {
-      P.rect(x - 6 + step * d * 3, 24 - Math.max(0, step * d) * 3, 12, 8, '#ff9d2e', 3);
-    }
-    P.poly([{ x: -20, y: -2 }, { x: -34, y: -14 + Math.sin(t * 3) * 2 }, { x: -24, y: 8 }], col);
-    P.ellipse(0, 4 + breath, 26, 22, col);
-    P.save();
-    P.translate(-2, 2);
-    P.rotate(-flap);
-    P.ellipse(-4, 2, 14, 9, baby ? '#f5c13a' : '#e8e1cd');
-    P.restore();
-    P.save();
-    P.translate(22 + look * 3, -18 + breath + active * 3);
-    P.circle(0, 0, 13, col);
-    if (baby) P.line(-2, -12, 1, -18, col, 3);
-    const open = fear * 6;
-    P.poly([{ x: 9, y: -3 }, { x: 22, y: 0 - open * 0.3 }, { x: 9, y: 3 }], '#ff9d2e');
-    if (open > 0.5) {
-      P.poly([{ x: 9, y: 3 }, { x: 20, y: 4 + open }, { x: 9, y: 6 }], '#e07d1a');
-      P.poly([{ x: 10, y: 3 }, { x: 19, y: 3.5 + open * 0.7 }, { x: 10, y: 5 }], '#3b1c24');
-    }
-    eye(4, -4);
-    P.restore();
-  } else if (k === 'sloth') {
-    const climbing = state === 'climb' || state === 'throw';
-    P.ellipse(0, 4 + breath * 1.5, 31, 27, col);
-    for (const x of [-14, 12]) P.rect(x - 7, 26, 14, 10 - Math.max(0, step) * 3, '#7d6347', 4);
-    // Long arms with pale claws, in front of the body: hugging itself when asleep,
-    // reaching up when it climbs or throws, swinging when it runs.
-    for (const [x, d] of [[-14, 1], [10, -1]] as const) {
-      const hand = climbing
-        ? { x: x + d * 4, y: -24 - step * d * 8 }
-        : running
-          ? { x: x + d * 8 + step * d * 6, y: 24 }
-          : { x: x + d * 16, y: 16 + breath };
-      P.line(x, -2, hand.x, hand.y, '#7d6347', 9);
-      for (const c of [-3, 0, 3]) P.line(hand.x + c, hand.y, hand.x + c + d * 3, hand.y + 5, '#efe2c4', 1.6);
-    }
-    P.save();
-    P.translate(29 + look * 3, -11 + breath);
-    P.rotate(asleep ? 0.18 : 0);
-    P.circle(0, 0, 18, col);
-    P.ellipse(3, 1, 13, 10, '#e2cfae');
-    P.ellipse(-2, -1, 5, 3.4, '#4a3a2c');
-    P.ellipse(9, -1, 5, 3.4, '#4a3a2c');
-    eye(-2, -1);
-    eye(9, -1);
-    P.circle(4, 5, 2.4, '#3a2a1e');
-    if (asleep) P.line(1, 10, 6, 10, '#3a2a1e', 1.4);
-    mouth(4, 10, 5, 6);
-    P.restore();
-    if (asleep) {
-      // Three z's drift up and out to the side of the sleeping head, clear of its label.
-      for (let i = 0; i < 3; i++) {
-        const z = (t * 0.5 + i / 3) % 1;
-        P.text('z', 50 + z * 26, -14 - z * 16, 12 + z * 8, C.muted, 'center');
-      }
-    }
+    const baby = k === 'duckling',
+      fill = baby ? '#efce76' : cream;
+    cut(
+      [
+        [-14, 22],
+        [-16 + gait, 31],
+        [-3 + gait, 32],
+        [0, 23],
+        [10, 23],
+        [9 - gait, 31],
+        [23 - gait, 31],
+        [16, 21],
+      ],
+      '#dc9951'
+    );
+    cut(
+      [
+        [-22, -1],
+        [-34, -12],
+        [-30, 7],
+        [-25, 17],
+        [-10, 26],
+        [12, 23],
+        [26, 12],
+        [30, -4],
+        [36, -14],
+        [34, -25],
+        [24, -32],
+        [13, -29],
+        [8, -19],
+        [11, -9],
+        [-7, -12],
+      ],
+      fill
+    );
+    cut(
+      [
+        [32, -22],
+        [47, -17],
+        [45, -12],
+        [32, -12],
+      ],
+      '#df9a49'
+    );
+    P.polyline(
+      [
+        { x: -17, y: 0 },
+        { x: -9, y: 10 },
+        { x: 2, y: 11 },
+        { x: 9, y: 4 },
+      ],
+      2,
+      baby ? '#bd914e' : '#baaa89'
+    );
+    eye(27 + look, -23);
   } else if (k === 'gorilla') {
-    // Drumming on a hard bump (in a replay the bump shows as bracing).
-    const drumming = activity === 'drum' || activity === 'brace';
-    for (const [x, d] of [[-27, 1], [-9, -1]] as const) P.rect(x - 9, 24, 18, 20 - Math.max(0, step * d) * 3, col, 6);
-    P.line(-30, -6, -36 + step * 3, 38, '#3a3541', 14);
-    P.circle(-8, 2 + breath, 34, col);
-    P.ellipse(4, 8 + breath, 17, 19, '#7d726e');
-    if (drumming) {
-      // Fists beat the chest in turn.
-      const left = Math.sin(t * 30) > 0;
-      for (const [x, up] of [[-3, left], [12, !left]] as const) {
-        const y = up ? -2 : 8;
-        P.line(x - 16, -10, x, y, col, 13);
-        P.circle(x, y, 7, '#3a3541');
+    const drum = activity === 'drum' || activity === 'brace';
+    cut(
+      [
+        [-39, 10],
+        [-44, -12],
+        [-35, -28],
+        [-12, -35],
+        [7, -32],
+        [11, -46],
+        [26, -52],
+        [39, -45],
+        [43, -30],
+        [37, -17],
+        [31, -9],
+        [39, 8],
+        [43, 39],
+        [30, 44],
+        [22, 34],
+        [16, 15],
+        [7, 25],
+        [1, 43],
+        [-15, 44],
+        [-20, 25],
+        [-27, 28],
+        [-29, 44],
+        [-45, 44],
+      ],
+      '#5d565b'
+    );
+    cut(
+      [
+        [-16, -15],
+        [2, -21],
+        [18, -9],
+        [15, 15],
+        [-3, 20],
+        [-18, 8],
+      ],
+      '#8f8175',
+      null
+    );
+    cut(
+      [
+        [20, -40],
+        [34, -39],
+        [39, -29],
+        [34, -21],
+        [20, -22],
+        [14, -30],
+      ],
+      '#aa9985',
+      null
+    );
+    eye(29 + look, -32);
+    P.ellipse(36, -26, 3, 2, INK);
+    if (drum)
+      for (const side of [-1, 1]) {
+        const y = Math.sin(t * 30 + (side * Math.PI) / 2) * 6;
+        cut(
+          [
+            [-24 * side, -13],
+            [-30 * side, 0],
+            [-10 * side, 12 + y],
+            [1 * side, 7 + y],
+            [-2 * side, y],
+          ],
+          '#5d565b'
+        );
       }
-    } else {
-      // Down on its knuckles.
-      P.line(24, -8, 33 + step * 3, 36, col, 15);
-      P.ellipse(34 + step * 3, 40, 9, 5, '#3a3541');
-    }
-    P.save();
-    P.translate(22 + look * 3, -30 + breath + active * 2);
-    P.circle(-3, -12, 12, col);
-    P.circle(0, 0, 19, col);
-    P.ellipse(6, 3, 12, 11, '#8b7f7a');
-    P.line(-3, -6, 15, -6, '#2c2830', 4);
-    eye(3, -1);
-    eye(11, -1);
-    P.ellipse(8, 6, 4, 2.4, '#2c2830');
-    mouth(8, 12, 6, 6);
-    P.restore();
   } else if (k === 'goose') {
-    const flap = dancing ? Math.sin(beat * 2) * 0.6 : activity === 'brace' || fear > 0.5 ? Math.sin(t * 24) * 0.9 : 0;
-    for (const [x, d] of [[0, 1], [12, -1]] as const) {
-      P.rect(x - 6 + step * d * 3, 31 - Math.max(0, step * d) * 3, 14, 6, '#ff9a2e', 3);
-    }
-    P.poly([{ x: -24, y: 2 }, { x: -38, y: -8 + Math.sin(t * 3) * 2 }, { x: -26, y: 14 }], col);
-    P.ellipse(2, 11 + breath, 30, 20, col);
+    const dip = activity === 'peck' ? active * 8 : 0;
+    cut(
+      [
+        [-18, 27],
+        [-12 + gait, 36],
+        [2 + gait, 36],
+        [2, 29],
+        [12, 27],
+        [12 - gait, 36],
+        [25 - gait, 36],
+        [19, 25],
+      ],
+      '#dd9c51'
+    );
+    cut(
+      [
+        [-25, 3],
+        [-38, -7],
+        [-33, 14],
+        [-18, 28],
+        [6, 31],
+        [23, 22],
+        [29, 5],
+        [29, -24 + dip],
+        [36, -30 + dip],
+        [37, -39 + dip],
+        [28, -45 + dip],
+        [18, -41 + dip],
+        [18, -27 + dip],
+        [16, 3],
+        [-3, -7],
+        [-19, -5],
+      ],
+      cream
+    );
+    cut(
+      [
+        [35, -39 + dip],
+        [48, -34 + dip],
+        [47, -29 + dip],
+        [35, -30 + dip],
+      ],
+      '#e0a050'
+    );
+    const flap = dancing
+      ? Math.sin(beat * 2) * 0.6
+      : activity === 'brace' || fear > 0.5
+        ? Math.sin(t * 24) * 0.9
+        : 0;
     P.save();
     P.translate(-2, 4);
     P.rotate(-flap);
-    P.ellipse(-4, 2, 18, 10, '#d9d6cc');
+    cut(
+      [
+        [-18, -4],
+        [-15, 10],
+        [-2, 17],
+        [14, 12],
+        [17, 3],
+      ],
+      '#e0d5be',
+      null
+    );
     P.restore();
-    // The long neck dips when it pecks.
-    const dip = activity === 'peck' ? active * 8 : 0;
-    P.line(21, 6, 25 + look * 2 + dip * 0.6, -30 + dip, col, 9);
-    P.save();
-    P.translate(27 + look * 3 + dip * 0.6, -34 + breath + dip);
-    P.circle(0, 0, 10, col);
-    const open = fear * 6;
-    P.poly([{ x: 7, y: -3 }, { x: 19, y: 0 - open * 0.3 }, { x: 7, y: 3 }], '#ff9a2e');
-    if (open > 0.5) {
-      P.poly([{ x: 7, y: 3 }, { x: 17, y: 4 + open }, { x: 7, y: 6 }], '#e07d1a');
-      P.poly([{ x: 8, y: 3 }, { x: 16, y: 3.5 + open * 0.7 }, { x: 8, y: 5 }], '#3b1c24');
-    }
-    eye(3, -3);
-    P.restore();
+    eye(29 + look, -37 + dip);
   } else if (k === 'cat') {
-    // Scared, the back arches and the tail puffs up.
     const arch = Math.max(fear, activity === 'brace' ? 0.6 : 0);
-    const sway = Math.sin(t * 1.5) * 4;
-    P.polyline([{ x: -23, y: 4 }, { x: -36, y: -8 + Math.sin(t * 2) * 3 }, { x: -32 + sway, y: -30 - arch * 10 }], 6 + arch * 5, col);
-    for (const [x, d] of [[-15, 1], [-5, -1], [9, 1], [19, -1]] as const) {
-      P.rect(x - 3, 17 - arch * 4, 6, 11 + arch * 4 - Math.max(0, step * d) * 2, col, 3);
-    }
-    P.ellipse(-1, 7 - arch * 6 + breath * 0.5, 25, 11 + arch * 4, col);
-    for (const x of [-12, -2, 8]) P.line(x, -2 - arch * 8, x + 2, 6 - arch * 6, '#c47a35', 2);
-    P.save();
-    P.translate(26 + look * 3, -6 + breath * 0.5 + (activity === 'groom' ? active * 4 : 0));
-    P.circle(0, 0, 13, col);
-    P.poly([{ x: -10, y: -6 }, { x: -7, y: -19 }, { x: -1, y: -10 }], col);
-    P.poly([{ x: 3, y: -10 }, { x: 9, y: -19 }, { x: 11, y: -5 }], col);
-    eye(0, -2);
-    eye(7, -2);
-    P.circle(10, 3, 1.8, '#c4566c');
-    mouth(9, 7, 4, 5);
-    for (const d of [-1, 1]) P.line(10, 3 + d, 22, 1 + d * 4, '#7a5b3f', 0.8);
-    P.restore();
+    P.polyline(
+      [
+        { x: -24, y: 6 },
+        { x: -37, y: -6 },
+        { x: -33 + Math.sin(t * 1.5) * 4, y: -28 - arch * 10 },
+      ],
+      6 + arch * 3,
+      '#d99f63'
+    );
+    cut(
+      [
+        [-24, 18],
+        [-28, 6],
+        [-20, -4 - arch * 6],
+        [3, -6 - arch * 6],
+        [17, -2],
+        [15, -21],
+        [24, -13],
+        [34, -23],
+        [40, -6],
+        [39, 5],
+        [31, 12],
+        [28, 27],
+        [18, 28],
+        [16, 18],
+        [-11, 19],
+        [-13, 28],
+        [-24, 28],
+      ],
+      '#e1ae72'
+    );
+    cut(
+      [
+        [20, -18],
+        [23, -15],
+        [20, -12],
+      ],
+      pink,
+      null
+    );
+    cut(
+      [
+        [33, -18],
+        [36, -9],
+        [31, -11],
+      ],
+      pink,
+      null
+    );
+    for (const x of [-12, 0])
+      P.line(x, -2 - arch * 6, x + 2, 5 - arch * 4, '#b77c48', 2);
+    eye(30 + look, -4);
+    P.circle(39, 3, 2, '#b87669');
+    if (activity === 'groom') P.line(18, 16, 30, 7 + active * 3, '#bd8b57', 5);
   } else if (k === 'tortoise') {
-    for (const x of [-22, 23]) P.rect(x - 9, 21, 18, 24 - Math.max(0, step) * 3, col, 5);
-    P.circle(43 + step * 4 + active * 7, 12, 14, col);
-    eye(48 + step * 4 + active * 7, 8);
-    mouth(52 + step * 4 + active * 7, 17, 5, 5);
-    P.ellipse(0, 0, 36, 30, '#758e53');
-    P.circle(0, 0, 22, null, '#536b3f');
-    P.line(-29, 2, 29, 2, '#536b3f', 3);
+    cut(
+      [
+        [-28, 18],
+        [-29 + gait, 43],
+        [-14 + gait, 44],
+        [-10, 23],
+        [15, 24],
+        [19 - gait, 44],
+        [33 - gait, 43],
+        [30, 23],
+        [45, 24],
+        [57, 17],
+        [57, 4],
+        [48, -3],
+        [36, 3],
+        [26, 13],
+      ],
+      '#97ad73'
+    );
+    cut(
+      [
+        [-38, 16],
+        [-35, -8],
+        [-23, -24],
+        [-7, -31],
+        [12, -29],
+        [28, -17],
+        [37, 2],
+        [36, 22],
+        [-30, 25],
+      ],
+      '#7e955c'
+    );
+    cut(
+      [
+        [-23, 1],
+        [-16, -13],
+        [0, -18],
+        [17, -10],
+        [23, 7],
+        [8, 14],
+        [-10, 12],
+      ],
+      '#96aa6b',
+      null
+    );
+    P.line(-32, 20, 32, 19, '#596f43', 2);
+    eye(49 + look, 8);
+  } else if (k === 'sloth') {
+    cut(
+      [
+        [-26, 24],
+        [-27, 35],
+        [-11, 36],
+        [-7, 28],
+        [10, 28],
+        [12, 36],
+        [27, 35],
+        [25, 20],
+        [31, 3],
+        [43, -1],
+        [48, -13],
+        [43, -25],
+        [29, -31],
+        [15, -26],
+        [0, -28],
+        [-20, -18],
+        [-31, 1],
+      ],
+      '#ac9470'
+    );
+    cut(
+      [
+        [21, -24],
+        [36, -25],
+        [43, -17],
+        [39, -5],
+        [24, -3],
+        [15, -10],
+      ],
+      '#e0cda8',
+      null
+    );
+    cut(
+      [
+        [19, -16],
+        [26, -19],
+        [28, -13],
+        [23, -9],
+      ],
+      '#705b45',
+      null
+    );
+    cut(
+      [
+        [32, -19],
+        [39, -15],
+        [35, -9],
+        [30, -13],
+      ],
+      '#705b45',
+      null
+    );
+    eye(24, -13);
+    eye(34, -13);
+    P.circle(31, -5, 2.3, INK);
+    const armY =
+      state === 'climb' || state === 'throw' ? -25 - active * 15 : 23;
+    P.polyline(
+      [
+        { x: -14, y: -5 },
+        { x: -20, y: 13 },
+        { x: 2 + gait, y: armY },
+      ],
+      10,
+      '#806a50'
+    );
+    P.line(0 + gait, armY, 5 + gait, armY + 3, cream, 2);
   }
   P.restore();
   if (dancing) {
@@ -885,8 +1572,14 @@ export function drawAnimal(P: Painter, b: Body): void {
     const alpha = P.alpha;
     for (const i of [0, 1]) {
       const phase = (dt * 0.8 + i * 0.5) % 1;
-      const x = b.position.x + (i ? 1 : -1) * (half + 6 * f) + Math.sin(phase * 6) * 4 * f;
-      const y = b.bounds.min.y + (b.bounds.max.y - b.bounds.min.y) * 0.35 - phase * 30 * f;
+      const x =
+        b.position.x +
+        (i ? 1 : -1) * (half + 6 * f) +
+        Math.sin(phase * 6) * 4 * f;
+      const y =
+        b.bounds.min.y +
+        (b.bounds.max.y - b.bounds.min.y) * 0.35 -
+        phase * 30 * f;
       P.alpha = alpha * (1 - phase);
       P.text(i ? '♫' : '♪', x, y, size, C.gold, 'center');
     }
