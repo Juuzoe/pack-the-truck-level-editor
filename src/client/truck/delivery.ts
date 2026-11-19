@@ -577,26 +577,31 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       ...(job.mission ? { precious: job.mission.piece } : {}),
     };
     const SEEDS = 8;
-    let best = { seed: 1, value: -1 };
     let packed = 0;
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      packed = autoPack(input, seed);
+    /** Packs one layout variant and rates it once it has settled. */
+    const layout = (seed: number, withBonus: boolean) => {
+      packed = autoPack(withBonus ? input : { ...input, optional: [] }, seed);
       for (let i = 0; i < 90; i++) world.step(STEP_MS);
-      const stable = ed.bodies.filter(settledIn);
+      const settled = ed.bodies.filter((b) => required(b) && settledIn(b)).length;
       // Required pieces the delivery can start with count most: on board (one that falls off
       // goes back to the cargo list) and under the load limit. Then the ones fully settled.
       const aboard = ed.bodies.filter((b) => required(b) && !fellOff(b) && b.bounds.min.y >= oy - ch - 3 * f).length;
-      const value = aboard * 100 + stable.filter(required).length * 10 + (stable.length - stable.filter(required).length);
+      return { value: aboard * 100 + settled, done: packed >= total && settled === total };
+    };
+    // The required load first: a heavy bonus dropped on top can shake a good layout apart.
+    let best = { seed: 1, value: -1 };
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const { value, done } = layout(seed, false);
       if (value > best.value) best = { seed, value };
-      if (packed >= total && stable.length === ed.bodies.length && stable.filter(required).length === total) {
-        best = { seed, value: Infinity };
-        break;
-      }
+      if (done) break;
     }
-    if (best.value !== Infinity) {
-      packed = autoPack(input, best.seed);
-      for (let i = 0; i < 90; i++) world.step(STEP_MS);
-    }
+    // Then the bonus on the chosen layout, unless it makes the required load worse.
+    if (layout(best.seed, true).value < best.value) layout(best.seed, false);
+    // An optional bonus that didn't settle inside the bed (perched above the load limit, say)
+    // would stop the delivery from starting: it goes back to the cargo list instead.
+    const loose = ed.bodies.filter((b) => !required(b) && !settledIn(b));
+    for (const b of loose) ed.returnItem(b);
+    if (loose.length) for (let i = 0; i < 30; i++) world.step(STEP_MS);
     update();
     hud.say(
       packed < total || ed.bodies.filter(required).filter(settledIn).length < total

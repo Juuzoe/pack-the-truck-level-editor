@@ -174,28 +174,28 @@ export const JOBS: readonly Job[] = [
     w: 275,
     h: 95,
     roof: true,
-    cargo: [cartons(5, 0.52), mediums(2, 0.7), furniture('longcrate', 3, 0.8), furniture('rug', 2, 0.7)],
+    // Deliveries 9 to 12 carry dense loads; these sizes are the largest Auto-pack still fits.
+    cargo: [cartons(5, 0.44), mediums(2, 0.7), furniture('longcrate', 3, 0.72), furniture('rug', 2, 0.7)],
   },
   {
     name: 'Short tall box truck',
     w: 165,
     h: 185,
     roof: true,
-    cargo: [cartons(5), suitcases(3, 0.62), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.65)],
+    cargo: [cartons(5, 0.43), suitcases(3, 0.53), furniture('wardrobe', 1, 0.75), furniture('ladder', 1, 0.7), furniture('basket', 2, 0.55)],
   },
   {
     name: 'Long open flatbed', glue: 2,
     w: 390,
     h: 105,
-    // Two full-size bicycles never fitted the open bed beside the rest: smaller ones do.
-    cargo: [cartons(6, 0.6), furniture('barrel', 4, 0.75), furniture('bicycle', 2, 0.75), furniture('bench', 2, 0.8), suitcases(2, 0.68)],
+    cargo: [cartons(6, 0.51), furniture('barrel', 4, 0.64), furniture('bicycle', 2, 0.6), furniture('bench', 2, 0.68), suitcases(2, 0.58)],
   },
   {
     name: 'Workshop shuffle',
     w: 315,
     h: 140,
     roof: true,
-    cargo: [cartons(5, 0.55), furniture('longcrate', 3, 0.9), furniture('bicycle', 1, 0.9), furniture('barrel', 2, 0.8), furniture('ladder', 1, 0.75), suitcases(2, 0.62)],
+    cargo: [cartons(5, 0.42), furniture('longcrate', 3, 0.77), furniture('bicycle', 1, 0.9), furniture('barrel', 2, 0.8), furniture('ladder', 1, 0.75), suitcases(2, 0.48)],
   },
   {
     // Added at the end so the earlier levels keep their numbers, trucks and leaderboards.
