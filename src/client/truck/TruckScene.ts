@@ -2,14 +2,15 @@ import * as Phaser from 'phaser';
 import { dailyLevel, dayOf } from '../../shared/daily';
 import { levelIndex } from '../../shared/levels';
 import { bindMatter, type Vec } from './core';
-import { createDelivery, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
+import { bedFor, createDelivery, moveLoad, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
 import * as hud from './hud';
 import { closeLeaderboard } from './leaderboard';
 import { Painter } from './painter';
 
 /** The play area in game units (the prototype's 1000×680 desktop or 600×810 phone layout) and the pixel ratio. */
 export type View = { W: number; H: number; dpr: number };
-type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch };
+/** `quiet` marks a rebuild for a new screen shape while packing. */
+type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch; quiet?: boolean };
 
 const STEP_MS = 1000 / 60;
 /** Keys that also work while focus is on the page rather than the truck. */
@@ -21,6 +22,12 @@ export class TruckScene extends Phaser.Scene {
   private level = 0;
   private acc = 0;
   private readonly visible: Bounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  /**
+   * The layout the running delivery was built in. The view changes the moment the screen
+   * crosses between the phone and desktop layouts; a drive, its count, the result or a
+   * replay carry on in this one, framed to fit, until the next restart.
+   */
+  private built: View = { W: 0, H: 0, dpr: 1 };
 
   constructor(private readonly view: View) {
     super('truck');
@@ -31,7 +38,7 @@ export class TruckScene extends Phaser.Scene {
    * the canvas reaches past it so the scenery can be drawn out to the edges.
    */
   private fit(): void {
-    const { W, H } = this.view;
+    const { W, H } = this.built;
     const pw = this.scale.width;
     const ph = this.scale.height;
     // Device pixels per game unit. The canvas is sized in device pixels, so this includes the pixel ratio.
@@ -42,8 +49,18 @@ export class TruckScene extends Phaser.Scene {
     Object.assign(this.visible, { x0, y0, x1: W - x0, y1: H - y0 });
   }
 
+  /**
+   * A load placed in the layout this delivery was built in, moved to the same spots in the
+   * current one. Loads only ever come back to the level they were packed for.
+   */
+  private carry(load: Placement[]): Placement[] {
+    const { built, view } = this;
+    return moveLoad(load, bedFor(built.W, built.H, this.level), bedFor(view.W, view.H, this.level));
+  }
+
   create(data: SceneData): void {
-    const { W, H, dpr } = this.view;
+    this.built = { ...this.view };
+    const { W, H, dpr } = this.built;
     // The game opens on the delivery of the day, the one the home screen shows.
     this.level = levelIndex(data.level ?? dailyLevel(dayOf(Date.now())));
     this.acc = 0;
@@ -64,8 +81,13 @@ export class TruckScene extends Phaser.Scene {
 
     const truckLayer = this.add.container(0, 0).setDepth(2);
     this.state = { sim: false, tick: 0, phase: 'plan', pointerDown: false };
+    // A load or a replay's way back to packing is kept in place if the layout changed meanwhile.
     const restart = (level: number, blueprint?: Placement[], watch?: Watch) =>
-      this.scene.restart({ level, ...(blueprint ? { blueprint } : {}), ...(watch ? { watch } : {}) });
+      this.scene.restart({
+        level,
+        ...(blueprint ? { blueprint: this.carry(blueprint) } : {}),
+        ...(watch ? { watch: watch.back ? { ...watch, back: this.carry(watch.back) } : watch } : {}),
+      });
     this.delivery = createDelivery(
       {
         world,
@@ -82,7 +104,8 @@ export class TruckScene extends Phaser.Scene {
         restart,
       },
       data.blueprint,
-      data.watch
+      data.watch,
+      data.quiet
     );
     hud.bindNav({
       restart: () => restart(this.level),
@@ -137,9 +160,20 @@ export class TruckScene extends Phaser.Scene {
     });
   }
 
-  /** Restarts the current delivery after the canvas layout changes. */
+  /**
+   * After the screen crosses between the phone and desktop layouts. While packing, the
+   * delivery is rebuilt in the new layout with the load where the player left it. Anything
+   * later (the drive, the count, the result, a replay) would be lost to a rebuild, so it
+   * carries on in the old layout, framed to fit, and the next restart switches.
+   */
   relayout(): void {
-    this.scene.restart({ level: this.level });
+    const { built, view } = this;
+    const load = built.W === view.W && built.H === view.H && built.dpr === view.dpr ? null : this.delivery.packing();
+    if (!load) {
+      this.fit();
+      return;
+    }
+    this.scene.restart({ level: this.level, blueprint: this.carry(load), quiet: true });
   }
 
   override update(_time: number, delta: number): void {

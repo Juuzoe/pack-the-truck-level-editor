@@ -147,6 +147,8 @@ export type Delivery = {
   /** Returns true when the key was used. */
   key: (k: string, fine: boolean) => boolean;
   showLeaderboard: () => void;
+  /** The load in the truck while the player is packing, or null in any other phase. */
+  packing: () => Placement[] | null;
   /** Stops late network replies from touching the page after a restart. */
   dispose: () => void;
 };
@@ -277,14 +279,9 @@ type Puff = {
  * bumpy road. The physics and tuning are the "Pack the Truck" prototype's. With `watch`,
  * it plays back a recorded ride instead.
  */
-export function createDelivery(
-  env: Env,
-  savedLoad?: Placement[],
-  watch?: Watch
-): Delivery {
-  const { world, W, H, visible: view, state: st, level } = env;
+/** Where a level's bed sits in a play area of W by H, and the scale everything is built at. */
+export function bedFor(W: number, H: number, level: number): Bed {
   const job = jobAt(level);
-  const gravity = world.localWorld.gravity;
   const f = Math.min(2.2, (W - 70) / (job.w + 125));
   const cw = job.w * f;
   const ch = job.h * f;
@@ -292,9 +289,33 @@ export function createDelivery(
   // Leave a strip of road and grass under the wheels on big layouts, where the truck is
   // drawn large. Only where the bed sits on screen changes, not the physics.
   const oy = Math.min(H * 0.74, H - 100 * f);
-  const left = ox - cw / 2;
-  const right = ox + cw / 2;
-  const bed: Bed = { f, cw, ch, ox, oy, left, right };
+  return { f, cw, ch, ox, oy, left: ox - cw / 2, right: ox + cw / 2 };
+}
+
+/**
+ * A load saved in one layout, moved to the same spots in another: each piece keeps its place
+ * relative to the back of the bed and its floor, in bed units. Glue patches move the same way.
+ */
+export function moveLoad(load: Placement[], from: Bed, to: Bed): Placement[] {
+  if (from.f === to.f && from.left === to.left && from.oy === to.oy) return load;
+  return load.map((o) => ({
+    ...o,
+    p: { x: to.left + ((o.p.x - from.left) / from.f) * to.f, y: to.oy + ((o.p.y - from.oy) / from.f) * to.f },
+  }));
+}
+
+export function createDelivery(
+  env: Env,
+  savedLoad?: Placement[],
+  watch?: Watch,
+  /** Rebuilt for a new screen shape mid-packing: no new message, and no route preview. */
+  quiet = false
+): Delivery {
+  const { world, W, H, visible: view, state: st, level } = env;
+  const job = jobAt(level);
+  const gravity = world.localWorld.gravity;
+  const bed = bedFor(W, H, level);
+  const { f, cw, ch, ox, oy, left, right } = bed;
   gravity.x = 0;
   gravity.y = 1;
   gravity.scale = 0.001 * f;
@@ -2714,7 +2735,9 @@ export function createDelivery(
     // Restored first, so the Glue button counts the coatings that came back with the load.
     if (savedLoad) restore(savedLoad);
     planControls();
-    if (savedLoad) {
+    if (quiet) {
+      // Only the screen changed shape: the load is where the player left it.
+    } else if (savedLoad) {
       hud.say('Your last load is back. Adjust it or start the delivery again.');
     } else {
       hud.say('Pick a piece, then tap inside the truck to place it.');
@@ -2769,6 +2792,7 @@ export function createDelivery(
       return !gelMode && ed.key(k, fine);
     },
     showLeaderboard: showBoard,
+    packing: () => (st.phase === 'plan' && !watching ? save() : null),
     dispose: () => {
       disposed = true;
       closePreview();
