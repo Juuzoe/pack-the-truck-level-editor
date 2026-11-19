@@ -57,6 +57,8 @@ export class Editor {
   held: Body | null = null;
   private chosen: string;
   private old: { p: Vec; a: number; wasStatic: boolean } | null = null;
+  /** Where the pointer was last seen over the truck, for R and Q on the piece under it. */
+  private pointer: Vec | null = null;
   private readonly inv: Inventory;
 
   constructor(private readonly o: EditorOptions) {
@@ -163,6 +165,7 @@ export class Editor {
   }
 
   move(p: Vec): void {
+    this.pointer = p;
     const b = this.held;
     if (b && this.o.pointerDown()) M.Body.setPosition(b, M.Vector.add(p, meta(b).offset ?? { x: 0, y: 0 }));
   }
@@ -207,7 +210,13 @@ export class Editor {
     return ok;
   }
 
-  rotate(delta: number): void {
+  /**
+   * Turns the held or selected piece. From the keyboard (`underPointer`), a piece under the
+   * mouse is turned instead, so R works on whatever you point at without clicking it first.
+   */
+  rotate(delta: number, underPointer = false): void {
+    const hovered = underPointer && this.pointer ? bodyAt(this.pointer, this.bodies) : undefined;
+    if (!this.held && hovered) this.selected = hovered;
     const s = this.selected;
     if (!s || !this.o.isPlanning()) {
       say('Select a piece in the truck first.');
@@ -260,11 +269,11 @@ export class Editor {
     switch (k) {
       case 'q':
       case 'Q':
-        this.rotate(fine ? -FINE_ROTATE : -ROTATE_STEP);
+        this.rotate(fine ? -FINE_ROTATE : -ROTATE_STEP, true);
         return true;
       case 'r':
       case 'R':
-        this.rotate(fine ? FINE_ROTATE : ROTATE_STEP);
+        this.rotate(fine ? FINE_ROTATE : ROTATE_STEP, true);
         return true;
       case 'Delete':
       case 'Backspace':
@@ -311,6 +320,7 @@ export class Editor {
   }
 
   private keyMove(dx: number, dy: number): boolean {
+    this.pointer = null;
     if (!this.held) {
       if (!this.selected) return false;
       this.lift(this.selected, { x: 0, y: 0 });
@@ -340,6 +350,8 @@ export class Editor {
   }
 
   private cycle(dir: number): boolean {
+    // Choosing by keyboard wins over wherever the mouse was left.
+    this.pointer = null;
     if (this.held) return true;
     if (!this.bodies.length) {
       say('The truck is empty.');

@@ -213,13 +213,14 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     itemStart: number;
     awarded: boolean;
     /** Pieces already counted, with when their label started to fade. */
-    shown: { body: Body; at: number }[];
+    shown: { body: Body; at: number; small: boolean }[];
     smallTotal: number;
   } | null = null;
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /**
-   * The rhythm of the count: the small pieces tick past together within about a second, then
-   * each big one gets its own turn after a half-second pause, the biggest counted slowest.
+   * The rhythm of the count: the small pieces tick past one every 0.2 s, long enough for each
+   * label to clear before the next, then each big one gets its own turn after a short pause,
+   * the biggest counted slowest.
    */
   function countBeats(items: Body[]): Beat[] {
     const sorted = [...items].sort((a, b) => pointsFor(a) - pointsFor(b));
@@ -230,7 +231,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
     const isSmall = (b: Body) => pointsFor(b) <= Math.max(150, typical * 1.5);
     const small = sorted.filter(isSmall);
     const big = sorted.filter((b) => !isSmall(b));
-    const quick = small.length ? Math.min(220, 1000 / small.length) : 0;
+    const quick = 200;
     const low = Math.min(...big.map(pointsFor));
     const high = Math.max(...big.map(pointsFor));
     return [
@@ -238,7 +239,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       ...big.map((body) => ({
         body,
         ms: 450 + 650 * (high > low ? (pointsFor(body) - low) / (high - low) : 1),
-        pause: 500,
+        pause: 350,
         small: false,
       })),
     ];
@@ -287,9 +288,10 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
   function drawScoring(P: Painter): void {
     if (!scoring || st.phase !== 'tally') return;
     const now = performance.now();
-    // Labels of pieces just counted fade out where they were, so a quick run reads as a ripple.
+    // Labels of pieces just counted fade out where they were. A small piece's label goes
+    // quickly, so it never stacks on top of the next one's.
     for (const s of scoring.shown) {
-      const fade = 1 - (now - s.at) / 500;
+      const fade = 1 - (now - s.at) / (s.small ? 150 : 400);
       if (fade <= 0) continue;
       P.alpha = fade;
       scoreLabel(P, s.body, 1);
@@ -324,7 +326,7 @@ export function createDelivery(env: Env, savedLoad?: Placement[], watch?: Watch)
       }
     }
     if (t >= 1) {
-      scoring.shown.push({ body: b, at: now });
+      scoring.shown.push({ body: b, at: now, small: beat.small });
       scoring.index++;
       scoring.itemStart = now + (scoring.beats[scoring.index]?.pause ?? 0);
       scoring.awarded = false;

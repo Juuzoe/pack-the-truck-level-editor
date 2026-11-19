@@ -12,7 +12,7 @@ Delivered pieces score by their size multiplied by remaining condition. At the e
 
 ## Playing
 
-In the Reddit feed the post shows a small splash card, and the game opens full screen from it. Pick a piece, tap inside the truck to place it, and drag any loaded piece to move it. R turns the selected piece a quarter turn to the right and Q to the left (with Shift, a small step), and a right-click or Delete takes it back out. A piece that has settled stays put while you think. Auto-pack lays long pieces flat, keeps cargo off the animals and, where it can, off fragile pieces, and of the layouts that fit it keeps the one with the least stacked high by the open back.
+In the Reddit feed the post shows a small splash card, and the game opens full screen from it. Pick a piece, tap inside the truck to place it, and drag any loaded piece to move it. R turns the piece under the pointer (or the selected one) a quarter turn to the right and Q to the left (with Shift, a small step), in any keyboard layout, and a right-click or Delete takes it back out. A piece that has settled stays put while you think. Auto-pack lays long pieces flat, keeps cargo off the animals and, where it can, off fragile pieces, and of the layouts that fit it keeps the one with the least stacked high by the open back.
 
 The game also works from the keyboard alone. Focus the truck, press Enter to place a piece, move it with the arrow keys (Shift for small steps), and press Enter again to drop it. Escape cancels, and [ and ] select pieces already loaded.
 

@@ -115,13 +115,17 @@ export class TruckScene extends Phaser.Scene {
     this.input.on('pointerupoutside', up);
     this.input.mouse?.disableContextMenu();
 
+    // Letter shortcuts go by the key's place on the keyboard, not the letter it types, so R,
+    // Q and G work in any layout (with a Russian layout the R key types "к").
+    const LETTERS: Record<string, string> = { KeyR: 'r', KeyQ: 'q', KeyG: 'g' };
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (document.querySelector('dialog[open]')) return;
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
-      if (t !== canvas && !PAGE_KEYS.has(e.key)) return;
-      if (this.delivery.key(e.key, e.shiftKey)) e.preventDefault();
+      const key = LETTERS[e.code] ?? e.key;
+      if (t !== canvas && !PAGE_KEYS.has(key)) return;
+      if (this.delivery.key(key, e.shiftKey)) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     this.events.once('shutdown', () => {
