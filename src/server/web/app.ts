@@ -59,7 +59,11 @@ export function createWebApp(store: Store | null): Hono {
   const app = new Hono().basePath('/api');
   app.notFound((c) => c.json(fail('There is nothing at this address.'), 404));
   if (!store) {
-    app.all('*', (c) => c.json(fail('The leaderboard is not set up on this site yet.'), 503));
+    const notYet = (c: Context) => c.json(fail('The leaderboard is not set up on this site yet.'), 503);
+    app.get('/leaderboard/:level', notYet);
+    app.get('/replay/:level/:username', notYet);
+    app.post('/score', notYet);
+    app.post('/comment', notYet);
     return app;
   }
   const api = gameApi({
