@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDaily, isScoreResponse } from './api.ts';
 import { DAY_MS, currentStreak, dailyLevel, dayOf, extendStreak, formatStreak, parseStreak, runDay } from './daily.ts';
-import { JOBS } from './levels.ts';
+import { JOBS, animalsOf } from './levels.ts';
 
 void test('a day changes at midnight UTC', () => {
   const day = 20_400;
@@ -70,4 +70,14 @@ void test('the daily answer is checked, and a score without one still passes', (
   assert.equal(isScoreResponse(score), true);
   assert.equal(isScoreResponse({ ...score, daily }), true);
   assert.equal(isScoreResponse({ ...score, daily: { ...daily, streak: null } }), false);
+});
+
+void test('every judging day of the hackathon brings an animal, with the petting zoo at the deadline', () => {
+  // The deadline is 8 December 2026 at 18:00 PT, already 9 December in UTC.
+  const deadline = dayOf(Date.UTC(2026, 11, 9));
+  assert.equal(JOBS[dailyLevel(deadline)]?.name, 'Petting zoo run');
+  for (let day = deadline; day <= dayOf(Date.UTC(2026, 11, 20)); day++) {
+    const job = JOBS[dailyLevel(day)];
+    assert.ok(job && animalsOf(job).length > 0, `${new Date(day * DAY_MS).toISOString().slice(0, 10)}: ${job?.name}`);
+  }
 });
