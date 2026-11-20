@@ -553,5 +553,10 @@
     }
   },
   "levels": {},
-  "glue": {}
+  "glue": {
+    "applications": 3,
+    "friction": 1.8,
+    "staticFriction": 5,
+    "radius": 5
+  }
 }
