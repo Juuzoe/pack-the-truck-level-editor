@@ -399,8 +399,43 @@ export function createDelivery(
     meta(b).tuning ?? itemSettings(meta(b).kind ?? 'carton');
   /** What a piece is made of: its cushioning, how much it carries and its debris. */
   const materialFor = (b: Body) => materialOf(meta(b).kind, meta(b).shape);
+  /**
+   * How an animal liked the ride, from what it went through on the road: how close it came to
+   * the open back, how long it spent scared, whether it was woken up or slid about. A rough
+   * ride costs up to 60% of its points, and it says so as it is counted at the depot.
+   */
+  const rideOf = (b: Body): { cut: number; quote: string } => {
+    const trip = meta(b).trip;
+    if (!trip) return { cut: 0, quote: 'Great ride!' };
+    const scared = trip.scared / Math.max(1, trip.ticks);
+    // What upset it, and how much each costs; the biggest one is what it says.
+    const upsets: [number, string][] = [];
+    // Bed units from the open back; below zero it hung over the edge.
+    if (trip.closest < 0) upsets.push([40, 'I was hanging off the back!']);
+    else if (trip.closest < 4) upsets.push([30, 'I nearly fell out!']);
+    else if (trip.closest < 8) upsets.push([20, 'Too close to the edge!']);
+    else if (trip.closest < 15) upsets.push([10, 'A bit close to the edge.']);
+    if (scared > 0.35) upsets.push([20, 'That was so scary!']);
+    else if (scared > 0.15) upsets.push([10, 'A bit scary, that.']);
+    if (trip.woke > 0) upsets.push([15, 'You woke me up!']);
+    if (trip.slid) upsets.push([5, 'Slippery floor!']);
+    const cut = Math.min(60, upsets.reduce((sum, [points]) => sum + points, 0));
+    const worst = upsets.sort((x, y) => y[0] - x[0])[0];
+    const quote =
+      !worst
+        ? trip.calm / Math.max(1, trip.ticks) > 0.5
+          ? 'Smooth ride!'
+          : 'Great ride!'
+        : cut >= 50
+          ? 'Never again!'
+          : worst[1];
+    return { cut, quote };
+  };
+  /** A piece's condition out of 100: its health, or for an animal, how it liked the ride. */
   const condition = (b: Body) =>
-    clamp(((meta(b).health ?? 100) / settingsFor(b).maxHealth) * 100, 0, 100);
+    meta(b).animal
+      ? 100 - rideOf(b).cut
+      : clamp(((meta(b).health ?? 100) / settingsFor(b).maxHealth) * 100, 0, 100);
   const pointsFor = (b: Body) =>
     piecePoints(condition(b), meta(b).basePoints ?? 100);
   const requiredMaximum = pieceDefs
@@ -465,11 +500,35 @@ export function createDelivery(
         : condition(b) >= 25
           ? '#ff995b'
           : '#f16b62';
-  /** The points label above a piece being counted; `pop` lifts it as it is awarded. */
+  /**
+   * The points label above a piece being counted; `pop` lifts it as it is awarded. An animal
+   * says what it thought of the ride in a speech bubble, then its full points and, after a
+   * rough ride, the cut in red, over the points it gives.
+   */
   function scoreLabel(P: Painter, b: Body, pop: number): void {
     const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
+    const size = (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f;
+    if (meta(b).animal) {
+      const ride = rideOf(b);
+      const small = 16 * f;
+      const sum = y - size - 2 * f;
+      if (ride.cut > 0) {
+        const full = String(meta(b).basePoints ?? 100);
+        const cut = ` −${ride.cut}%`;
+        const start = x - (measure(full, small) + measure(cut, small)) / 2;
+        P.text(full, start, sum, small, '#fff8ee', 'left', INK);
+        P.text(cut, start + measure(full, small), sum, small, '#f16b62', 'left', INK);
+      }
+      const quoteY = (ride.cut > 0 ? sum - small * 1.25 : sum) - 6 * f;
+      const width = measure(ride.quote, small) + 16 * f;
+      P.rect(x - width / 2 - 2 * f, quoteY - small * 1.05 - 2 * f, width + 4 * f, small * 1.6 + 4 * f, INK, 9 * f);
+      P.rect(x - width / 2, quoteY - small * 1.05, width, small * 1.6, '#fff8ee', 7 * f);
+      P.text(ride.quote, x, quoteY, small, INK, 'center');
+      P.text('+' + pointsFor(b), x, y, size, scoreColor(b), 'center', INK);
+      return;
+    }
     // An ink edge keeps the light colours readable over the sky and the depot.
-    P.text('+' + pointsFor(b), x, y, (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f, scoreColor(b), 'center', INK);
+    P.text('+' + pointsFor(b), x, y, size, scoreColor(b), 'center', INK);
     P.text(Math.round(condition(b)) + '% condition', x, y + 24 * f, 15 * f, scoreColor(b), 'center', INK);
   }
   function completeScoring(): void {
@@ -538,8 +597,14 @@ export function createDelivery(
       hud.status('Score ' + scoring.total, countedChip(counted, scoring.items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
       // The quick run of small pieces is announced once, when it ends.
       const next = scoring.beats[scoring.index + 1];
-      if (!beat.small) hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
-      else {
+      // An animal that didn't like the ride says so, with the cut it takes.
+      const ride = meta(b).animal ? rideOf(b) : null;
+      if (ride && ride.cut > 0) {
+        hud.say(`${ed.calledCap(b)}: “${ride.quote}” ${meta(b).basePoints ?? 100} points, less ${ride.cut}%, makes ${pointsFor(b)}.`);
+      }
+      if (!beat.small) {
+        if (!ride || ride.cut === 0) hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
+      } else {
         scoring.smallTotal += pointsFor(b);
         if (!next?.small) {
           const count = scoring.beats.filter((x) => x.small).length;
@@ -1279,8 +1344,6 @@ export function createDelivery(
 
   /** Lines for the result card that need no server, such as the close call. */
   let localLines: string[] = [];
-  /** Stars from the last result, to pick which result action leads. */
-  let lastStars = 0;
 
   /** "Close call: Toby the giraffe held on 3 pixels from the edge." Pixels are bed units. */
   function closeCall(arrived: Body[]): string[] {
@@ -1404,7 +1467,6 @@ export function createDelivery(
     // A completed mission is worth at least one star; a failed one at most one.
     const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
     // Say what the next star needs. What was lost and broken is listed under the photos.
-    lastStars = stars;
     const next = STAR_AT[earned];
     const starLine =
       next !== undefined && stars === earned
@@ -1424,7 +1486,7 @@ export function createDelivery(
         best: String(Math.max(points, previous?.points ?? 0)),
         note: improved && previous ? 'That’s a new personal best.' : '',
         stats: localLines,
-        actions: resultActions(result, { comment: false }),
+        actions: resultActions(),
       });
       void submit(result);
     };
@@ -1494,20 +1556,17 @@ export function createDelivery(
     hud.showTrip({ before: trip.before, after: trip.after, animals, losses: lossLines() });
   }
 
-  function resultActions(result: DeliveryResult, offer: { comment: boolean }): hud.Control[] {
-    // Three stars: moving on is the obvious next step. After the last delivery the next one
-    // is the first again, and the button says so.
-    const nailed = lastStars >= 3;
+  /**
+   * A yellow Leaderboard across the top, then a yellow Try again, which takes the focus, and a
+   * blue Next delivery. After the last delivery the next one is the first again, and the button
+   * says so. Today's delivery is on the home screen.
+   */
+  function resultActions(): hud.Control[] {
     const last = level === JOBS.length - 1;
     return [
-      { key: 'again', label: 'Try again', primary: !nailed, onClick: retry },
-      { key: 'next', label: last ? 'Back to delivery 1' : 'Next delivery', primary: nailed, onClick: () => env.restart(level + 1) },
-      // From any other delivery, the way back to the one that counts for today.
-      ...(daily === null && dailyLevel(today) !== (level + 1) % JOBS.length
-        ? [{ key: 'today', label: 'Today’s delivery', onClick: () => env.restart(dailyLevel(today)) }]
-        : []),
-      // The full leaderboard opens from under the chart, and from the header.
-      ...(offer.comment ? [{ key: 'comment', label: 'Comment', onClick: () => void comment(result) }] : []),
+      { key: 'board', label: 'Leaderboard', primary: true, onClick: showBoard },
+      { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
+      { key: 'next', label: last ? 'Back to delivery 1' : 'Next delivery', onClick: () => env.restart(level + 1) },
     ];
   }
 
@@ -1595,7 +1654,8 @@ export function createDelivery(
             players: shown.players,
             points: mine.points,
             spread: shown.spread ?? null,
-            onBoard: showBoard,
+            // Comments go on the Reddit post, so the web build has nowhere to put one.
+            ...(web ? {} : { onComment: () => void comment(result) }),
             ...(player ? { who: { name: player.name, onRename: () => rename(result) } } : {}),
           }
         : null
@@ -1611,8 +1671,6 @@ export function createDelivery(
           : '',
       stats: [...localLines, ...streakLines(day), ...statLines(result, saved)],
     });
-    // Comments go on the Reddit post, so the web build has nowhere to put one.
-    hud.resultActions(resultActions(result, { comment: !web }));
   }
 
   /**
