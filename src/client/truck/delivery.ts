@@ -47,7 +47,7 @@ import {
   heftOf,
   updateCargoBrains,
 } from './animals';
-import { fetchReplay, postComment, submitScore, type Saved } from './api';
+import { KEPT_SAVED, fetchReplay, keepForLater, postComment, sendKept, submitScore, type KeptSaved, type Saved } from './api';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import {
@@ -97,6 +97,7 @@ import {
   currentWebPlayer,
   localBest,
   localStreak,
+  madeUpName,
   recordLocalBest,
   recordLocalDaily,
   setWebPlayerName,
@@ -1402,28 +1403,7 @@ export function createDelivery(
     const earned = STAR_AT.filter((at) => share >= at).length;
     // A completed mission is worth at least one star; a failed one at most one.
     const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
-    // Say where the points went, and what the next star needs.
-    const damaged = pieces
-      .filter((b) => !meta(b).animal)
-      .map((b) => ({ b, cost: (meta(b).basePoints ?? 100) - pointsFor(b) }))
-      .filter((d) => d.cost > 0)
-      .sort((a, c) => c.cost - a.cost);
-    const damageCost = damaged.reduce((n, d) => n + d.cost, 0);
-    // "the long crates (147 and 60)" rather than naming the same kind twice.
-    const [first, second] = damaged;
-    const worst =
-      first && second && meta(first.b).kind === meta(second.b).kind
-        ? `the ${ed.pluralName(first.b)} (${first.cost} and ${second.cost})`
-        : damaged
-            .slice(0, 2)
-            .map((d) => `${ed.called(d.b)} (${d.cost})`)
-            .join(' and ');
-    const damageLine =
-      damageCost <= 0
-        ? ''
-        : damaged.length === 1 && first
-          ? ` Damage to ${ed.called(first.b)} cost ${damageCost} points.`
-          : ` Damage cost ${damageCost} points, mostly ${worst}.`;
+    // Say what the next star needs. What was lost and broken is listed under the photos.
     lastStars = stars;
     const next = STAR_AT[earned];
     const starLine =
@@ -1435,17 +1415,16 @@ export function createDelivery(
       if (disposed) return;
       hud.showResult({
         title,
-        detail: detail + damageLine + starLine + tip,
+        detail: detail + starLine + tip,
         stars,
         ...(missionView ? { mission: missionView } : {}),
         reviews: reviews(),
         score: { points, max: maximum },
         points: `${points} of ${maximum}`,
         best: String(Math.max(points, previous?.points ?? 0)),
-        rank: 'Saving…',
         note: improved && previous ? 'That’s a new personal best.' : '',
         stats: localLines,
-        actions: resultActions(result, { save: false, comment: false }),
+        actions: resultActions(result, { comment: false }),
       });
       void submit(result);
     };
@@ -1515,8 +1494,7 @@ export function createDelivery(
     hud.showTrip({ before: trip.before, after: trip.after, animals, losses: lossLines() });
   }
 
-  function resultActions(result: DeliveryResult, offer: { save: boolean; comment: boolean }): hud.Control[] {
-    const replay = myReplay;
+  function resultActions(result: DeliveryResult, offer: { comment: boolean }): hud.Control[] {
     // Three stars: moving on is the obvious next step. After the last delivery the next one
     // is the first again, and the button says so.
     const nailed = lastStars >= 3;
@@ -1528,62 +1506,113 @@ export function createDelivery(
       ...(daily === null && dailyLevel(today) !== (level + 1) % JOBS.length
         ? [{ key: 'today', label: 'Today’s delivery', onClick: () => env.restart(dailyLevel(today)) }]
         : []),
-      ...(replay
-        ? [{ key: 'watch', label: 'Watch replay', onClick: () => env.restart(level, undefined, { replay, who: null, ...(blueprint ? { back: blueprint } : {}) }) }]
-        : []),
-      { key: 'board', label: 'Leaderboard', onClick: showBoard },
+      // The full leaderboard opens from under the chart, and from the header.
       ...(offer.comment ? [{ key: 'comment', label: 'Comment', onClick: () => void comment(result) }] : []),
-      ...(offer.save ? [{ key: 'save', label: 'Save score', onClick: () => void submit(result) }] : []),
     ];
   }
 
+  /**
+   * Puts the result on the leaderboard by itself: the server keeps each player's best, so a
+   * worse run changes nothing there. A web player without a name gets a made-up one, which
+   * they can change; a score that can't be sent now waits in this browser and goes later.
+   */
   async function submit(result: DeliveryResult): Promise<void> {
-    if (customRun) { hud.updateResult({ rank: 'Custom settings', note: 'Custom scores stay in this browser.' }); return; }
-    hud.updateResult({ rank: 'Saving…' });
-    const outcome = await submitScore(result, myReplay, daily);
+    if (customRun) {
+      hud.showStanding(null);
+      hud.updateResult({ note: 'Runs with custom item settings stay in this browser.' });
+      return;
+    }
+    const heading = daily !== null ? 'Today’s drivers' : 'Drivers on this delivery';
+    hud.showStanding({ state: 'saving', heading });
+    let outcome = await submitScore(result, myReplay, daily);
+    // A new web player, or a name someone else already has: try a made-up one, a few times.
+    for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3 && !disposed; tries++) {
+      setWebPlayerName(madeUpName());
+      outcome = await submitScore(result, myReplay, daily);
+    }
     if (disposed) return;
     if (outcome.ok) {
-      board = outcome.value.leaderboard;
-      const you = board.you;
-      const day = outcome.value.daily;
-      if (day) dayBoard = day.board;
-      // On the delivery of the day the card shows the day's board: that is the race that
-      // matters today, and it starts empty each day.
-      const mine = day?.board.you;
-      hud.updateResult({
-        ...(day && mine
-          ? {
-              scope: 'today',
-              rank: `#${mine.rank} of ${day.board.players}`,
-              best: String(mine.points),
-              note: mine.points === result.points ? 'Saved to today’s leaderboard.' : 'Your best today is still higher.',
-            }
-          : {
-              rank: you ? `#${you.rank} of ${board.players}` : 'Not ranked',
-              best: you ? String(you.points) : String(result.points),
-              note: outcome.value.improved ? 'Saved to the leaderboard.' : 'Your leaderboard best is still higher.',
-            }),
-        stats: [...localLines, ...streakLines(day), ...statLines(result, outcome.value)],
-      });
-      // Comments go on the Reddit post, so the web build has nowhere to put one.
-      hud.resultActions(resultActions(result, { save: false, comment: board.site !== 'web' }));
+      showSaved(result, outcome.value, heading);
+      // Anything left over from an offline run goes now too.
+      void sendKept();
       return;
     }
+    hud.showStanding(null);
     // With no server to ask, the streak kept in this browser.
     hud.updateResult({ stats: [...localLines, ...streakLines(null)] });
-    if (outcome.kind === 'needs-name') {
-      hud.updateResult({ rank: 'Not ranked', note: '' });
-      askForName(result, outcome.message);
+    if (outcome.kind === 'offline' || outcome.kind === 'failed') {
+      keepForLater(result, daily);
+      // The waiting score is sent once the browser is back online (see api.ts), or a little
+      // later after a server error; the card then shows where it landed.
+      const onSaved = (e: Event) => {
+        if (disposed || st.phase !== 'result') {
+          window.removeEventListener(KEPT_SAVED, onSaved);
+          return;
+        }
+        const kept = (e as CustomEvent<KeptSaved>).detail;
+        if (kept.result.level !== result.level || kept.day !== daily) return;
+        window.removeEventListener(KEPT_SAVED, onSaved);
+        hud.updateResult({ note: '' });
+        showSaved(result, kept.saved, heading);
+      };
+      window.addEventListener(KEPT_SAVED, onSaved);
+      if (outcome.kind === 'failed') window.setTimeout(() => void sendKept(), 15_000);
+      hud.updateResult({
+        note:
+          outcome.kind === 'offline'
+            ? 'You’re offline. Your score goes on the leaderboard by itself once you’re back.'
+            : 'The leaderboard didn’t answer. Your score will be sent again by itself.',
+      });
       return;
     }
-    const note =
-      outcome.kind === 'unavailable'
-        ? 'Leaderboards work in the Reddit post. Your best is kept in this browser.'
-        : outcome.kind === 'signed-out'
-          ? outcome.message
-          : `${outcome.message} Your score was not saved.`;
-    hud.updateResult({ rank: 'Not ranked', note });
-    if (outcome.kind === 'offline' || outcome.kind === 'failed') hud.resultActions(resultActions(result, { save: true, comment: false }));
+    hud.updateResult({
+      note:
+        outcome.kind === 'unavailable'
+          ? 'Your best is kept in this browser.'
+          : outcome.kind === 'signed-out'
+            ? 'Log in to Reddit to put your scores on the leaderboard.'
+            : outcome.message,
+    });
+  }
+
+  /** The card once the score is on the leaderboard: the player's place, the spread, the subreddit's numbers. */
+  function showSaved(result: DeliveryResult, saved: Saved, heading: string): void {
+    board = saved.leaderboard;
+    const day = saved.daily;
+    if (day) dayBoard = day.board;
+    // On the delivery of the day the card shows the day's board: that is the race that
+    // matters today, and it starts empty each day.
+    const shown = day ? day.board : board;
+    const mine = shown.you;
+    const web = board.site === 'web';
+    const player = web ? currentWebPlayer() : null;
+    hud.showStanding(
+      mine
+        ? {
+            state: 'placed',
+            heading,
+            rank: mine.rank,
+            players: shown.players,
+            points: mine.points,
+            spread: shown.spread ?? null,
+            onBoard: showBoard,
+            ...(player ? { who: { name: player.name, onRename: () => rename(result) } } : {}),
+          }
+        : null
+    );
+    const better = mine ? mine.points > result.points : false;
+    hud.updateResult({
+      ...(day ? { scope: 'today' as const } : {}),
+      best: String(mine ? mine.points : result.points),
+      note: better
+        ? `This run scored ${result.points}. Your best of ${mine?.points ?? 0} stays on the leaderboard.`
+        : saved.improved
+          ? 'That’s a new best, and it’s on the leaderboard.'
+          : '',
+      stats: [...localLines, ...streakLines(day), ...statLines(result, saved)],
+    });
+    // Comments go on the Reddit post, so the web build has nowhere to put one.
+    hud.resultActions(resultActions(result, { comment: !web }));
   }
 
   /**
@@ -1601,17 +1630,31 @@ export function createDelivery(
     ];
   }
 
-  /** The web leaderboard needs a name before it keeps a score; the form sits in the result card. */
-  function askForName(result: DeliveryResult, note: string): void {
-    hud.askName(note, currentWebPlayer()?.name ?? '', (typed) => {
+  /**
+   * Lets a web player swap their made-up name for one of their own; the form sits in the
+   * result card. The run is saved again under the new name.
+   */
+  function rename(result: DeliveryResult): void {
+    hud.askName('Your next scores go under this name.', currentWebPlayer()?.name ?? '', (typed) => {
       const checked = cleanName(typed);
       if (!checked.ok) {
         hud.nameNote(checked.error);
         return;
       }
-      setWebPlayerName(checked.name);
-      hud.hideNameForm();
-      void submit(result);
+      void (async () => {
+        const before = currentWebPlayer();
+        setWebPlayerName(checked.name);
+        const outcome = await submitScore(result, myReplay, daily);
+        if (disposed) return;
+        if (!outcome.ok && outcome.kind === 'needs-name') {
+          // Taken by someone else: keep the old name and say why.
+          if (before) setWebPlayerName(before.name);
+          hud.nameNote(outcome.message);
+          return;
+        }
+        hud.hideNameForm();
+        if (outcome.ok) showSaved(result, outcome.value, daily !== null ? 'Today’s drivers' : 'Drivers on this delivery');
+      })();
     });
   }
 
@@ -1641,19 +1684,10 @@ export function createDelivery(
       ...pieceLines,
       ...keptAnimals.map((a) => `${nameOf(a)} fell out of ${pct(statOf(a.id).lost)} of trucks.`),
     ]).slice(0, 4);
-    // The web build has no subreddit: its numbers cover everyone who plays there.
+    // The web build has no subreddit: its numbers cover everyone who plays there. Where the
+    // player stands among the other drivers is in the chart above.
     const web = leaderboard.site === 'web';
     const sub = `r/${community.subreddit}`;
-    const where = web ? '' : ` in ${sub}`;
-    const you = leaderboard.you;
-    if (you) {
-      const others = leaderboard.players - 1;
-      lines.push(
-        others > 0
-          ? `You beat ${Math.round((100 * (leaderboard.players - you.rank)) / others)}% of drivers${where} on this delivery.`
-          : `You are the first driver${where} on this delivery.`
-      );
-    }
     const n = community.delivered;
     const pieces = `${n.toLocaleString('en-US')} ${n === 1 ? 'piece' : 'pieces'}`;
     lines.push(web ? `Drivers on this site have delivered ${pieces} together.` : `${sub} has delivered ${pieces} together.`);
@@ -2893,6 +2927,8 @@ export function createDelivery(
     if (savedLoad) restore(savedLoad);
     loadTouched = false;
     planControls();
+    // Scores from an earlier offline run go on the leaderboard as soon as there is one.
+    if (!customRun) void sendKept();
     if (quiet) {
       // Only the screen changed shape: the load is where the player left it.
     } else if (savedLoad) {
