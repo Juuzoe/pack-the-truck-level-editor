@@ -123,6 +123,12 @@ export function setWebPlayerName(name: string): WebPlayer {
   return player;
 }
 
+/**
+ * A name for a web player who hasn't picked one, so their first score goes on the leaderboard
+ * by itself: "Driver 4821". They can change it from the result card.
+ */
+export const madeUpName = (): string => `Driver ${1000 + Math.floor(Math.random() * 9000)}`;
+
 /** Stores the result if it beats the saved best. Returns whether it did. */
 export function recordLocalBest(level: number, best: Best): boolean {
   const all = readAll();

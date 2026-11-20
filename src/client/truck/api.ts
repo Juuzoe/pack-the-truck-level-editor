@@ -12,8 +12,8 @@ import {
   type RunStats,
 } from '../../shared/api';
 import type { Replay } from '../../shared/replay';
-import type { DeliveryResult } from '../../shared/score';
-import { currentWebPlayer } from './storage';
+import { parseResult, type DeliveryResult } from '../../shared/score';
+import { currentWebPlayer, madeUpName, setWebPlayerName } from './storage';
 
 /**
  * `unavailable` means there is no game server (a static copy of the client),
@@ -96,10 +96,98 @@ export async function submitScore(result: DeliveryResult, replay: Replay | null,
   });
   if (res && isScoreResponse(res.body)) {
     const { improved, leaderboard, stats, community, daily } = res.body;
+    settled(result.level, day, result.points);
     return { ok: true, value: { improved, leaderboard, stats, community, daily: daily ?? null } };
   }
   return failure(res);
 }
+
+/**
+ * Scores that could not be saved (offline, or the server failed) wait in this browser and go
+ * on the leaderboard by themselves later: when the browser is back online, when the next
+ * delivery opens, or with the next score saved. Only the best per delivery and day waits. The
+ * ride's replay stays behind: it is too big to keep, and the board then shows no replay for it.
+ */
+const KEPT_KEY = 'pack-the-truck:unsaved:v1';
+type Kept = { result: DeliveryResult; day: number | null };
+
+function readKept(): Kept[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEPT_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    const kept: Kept[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null) continue;
+      const { result, day } = Object.fromEntries(Object.entries(item));
+      const checked = parseResult(result);
+      if (checked.ok && (day === null || (typeof day === 'number' && Number.isInteger(day)))) kept.push({ result: checked.value, day });
+    }
+    return kept;
+  } catch {
+    return [];
+  }
+}
+
+function writeKept(kept: Kept[]): void {
+  try {
+    if (kept.length) localStorage.setItem(KEPT_KEY, JSON.stringify(kept));
+    else localStorage.removeItem(KEPT_KEY);
+  } catch {
+    // Without storage the score is lost with the page, as before.
+  }
+}
+
+const sameBoard = (a: Kept, level: number, day: number | null) => a.result.level === level && a.day === day;
+
+/** Keeps a score that couldn't be saved, unless a better one for the same board already waits. */
+export function keepForLater(result: DeliveryResult, day: number | null): void {
+  const kept = readKept();
+  const waiting = kept.find((k) => sameBoard(k, result.level, day));
+  if (waiting && waiting.result.points >= result.points) return;
+  writeKept([...kept.filter((k) => k !== waiting), { result, day }]);
+}
+
+/** Forgets a waiting score for this board that is no better than one just saved. */
+function settled(level: number, day: number | null, points: number): void {
+  const kept = readKept();
+  const left = kept.filter((k) => !(sameBoard(k, level, day) && k.result.points <= points));
+  if (left.length !== kept.length) writeKept(left);
+}
+
+let sending = false;
+
+/** Sent on `window` when a waiting score reaches the leaderboard, so an open result card can show it. */
+export const KEPT_SAVED = 'pack-the-truck:kept-saved';
+export type KeptSaved = { result: DeliveryResult; day: number | null; saved: Saved };
+
+/**
+ * Sends the scores waiting in this browser. A score leaves the queue once saved, or when it
+ * never could be (no server, signed out); offline or a failing server keeps it.
+ */
+export async function sendKept(): Promise<void> {
+  if (sending) return;
+  sending = true;
+  try {
+    for (const k of readKept()) {
+      let outcome = await submitScore(k.result, null, k.day);
+      // A web player who went offline before their first score has no name yet: give them one.
+      if (!outcome.ok && outcome.kind === 'needs-name') {
+        setWebPlayerName(madeUpName());
+        outcome = await submitScore(k.result, null, k.day);
+      }
+      if (!outcome.ok && (outcome.kind === 'offline' || outcome.kind === 'failed')) break;
+      if (outcome.ok) {
+        const detail: KeptSaved = { result: k.result, day: k.day, saved: outcome.value };
+        window.dispatchEvent(new CustomEvent(KEPT_SAVED, { detail }));
+      }
+      writeKept(readKept().filter((w) => !(sameBoard(w, k.result.level, k.day) && w.result.points === k.result.points)));
+    }
+  } finally {
+    sending = false;
+  }
+}
+
+if (typeof window !== 'undefined') window.addEventListener('online', () => void sendKept());
 
 /** A player's best ride on a level, or on one day's board of the delivery of the day. */
 export async function fetchReplay(level: number, username: string, day?: number): Promise<Outcome<Replay>> {
