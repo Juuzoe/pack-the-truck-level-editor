@@ -1,6 +1,7 @@
 /** The HTML around the canvas: header, status, inventory, controls and the result card. */
 
 import confetti from 'canvas-confetti';
+import { barOf, topShare, type Spread } from '../../shared/spread';
 
 const el = (id: string): HTMLElement => {
   const found = document.getElementById(id);
@@ -49,7 +50,7 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 
 /**
  * Writes a result figure. "715 of 950" shows the number large and "of 950" small, so the
- * three score boxes stay one line high on a phone; words such as "Not ranked" are set smaller.
+ * score boxes stay one line high on a phone; words in place of a number are set smaller.
  */
 function figure(node: HTMLElement, text: string): void {
   const parts = /^(\S+) (of .+)$/.exec(text);
@@ -247,7 +248,6 @@ export type ResultView = {
   detail: string;
   points: string;
   best: string;
-  rank: string;
   note: string;
   /** Short lines about how other drivers did, shown once the server answers. */
   stats: string[];
@@ -282,6 +282,7 @@ export function showResult(view: ResultView): void {
   showTrip(null);
   el('name-form').hidden = true;
   onNameSubmit = null;
+  showStanding(null);
   updateResult({ ...view, scope: 'all' });
   if (view.score) countUp(el('result-points'), view.score.points, ` of ${view.score.max}`);
   // Replay the pop-in each time the card opens.
@@ -321,10 +322,10 @@ function syncResultScroll(): void {
 }
 
 /**
- * `today` labels Best and Rank as the day's, for the board of the delivery of the day.
- * A new result card starts with the all-time labels.
+ * `today` labels Best as the day's, for the board of the delivery of the day.
+ * A new result card starts with the all-time label.
  */
-export type ResultUpdate = Partial<Pick<ResultView, 'points' | 'best' | 'rank' | 'note' | 'stats'>> & { scope?: 'today' | 'all' };
+export type ResultUpdate = Partial<Pick<ResultView, 'points' | 'best' | 'note' | 'stats'>> & { scope?: 'today' | 'all' };
 
 export function updateResult(view: ResultUpdate): void {
   if (view.scope !== undefined) {
@@ -333,12 +334,10 @@ export function updateResult(view: ResultUpdate): void {
       const dt = el(id).previousElementSibling;
       if (dt) dt.textContent = text;
     };
-    label('result-best', today ? 'Best today' : 'Best');
-    label('result-rank', today ? 'Rank today' : 'Rank');
+    label('result-best', today ? 'Best today' : 'Your best');
   }
   if (view.points !== undefined) figure(el('result-points'), view.points);
   if (view.best !== undefined) figure(el('result-best'), view.best);
-  if (view.rank !== undefined) figure(el('result-rank'), view.rank);
   if (view.note !== undefined) el('result-note').textContent = view.note;
   if (view.stats !== undefined) {
     const list = el('result-stats');
@@ -352,6 +351,152 @@ export function updateResult(view: ResultUpdate): void {
     list.hidden = !view.stats.length;
   }
   syncResultScroll();
+}
+
+/**
+ * Where the score sits among everyone's on the board: "Top 7%", "#12 of 180", and a small
+ * chart of how all the drivers' best scores spread out, with the player's bar picked out.
+ * `saving` holds the place while the score goes to the leaderboard; null hides it.
+ */
+export type Standing =
+  | { state: 'saving'; heading: string }
+  | {
+      state: 'placed';
+      heading: string;
+      rank: number;
+      players: number;
+      /** The player's best on this board, which is what the rank is for. */
+      points: number;
+      spread: Spread | null;
+      /** Opens the full leaderboard. */
+      onBoard: () => void;
+      /** On the web build: the name the score went under, and a way to change it. */
+      who?: { name: string; onRename: () => void };
+    };
+
+const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+export function showStanding(view: Standing | null): void {
+  const host = el('result-standing');
+  host.hidden = !view;
+  if (!view) {
+    host.replaceChildren();
+    syncResultScroll();
+    return;
+  }
+  const head = document.createElement('div');
+  head.className = 'standing-head';
+  const title = document.createElement('h3');
+  title.id = 'standing-title';
+  title.textContent = view.heading;
+  head.append(title);
+  const parts: HTMLElement[] = [head];
+
+  if (view.state === 'saving') {
+    host.classList.add('saving');
+    const wait = document.createElement('p');
+    wait.className = 'standing-wait';
+    wait.textContent = 'Putting your score on the leaderboard…';
+    parts.push(wait, spreadChart({ max: 1, counts: [2, 3, 5, 7, 8, 7, 5, 3, 2, 1] }, null));
+    host.replaceChildren(...parts);
+    syncResultScroll();
+    return;
+  }
+
+  host.classList.remove('saving');
+  const { rank, players } = view;
+  const place = document.createElement('span');
+  place.className = 'standing-rank';
+  place.textContent = `#${rank.toLocaleString('en-US')} of ${players.toLocaleString('en-US')}`;
+  head.append(place);
+
+  // "Top 7%" as the headline; the first driver, and the leader, get words of their own.
+  const top = document.createElement('p');
+  top.className = 'standing-top';
+  const big = document.createElement('b');
+  const small = document.createElement('span');
+  if (players <= 1) {
+    big.textContent = 'First driver!';
+    small.textContent = 'Nobody else has finished this one yet.';
+  } else if (rank === 1) {
+    big.textContent = 'Top spot!';
+    small.textContent = `Ahead of ${count(players - 1, 'other driver', 'other drivers')}.`;
+  } else {
+    big.textContent = `Top ${topShare(rank, players)}%`;
+    small.textContent = `of ${count(players, 'driver', 'drivers')}`;
+  }
+  top.append(big, ' ', small);
+  parts.push(top);
+
+  if (view.spread && players > 1) parts.push(spreadChart(view.spread, view.points));
+
+  // Under the chart: the web player's name with a way to change it, and the full board.
+  const foot = document.createElement('div');
+  foot.className = 'standing-foot';
+  const who = document.createElement('p');
+  who.className = 'standing-who';
+  if (view.who) {
+    const name = document.createElement('b');
+    name.textContent = view.who.name;
+    who.append('As ', name, ' ', linkButton('Change name', view.who.onRename));
+  }
+  foot.append(who, linkButton('See the leaderboard', view.onBoard));
+  parts.push(foot);
+  host.replaceChildren(...parts);
+  syncResultScroll();
+}
+
+function linkButton(text: string, onClick: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'link';
+  b.textContent = text;
+  b.onclick = onClick;
+  return b;
+}
+
+/** Bars for each slice of the score range, tallest at full height, with "You" over the player's own. */
+function spreadChart(spread: Spread, mine: number | null): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'spread-wrap';
+  const chart = document.createElement('div');
+  chart.className = 'spread';
+  const tallest = Math.max(1, ...spread.counts);
+  const yours = mine === null ? -1 : barOf(mine, spread.max, spread.counts.length);
+  spread.counts.forEach((n, i) => {
+    const bar = document.createElement('span');
+    bar.className = i === yours ? 'bar you' : n ? 'bar' : 'bar empty';
+    bar.style.setProperty('--h', `${n ? Math.max(8, Math.round((100 * n) / tallest)) : 0}%`);
+    bar.style.setProperty('--i', String(i));
+    if (i === yours) {
+      const tag = document.createElement('b');
+      tag.className = 'you-tag';
+      tag.textContent = 'You';
+      bar.append(tag);
+    }
+    chart.append(bar);
+  });
+  if (mine === null) {
+    chart.setAttribute('aria-hidden', 'true');
+  } else {
+    const drivers = spread.counts.reduce((a, b) => a + b, 0);
+    chart.setAttribute('role', 'img');
+    chart.setAttribute(
+      'aria-label',
+      `How ${count(drivers, 'driver', 'drivers')} scored, from 0 to ${spread.max.toLocaleString('en-US')} points. ` +
+        `Your best, ${mine.toLocaleString('en-US')}, is in bar ${yours + 1} of ${spread.counts.length}.`
+    );
+  }
+  const axis = document.createElement('div');
+  axis.className = 'spread-axis';
+  axis.setAttribute('aria-hidden', 'true');
+  const low = document.createElement('span');
+  low.textContent = '0';
+  const high = document.createElement('span');
+  high.textContent = mine === null ? '' : `${spread.max.toLocaleString('en-US')} pts`;
+  axis.append(low, high);
+  wrap.append(chart, axis);
+  return wrap;
 }
 
 const STAR_PATH = 'M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z';
@@ -520,7 +665,7 @@ export function hideNameForm(): void {
 
 /** A plain card for the end of a replay: title, one line and actions, no scores. */
 export function showMessageCard(title: string, detail: string, actions: Control[]): void {
-  showResult({ title, detail, points: '', best: '', rank: '', note: '', stats: [], reviews: [], actions });
+  showResult({ title, detail, points: '', best: '', note: '', stats: [], reviews: [], actions });
   el('result-scores').hidden = true;
 }
 

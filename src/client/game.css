@@ -501,7 +501,7 @@ h1 {
 
 .scores {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 2px 0 0;
 }
@@ -576,6 +576,7 @@ h1 {
 }
 
 .scores[hidden],
+.standing[hidden],
 .result-stats[hidden],
 .inventory[hidden] {
   display: none;
@@ -648,6 +649,204 @@ h1 {
 .result-stats li::marker {
   color: var(--coral);
   content: '● ';
+}
+
+/*
+ * Where the score sits among everyone's: "Top 7%" and "#12 of 180", then a small bar chart of
+ * how all the drivers' best scores spread out from 0 to the most a delivery can score, with
+ * the player's own bar in the sun colour and a You tag over it.
+ */
+.standing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.standing-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.standing h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.standing-rank {
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.standing-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  line-height: 1.2;
+}
+
+.standing-top b {
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.standing-top span {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.standing-wait {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.spread-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.spread {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 4px;
+  height: 64px;
+  /* Room for the You tag over a full-height bar. */
+  padding-top: 18px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.spread .bar {
+  position: relative;
+  height: var(--h);
+  min-height: 3px;
+  border-radius: 5px 5px 0 0;
+  background: #c9c2e3;
+  transform-origin: bottom;
+  animation: bar-grow 420ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation-delay: calc(var(--i) * 40ms + 200ms);
+}
+
+.spread .bar.empty {
+  background: #e7e1f2;
+}
+
+.spread .bar.you {
+  min-height: 8px;
+  background: var(--sun);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.you-tag {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.spread-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* While the score is on its way, the chart is a faint placeholder. */
+.standing.saving .spread .bar {
+  background: #ece7f5;
+  animation: bar-wait 1.2s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * 80ms);
+}
+
+.standing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.standing-who {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.standing-foot > button.link {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* A text-sized button, such as Change name: underlined, without the key look. */
+button.link {
+  min-height: 0;
+  margin: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--focus-on-paper);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button.link:hover {
+  background: none;
+  color: var(--ink);
+}
+
+button.link:active {
+  transform: none;
+  box-shadow: none;
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes bar-wait {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spread .bar,
+  .standing.saving .spread .bar {
+    animation: none;
+  }
 }
 
 .mission {
