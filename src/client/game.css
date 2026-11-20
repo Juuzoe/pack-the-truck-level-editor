@@ -603,7 +603,7 @@ h1 {
 
 .scores[hidden],
 .standing[hidden],
-.result-stats[hidden],
+.facts[hidden],
 .inventory[hidden] {
   display: none;
 }
@@ -661,6 +661,64 @@ h1 {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-soft);
+}
+
+/* Facts about the run fold away under one button, so the card stays short. */
+.facts summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 6px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.facts summary::-webkit-details-marker {
+  display: none;
+}
+
+.facts summary:hover {
+  background: var(--paper-dim);
+}
+
+.facts summary:focus-visible {
+  outline: 3px solid var(--focus-on-paper);
+  outline-offset: 2px;
+}
+
+.facts summary svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms ease;
+}
+
+.facts[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.facts .result-stats {
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .facts summary svg {
+    transition: none;
+  }
 }
 
 .result-stats {
@@ -2002,6 +2060,36 @@ dialog .muted {
   gap: 4px;
   margin: 14px 0 6px;
   font-weight: 800;
+}
+
+/* The one checkbox for every animal, set apart above the piece picker. */
+.animal-guard {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  margin: 14px 0 0;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.animal-guard input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.animal-guard input:focus-visible {
+  outline: 3px solid var(--focus-on-paper);
+  outline-offset: 2px;
 }
 
 .item-pick select,

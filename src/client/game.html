@@ -80,7 +80,13 @@
             </div>
             <p id="name-note" class="name-note" aria-live="polite"></p>
           </form>
-          <ul id="result-stats" class="result-stats" hidden></ul>
+          <details id="result-facts" class="facts" hidden>
+            <summary>
+              <span id="result-facts-label">See facts</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <ul id="result-stats" class="result-stats"></ul>
+          </details>
           <div id="result-trip" class="trip" hidden></div>
           <section id="result-reviews" class="reviews" aria-labelledby="reviews-title" hidden>
             <h3 id="reviews-title">Passenger reviews</h3>

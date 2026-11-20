@@ -32,7 +32,7 @@ Each delivery has its own leaderboard. In the Reddit post it ranks Reddit userna
 
 The web version at https://pack-the-truck.vercel.app has a leaderboard of its own, separate from Reddit's. There, a new player's first score goes up under a made-up name such as Driver 4821, which they can change from the result card, and the browser keeps a secret key that stops anyone else saving under that name. Web names never get a u/ prefix. The game also keeps your best scores in the browser.
 
-Item settings is a tuning tool for the team. Its button shows during packing when the address ends in `?tune` (for example http://localhost:5199/game.html?tune), and for anyone who has already changed a value. It changes how each piece behaves: weight, score, size, health, damage, friction, animal forces, bomb effects, gravity orb reach and pull, glue, and whether a piece locks to the truck or breaks on its first hit. Settings stay in the browser. Runs with changed settings keep their own bests there and stay off the leaderboards.
+Item settings is a tuning tool for the team. Its button shows during packing on every delivery. One checkbox at the top makes all the animals invulnerable, or none of them, and each piece also has its own Invulnerable checkbox. It changes how each piece behaves: weight, score, size, health, damage, friction, animal forces, bomb effects, gravity orb reach and pull, glue, and whether a piece locks to the truck or breaks on its first hit. Settings stay in the browser. Runs with changed settings keep their own bests there and stay off the leaderboards.
 
 ## Playing
 

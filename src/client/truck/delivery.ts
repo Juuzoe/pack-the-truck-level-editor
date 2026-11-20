@@ -12,7 +12,6 @@ import {
   gripSettings,
   itemSettings,
   openItemSettings,
-  tuningOn,
 } from './item-settings';
 import type * as Phaser from 'phaser';
 import { showForm, showToast } from '@devvit/web/client';
@@ -970,7 +969,7 @@ export function createDelivery(
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
       { key: 'route', label: 'View route', onClick: showRoute },
-      ...(tuningOn() ? [{ key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) }] : []),
+      { key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) },
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
       { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },
@@ -1433,7 +1432,7 @@ export function createDelivery(
     const perfect = pieces.length === total;
     const title = perfect ? `All ${total} pieces arrived` : `${pieces.length} of ${total} pieces arrived`;
     const parts = [
-      lost ? `${inWords(lost)} ${lost === 1 ? 'piece' : 'pieces'} fell out the back` : '',
+      lost ? `${inWords(lost)} ${lost === 1 ? 'piece' : 'pieces'} fell out` : '',
       broken ? (lost ? `${inWords(broken)} broke` : `${inWords(broken)} ${broken === 1 ? 'piece' : 'pieces'} broke`) : '',
     ]
       .filter(Boolean)
@@ -1444,15 +1443,17 @@ export function createDelivery(
         ? " The bonus didn't make it."
         : '';
     const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + bonusLine;
-    // The fragile advice only where the job carries something fragile.
+    // One short tip for what went wrong. The fragile advice only where the job carries something fragile.
     const hasFragile = job.cargo.some((d) => itemSettings(d.id).fragile);
     const tip = perfect
       ? ''
-      : hasFragile && passengers.some((p) => p.shape !== 'bomb')
-        ? ` Keep stacks low, put heavy pieces by the cab, and keep fragile ones away from ${passengers.length > 1 ? 'the animals' : 'the animal'}.`
-        : hasFragile
-          ? ' Keep stacks low, put heavy pieces by the cab, and put nothing on fragile pieces.'
-          : ' Keep stacks low and put heavy pieces by the cab.';
+      : lost
+        ? ' Keep stacks low.'
+        : hasFragile && passengers.some((p) => p.shape !== 'bomb')
+          ? ` Keep fragile pieces away from ${passengers.length > 1 ? 'the animals' : 'the animal'}.`
+          : hasFragile
+            ? ' Put nothing on fragile pieces.'
+            : ' Put heavy pieces by the cab.';
     // A special mission is all or nothing: every piece of its kind must arrive.
     const mission = job.mission;
     const missionDef = mission ? pieceDefs.find((d) => d.id === mission.piece) : undefined;
@@ -1466,11 +1467,13 @@ export function createDelivery(
     const earned = STAR_AT.filter((at) => share >= at).length;
     // A completed mission is worth at least one star; a failed one at most one.
     const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
-    // Say what the next star needs. What was lost and broken is listed under the photos.
+    // Say how far off the next star is, counted without the bonus as the stars are.
+    // What was lost and broken is listed under the photos.
     const next = STAR_AT[earned];
+    const gap = next === undefined ? 0 : Math.max(1, Math.ceil(next * requiredMaximum) - (points - bonus));
     const starLine =
       next !== undefined && stars === earned
-        ? ` ${['One star', 'A second star', 'A third star'][earned]} needs ${Math.ceil(next * requiredMaximum)} points without the bonus.`
+        ? ` ${['One star', 'A second star', 'A third star'][earned]} is ${gap} ${gap === 1 ? 'point' : 'points'} away.`
         : '';
     localLines = closeCall(arrived);
     const show = () => {

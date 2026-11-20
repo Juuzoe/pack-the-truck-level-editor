@@ -281,8 +281,9 @@ export function showResult(view: ResultView): void {
   mission.textContent = view.mission?.text ?? '';
   mission.className = `mission ${view.mission?.done ? 'done' : 'failed'}`;
   renderReviews(view.reviews ?? []);
-  // A new card starts without the last delivery's photos; the delivery adds its own.
+  // A new card starts without the last delivery's photos, and with its facts folded.
   showTrip(null);
+  el('result-facts').removeAttribute('open');
   el('name-form').hidden = true;
   onNameSubmit = null;
   showStanding(null);
@@ -343,15 +344,18 @@ export function updateResult(view: ResultUpdate): void {
   if (view.best !== undefined) figure(el('result-best'), view.best);
   if (view.note !== undefined) el('result-note').textContent = view.note;
   if (view.stats !== undefined) {
-    const list = el('result-stats');
-    list.replaceChildren(
+    // The facts fold away under one button, so the card stays short; it stays open or shut as
+    // the server's lines arrive.
+    el('result-stats').replaceChildren(
       ...view.stats.map((s) => {
         const li = document.createElement('li');
         li.textContent = s;
         return li;
       })
     );
-    list.hidden = !view.stats.length;
+    const n = view.stats.length;
+    el('result-facts-label').textContent = n === 1 ? 'See 1 fact' : `See ${n} facts`;
+    el('result-facts').hidden = !n;
   }
   syncResultScroll();
 }

@@ -64,18 +64,8 @@ const fingerprint = (text: string): string => {
 };
 export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig })) : 'standard');
 
-/**
- * Item settings is a tuning tool, not part of the game: its button shows with `?tune` in the
- * address, and for anyone who already changed a value, so they can put it back.
- */
-export const tuningOn = (): boolean => {
-  try {
-    if (new URLSearchParams(window.location.search).has('tune')) return true;
-  } catch {
-    /* No address to read: keep it hidden. */
-  }
-  return customItems();
-};
+/** The animals in the catalogue, for the one checkbox that makes them all invulnerable. */
+const ANIMAL_IDS = [...ITEM_CATALOG].filter(([, d]) => ANIMALS.has(d.shape)).map(([id]) => id);
 
 export function openItemSettings(onApply: () => void): void {
   const dialog = document.createElement('dialog');
@@ -88,6 +78,23 @@ export function openItemSettings(onApply: () => void): void {
   const pick = document.createElement('label'); pick.className = 'item-pick'; pick.textContent = 'Piece to change';
   const select = document.createElement('select'); pick.append(select);
   const draft = Object.fromEntries([...ITEM_CATALOG.keys()].map((id) => [id, itemSettings(id)]));
+  // One checkbox for every animal at once. Each animal's own Invulnerable box follows it, and it
+  // shows a dash when only some animals are invulnerable.
+  const guard = document.createElement('label'); guard.className = 'animal-guard';
+  const guardBox = document.createElement('input'); guardBox.type = 'checkbox';
+  guard.append(document.createTextNode('All animals are invulnerable'), guardBox);
+  const syncGuard = () => {
+    const on = ANIMAL_IDS.filter((id) => draft[id]?.invulnerable).length;
+    guardBox.checked = on === ANIMAL_IDS.length;
+    guardBox.indeterminate = on > 0 && on < ANIMAL_IDS.length;
+  };
+  guardBox.onchange = () => {
+    for (const id of ANIMAL_IDS) {
+      const config = draft[id];
+      if (config) config.invulnerable = guardBox.checked;
+    }
+    render();
+  };
   for (const [id, d] of ITEM_CATALOG) if (d.shape !== 'glue') select.add(new Option(d.name, id));
   select.add(new Option('Glue (placement tool)', '__gel'));
   const gelDraft = gripSettings();
@@ -95,6 +102,7 @@ export function openItemSettings(onApply: () => void): void {
   fields.onsubmit = (e) => e.preventDefault();
   function render(): void {
     fields.replaceChildren();
+    syncGuard();
     if (select.value === '__gel') {
       for (const [key, label, min, max, step] of [['applications', 'Glue supply (3 is standard)', 0, 10, 1], ['friction', 'Coated sliding friction', 0, 3, 0.1], ['staticFriction', 'Coated resting grip', 0, 10, 0.1], ['radius', 'Floor patch radius', 5, 100, 1]] as const) {
         const row = document.createElement('label'); row.textContent = label;
@@ -118,7 +126,7 @@ export function openItemSettings(onApply: () => void): void {
       if (key === 'explosive' && d.shape !== 'bomb') continue;
       const row = document.createElement('label'); row.textContent = label;
       const input = document.createElement('input'); input.type = 'checkbox'; input.checked = config[key];
-      input.onchange = () => { config[key] = input.checked; }; row.append(input); fields.append(row);
+      input.onchange = () => { config[key] = input.checked; syncGuard(); }; row.append(input); fields.append(row);
     }
   }
   select.onchange = render;
@@ -147,5 +155,5 @@ export function openItemSettings(onApply: () => void): void {
     try { localStorage.setItem(KEY, JSON.stringify(overrides)); } catch { /* Keep session values. */ }
     close(); onApply();
   }, true);
-  dialog.append(title, description, pick, fields, actions); document.body.append(dialog); render(); dialog.showModal();
+  dialog.append(title, description, guard, pick, fields, actions); document.body.append(dialog); render(); dialog.showModal();
 }
