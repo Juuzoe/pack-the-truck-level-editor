@@ -30,6 +30,9 @@ export class TruckScene extends Phaser.Scene {
   private built: View = { W: 0, H: 0, dpr: 1 };
   /** The area the camera frames at the moment, eased towards `aim()`. */
   private readonly shown: Bounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  /** Frames drawn, and the one a photo was last asked for in: the renderer takes one per frame. */
+  private frames = 0;
+  private photoFrame = -1;
 
   constructor(private readonly view: View) {
     super('truck');
@@ -140,6 +143,26 @@ export class TruckScene extends Phaser.Scene {
           const css = box.width / this.scale.width;
           return { x: box.left + (p.x - cam.scrollX) * cam.zoom * css, y: box.top + (p.y - cam.scrollY) * cam.zoom * css };
         },
+        photo: (area, done) => {
+          // The renderer takes one snapshot per frame, after the frame is drawn.
+          const frame = this.frames;
+          if (this.photoFrame === frame) return false;
+          const cam = this.cameras.main;
+          const pw = this.scale.width;
+          const ph = this.scale.height;
+          // In canvas pixels, no bigger than the canvas. An area reaching past an edge is moved
+          // back inside rather than cut, so the photo keeps its shape.
+          const w = Math.min(pw, Math.round((area.x1 - area.x0) * cam.zoom));
+          const h = Math.min(ph, Math.round((area.y1 - area.y0) * cam.zoom));
+          const x = Math.max(0, Math.min(pw - w, Math.round((area.x0 - cam.scrollX) * cam.zoom)));
+          const y = Math.max(0, Math.min(ph - h, Math.round((area.y0 - cam.scrollY) * cam.zoom)));
+          if (w < 16 || h < 16) return true;
+          this.photoFrame = frame;
+          this.game.renderer.snapshotArea(x, y, w, h, (shot) => {
+            if (shot instanceof HTMLImageElement && shot.src) done(shot.src);
+          }, 'image/jpeg', 0.86);
+          return true;
+        },
       },
       data.blueprint,
       data.watch,
@@ -218,6 +241,7 @@ export class TruckScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    this.frames++;
     const st = this.state;
     this.acc += Math.min(delta || 16.7, 45);
     let steps = 0;

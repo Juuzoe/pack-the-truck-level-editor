@@ -278,6 +278,8 @@ export function showResult(view: ResultView): void {
   mission.textContent = view.mission?.text ?? '';
   mission.className = `mission ${view.mission?.done ? 'done' : 'failed'}`;
   renderReviews(view.reviews ?? []);
+  // A new card starts without the last delivery's photos; the delivery adds its own.
+  showTrip(null);
   el('name-form').hidden = true;
   onNameSubmit = null;
   updateResult({ ...view, scope: 'all' });
@@ -386,6 +388,93 @@ function renderReviews(reviews: NonNullable<ResultView['reviews']>): void {
       return li;
     })
   );
+}
+
+/** A kind of piece that didn't arrive whole: its cargo icon and "Two small cartons fell out." */
+export type TripLoss = { icon: string; text: string };
+
+/** The before-and-after photos (image addresses) and what was lost on the way. */
+export type TripView = {
+  before: string | null;
+  after: string | null;
+  /** Lost animals, each with its picture standing on the road (an SVG). */
+  animals: { name: string; art: string }[];
+  losses: TripLoss[];
+};
+
+function heading(text: string): HTMLHeadingElement {
+  const h = document.createElement('h3');
+  h.textContent = text;
+  return h;
+}
+
+/** A photo in a white frame with a caption under it, like a print stuck in an album. */
+function photoCard(url: string, alt: string, caption: string): HTMLElement {
+  const figure = document.createElement('figure');
+  figure.className = 'photo';
+  const img = document.createElement('img');
+  img.alt = alt;
+  img.decoding = 'async';
+  // A photo that loads late makes the card taller: the pinned actions may need their edge.
+  img.onload = syncResultScroll;
+  img.src = url;
+  const text = document.createElement('figcaption');
+  text.textContent = caption;
+  figure.append(img, text);
+  return figure;
+}
+
+/**
+ * Shows the load as it set off next to what reached the depot, then what was lost: each lost
+ * animal on the road with a Lost sticker, and a line for each kind of piece. Null hides it.
+ */
+export function showTrip(view: TripView | null): void {
+  const host = el('result-trip');
+  const parts: HTMLElement[] = [];
+  if (view && (view.before || view.after)) {
+    const photos = document.createElement('div');
+    photos.className = 'trip-photos';
+    if (view.before) photos.append(photoCard(view.before, 'The truck as you packed it, at the start of the drive.', 'At the start'));
+    if (view.after) photos.append(photoCard(view.after, 'The truck as it reached the depot.', 'At the depot'));
+    parts.push(heading('Before and after'), photos);
+  }
+  if (view && (view.animals.length || view.losses.length)) {
+    parts.push(heading('Lost on the way'));
+    // The lost animals stand to the side of the list of pieces.
+    const lost = document.createElement('div');
+    // Several animals line up in a row of their own, over the list.
+    lost.className = view.animals.length > 1 ? 'trip-lost-row many' : 'trip-lost-row';
+    parts.push(lost);
+    if (view.animals.length) {
+      const row = document.createElement('div');
+      row.className = 'trip-animals';
+      for (const a of view.animals) {
+        const card = document.createElement('figure');
+        card.className = 'photo lost';
+        card.innerHTML = `<b class="lost-tag">Lost</b><span class="photo-art" role="img">${a.art}</span><figcaption></figcaption>`;
+        card.querySelector('.photo-art')?.setAttribute('aria-label', `${a.name}, left on the road and upset.`);
+        const caption = card.querySelector('figcaption');
+        if (caption) caption.textContent = a.name;
+        row.append(card);
+      }
+      lost.append(row);
+    }
+    if (view.losses.length) {
+      const list = document.createElement('ul');
+      list.className = 'trip-lost';
+      for (const loss of view.losses) {
+        const li = document.createElement('li');
+        li.innerHTML = `<span class="trip-icon" aria-hidden="true">${loss.icon}</span><span></span>`;
+        const text = li.lastElementChild;
+        if (text) text.textContent = loss.text;
+        list.append(li);
+      }
+      lost.append(list);
+    }
+  }
+  host.replaceChildren(...parts);
+  host.hidden = !parts.length;
+  syncResultScroll();
 }
 
 let onNameSubmit: ((name: string) => void) | null = null;

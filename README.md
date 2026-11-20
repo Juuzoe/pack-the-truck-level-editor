@@ -26,7 +26,7 @@ Cargo that falls out is less lucky. Small boxes hop and tumble along the road, w
 
 ## Scores and leaderboards
 
-Delivered pieces score by their size times their remaining condition. At the end of the route the camera zooms onto the truck and counts the cargo: the small pieces tick past together in about a second, then each big one gets its own turn, the most valuable counted slowest, coloured by damage. After a delivery the passengers review the ride, and the closest call gets a mention ("Close call: Toby the giraffe held on 3 pixels from the edge.").
+Delivered pieces score by their size times their remaining condition. At the end of the route the camera zooms onto the truck and counts the cargo: the small pieces tick past together in about a second, then each big one gets its own turn, the most valuable counted slowest, coloured by damage. The result card puts two photos side by side, taken from the game itself: the truck as it set off and the truck at the depot. Under them it lists what was lost on the way, "Two small cartons fell out." with each piece's picture, and each lost animal stands to the side under a little rain cloud, cross, with a Lost sticker and its name. After a delivery the passengers review the ride, and the closest call gets a mention ("Close call: Toby the giraffe held on 3 pixels from the edge.").
 
 Each delivery has its own leaderboard. In the Reddit post it ranks Reddit usernames and keeps a recording of every best score, which others can watch from the leaderboard. The result card also shows how often other drivers in the subreddit lost the same pieces, how you rank against them, how much the subreddit has delivered together, and a button to post your result as a comment.
 

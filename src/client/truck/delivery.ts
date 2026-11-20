@@ -88,6 +88,7 @@ import {
   drawCargo,
   drawHitFlash,
   drawOily,
+  lostPortrait,
   makeShape,
   shapeIcon,
 } from './shapes';
@@ -131,6 +132,12 @@ export type Env = {
   restart: (level: number, blueprint?: Placement[], watch?: Watch) => void;
   /** Where a point in game units is on the page, in CSS pixels. */
   toClient: (p: Vec) => Vec;
+  /**
+   * Photographs an area of the frame being drawn, in game units as the camera sees them, and
+   * hands over the picture as an image address. Returns false when a photo is already being
+   * taken this frame: ask again next frame.
+   */
+  photo: (area: Bounds, done: (url: string) => void) => boolean;
 };
 
 export type Delivery = {
@@ -481,6 +488,7 @@ export function createDelivery(
   function beginScoring(items: Body[]): void {
     st.sim = false;
     st.phase = 'tally';
+    trip.wantAfter = true;
     tellCoach();
     record();
     myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames, grip: replayGrip() };
@@ -688,6 +696,14 @@ export function createDelivery(
     const b = env.toClient({ x: spot.x1, y: spot.y1 });
     return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
   });
+  /**
+   * Photos for the result card: the load as it set off and the load at the depot. `box` is
+   * the truck and its load in the bed's own units, fixed when the first photo is taken so
+   * both show the same area.
+   */
+  type Trip = { box: Bounds | null; wantBefore: boolean; wantAfter: boolean; before: string | null; after: string | null };
+  const trip: Trip = { box: null, wantBefore: false, wantAfter: false, before: null, after: null };
+
   function tellCoach(): void {
     spot = st.phase === 'plan' && !watching && coachWantsOutline() ? ed.freeSpot() : null;
     // A piece still in hand (from the keyboard, until Enter drops it) is not placed yet.
@@ -1193,6 +1209,7 @@ export function createDelivery(
     }
     recordIds = ed.bodies.map((b) => meta(b).kind ?? '');
     beginDrive();
+    trip.wantBefore = true;
     hud.say('The truck is on the road. Watch the bumps.');
     update();
   }
@@ -1435,6 +1452,67 @@ export function createDelivery(
     // The card covers the truck, so the animals get a moment to dance before it appears.
     show();
     tellCoach();
+    showTrip();
+  }
+
+  /** The truck and its load, in the bed's own units: what the start and depot photos show. */
+  function truckBox(): Bounds {
+    const aboard = ed.bodies.filter((b) => !meta(b).lost && !meta(b).dead);
+    const top = Math.min(oy - ch - 3 * f, ...aboard.map((b) => b.bounds.min.y));
+    return { x0: left - 24 * f, y0: top - 16 * f, x1: right + 64 * f, y1: oy + 84 * f };
+  }
+
+  /**
+   * Asks for the photo due this frame: the start as the drive begins, and the depot once the
+   * camera has closed in. Returns whether the depot photo is taken this frame, which is then
+   * drawn without the points labels.
+   */
+  function takePhotos(onScreen: (box: Bounds) => Bounds, closedIn: boolean): boolean {
+    if (watching) return false;
+    if (trip.wantBefore && st.phase === 'run') {
+      const box = (trip.box ??= truckBox());
+      if (env.photo(onScreen(box), (url) => { trip.before = url; showTrip(); })) trip.wantBefore = false;
+      return false;
+    }
+    if (trip.wantAfter && closedIn && (st.phase === 'tally' || st.phase === 'result')) {
+      const box = trip.box ?? truckBox();
+      if (env.photo(onScreen(box), (url) => { trip.after = url; showTrip(); })) {
+        trip.wantAfter = false;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** "Two small cartons fell out." for each kind of piece that didn't arrive whole, the animals aside. */
+  function lossLines(): hud.TripLoss[] {
+    const ORDER = ['fell out', 'smashed on the road', 'broke', 'went off'];
+    const groups = new Map<string, { how: string; b: Body; n: number }>();
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (m.animal || (!m.lost && !m.dead)) continue;
+      const how = m.bomb && m.dead ? 'went off' : m.dead ? (m.lost ? 'smashed on the road' : 'broke') : 'fell out';
+      const key = `${how}:${m.kind ?? ''}`;
+      const group = groups.get(key);
+      if (group) group.n++;
+      else groups.set(key, { how, b, n: 1 });
+    }
+    return [...groups.values()]
+      .sort((a, c) => ORDER.indexOf(a.how) - ORDER.indexOf(c.how))
+      .map(({ how, b, n }) => ({
+        icon: shapeIcon(meta(b).shape ?? ''),
+        text: n === 1 ? `${ed.calledCap(b)} ${how}.` : `${cap(inWords(n))} ${ed.pluralName(b)} ${how}.`,
+      }));
+  }
+
+  /** The photos and what was lost, on the result card; again as each photo comes in. */
+  function showTrip(): void {
+    if (disposed || watching || st.phase !== 'result') return;
+    // Each lost animal stands to the side, cross, under a rain cloud.
+    const animals = ed.bodies
+      .filter((b) => meta(b).animal && meta(b).lost)
+      .map((b) => ({ name: ed.calledCap(b), art: lostPortrait(meta(b).shape ?? '') }));
+    hud.showTrip({ before: trip.before, after: trip.after, animals, losses: lossLines() });
   }
 
   function resultActions(result: DeliveryResult, offer: { save: boolean; comment: boolean }): hud.Control[] {
@@ -2727,6 +2805,21 @@ export function createDelivery(
       const intro = clamp((age - (1 - drawAlpha)) / 90, 0, 1);
       const tx = lerp(lerp(ox, W * 0.34, intro), W * 0.47, ease);
       const ty = lerp(lerp(oy, H * 0.62, intro), H * 0.75, ease);
+      /** Where an area of the truck, in the bed's own units, is drawn this frame. */
+      const onScreen = (box: Bounds): Bounds => {
+        const c = Math.cos(pose.angle) * zoom;
+        const s = Math.sin(pose.angle) * zoom;
+        const corners = [
+          [box.x0, box.y0],
+          [box.x1, box.y0],
+          [box.x0, box.y1],
+          [box.x1, box.y1],
+        ].map(([x = 0, y = 0]) => ({ x: tx + c * (x - ox) - s * (y - oy), y: ty + s * (x - ox) + c * (y - oy) }));
+        const xs = corners.map((p) => p.x);
+        const ys = corners.map((p) => p.y);
+        return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+      };
+      const depotPhoto = takePhotos(onScreen, !scoring || closeup >= 1);
       const ground: Vec[] = [];
       for (let sx = Math.floor(view.x0) - 10; sx <= view.x1 + 10; sx += 3) {
         ground.push({
@@ -2753,7 +2846,8 @@ export function createDelivery(
         .setRotation(pose.angle)
         .setScale(zoom);
       drawTruck(truck);
-      drawScoring(truck);
+      // The depot photo shows the load, not the points labels counting it.
+      if (!depotPhoto) drawScoring(truck);
       drawPuffs(truck);
       if (st.phase === 'run' && !st.sim) {
         fg.rect(
