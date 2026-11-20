@@ -2,10 +2,16 @@ import type { Leaderboard, LeaderboardEntry } from '../../shared/api';
 import { dailyLevel } from '../../shared/daily';
 import { jobAt, totalPieces } from '../../shared/levels';
 import { isReplay, type Replay } from '../../shared/replay';
-import { pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score';
+import { maxPoints, pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score';
+import { spreadOf, type Spread } from '../../shared/spread';
 import type { Store } from './store';
 
 const TOP = 10;
+/** The spread of scores is read from at most this many best scores; the rest count in the lowest bar read. */
+const SPREAD_SAMPLE = 2000;
+
+/** `spread` adds how everyone's scores spread out, which costs a longer read of the board. */
+export type BoardOptions = { spread?: boolean };
 
 /**
  * The keys of one board: the ranking itself (a sorted set), pieces delivered by username,
@@ -72,9 +78,19 @@ export async function readReplay(store: Store, level: number, username: string, 
   }
 }
 
-async function readBoard(store: Store, keys: BoardKeys, level: number, username: string | null): Promise<Leaderboard> {
+async function readBoard(store: Store, keys: BoardKeys, level: number, username: string | null, options: BoardOptions = {}): Promise<Leaderboard> {
   const key = keys.board;
   const [top, players] = await Promise.all([store.zTop(key, TOP), store.zCard(key)]);
+  let spread: Spread | undefined;
+  if (options.spread) {
+    // A small board is all in its top already; a big one needs a longer read.
+    const scored = players <= TOP ? top : await store.zTop(key, Math.min(players, SPREAD_SAMPLE));
+    spread = spreadOf(
+      scored.map((t) => pointsFromRankScore(t.score)),
+      maxPoints(level),
+      players
+    );
+  }
   const names = top.map((t) => t.member);
   const inTop = username !== null && names.includes(username);
   const lookups = inTop || username === null ? names : [...names, username];
@@ -106,13 +122,13 @@ async function readBoard(store: Store, keys: BoardKeys, level: number, username:
     }
   }
 
-  return { level, total: totalPieces(jobAt(level)), players, entries, you };
+  return { level, total: totalPieces(jobAt(level)), players, entries, you, ...(spread ? { spread } : {}) };
 }
 
-export const readLeaderboard = (store: Store, level: number, username: string | null): Promise<Leaderboard> =>
-  readBoard(store, levelKeys(level), level, username);
+export const readLeaderboard = (store: Store, level: number, username: string | null, options: BoardOptions = {}): Promise<Leaderboard> =>
+  readBoard(store, levelKeys(level), level, username, options);
 
 /** The board of one day's delivery of the day. */
-export async function readDayBoard(store: Store, day: number, username: string | null): Promise<Leaderboard> {
-  return { ...(await readBoard(store, dayKeys(day), dailyLevel(day), username)), day };
+export async function readDayBoard(store: Store, day: number, username: string | null, options: BoardOptions = {}): Promise<Leaderboard> {
+  return { ...(await readBoard(store, dayKeys(day), dailyLevel(day), username, options)), day };
 }
