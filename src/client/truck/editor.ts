@@ -80,9 +80,9 @@ export class Editor {
       (id) => {
         const tool = o.tools?.find(t => t.id === id);
         if (tool) { tool.onPick(); return; }
-        o.onChooseCargo?.();
         this.chosen = id;
         this.selected = null;
+        o.onChooseCargo?.();
         const d = this.def(id);
         if (d) say(`Tap inside the truck to place ${oneOf(d)}.`);
       }
@@ -109,6 +109,40 @@ export class Editor {
   }
 
   refreshInventory(): void { this.inv.update(); }
+
+  /** The piece picked in the cargo list: "a small carton" or "Toby the giraffe". */
+  chosenName(): string {
+    const d = this.def(this.chosen);
+    return d ? oneOf(d) : 'a piece';
+  }
+
+  /**
+   * Where the picked piece would rest if dropped as near the cab as it fits, for the first-run
+   * tip's "Tap here" outline: its box, and the point to tap. Null when none of that piece are
+   * left or there is no room on the floor.
+   */
+  freeSpot(): { x0: number; y0: number; x1: number; y1: number; at: Vec } | null {
+    const d = this.def(this.chosen);
+    if (!d || this.count(d.id) >= d.limit) return null;
+    const b = this.spawn(d, { x: 0, y: 0 });
+    const [x0, y0, x1, y1] = this.o.bounds;
+    const solid = [...this.o.obstacles, ...this.bodies];
+    const half = (b.bounds.max.x - b.bounds.min.x) / 2;
+    const below = b.bounds.max.y - b.position.y;
+    const above = b.position.y - b.bounds.min.y;
+    // From the cab towards the open back: held a little above the floor, then let down until
+    // it touches something (the floor, a wheel arch or another piece).
+    for (let x = x1 - half; x >= x0 + half; x -= 6) {
+      const top = Math.max(y0 + above, y1 - below - 24);
+      M.Body.setPosition(b, { x, y: top });
+      if (hits(b, solid)) continue;
+      for (let i = 0; i < 80 && !hits(b, solid); i++) M.Body.translate(b, { x: 0, y: 1 });
+      M.Body.translate(b, { x: 0, y: -1 });
+      if (hits(b, solid)) continue;
+      return { x0: b.bounds.min.x, y0: b.bounds.min.y, x1: b.bounds.max.x, y1: b.bounds.max.y, at: { ...b.position } };
+    }
+    return null;
+  }
 
   /** Marks the cargo card picked last as active again, after a tool such as glue is put away. */
   showChosen(): void {

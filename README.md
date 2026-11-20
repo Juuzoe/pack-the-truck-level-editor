@@ -38,6 +38,8 @@ Item settings is a tuning tool for the team. Its button shows during packing whe
 
 Pick a piece, tap inside the truck to place it, and drag any loaded piece to move it. On a phone the view closes in on the truck while you pack and pulls back to the road when the drive starts. R turns the piece under the pointer (or the selected one) a quarter turn to the right and Q to the left, with Shift for a small step, in any keyboard layout. Right-click or Delete takes a piece back out. A piece that has settled stays put while you think. Auto-pack lays long pieces flat, keeps cargo off the animals and, where it can, off fragile pieces, and of the layouts that fit it keeps the one with the least stacked high by the open back.
 
+A new player is shown round their first delivery by Sam, the driver: one tip at a time, next to what it is about, starting with a dotted "Tap here" outline in the truck. Each tip moves on when the player does what it says, keyboard players get the keys instead of taps, and Skip turns the tips off. The first finished delivery ends them with confetti. They show once per browser, only for players with no finished delivery, and `?tips` in the address (for example http://localhost:5199/game.html?tips) shows them again.
+
 The game also works from the keyboard alone. Focus the truck, press Enter to place a piece, move it with the arrow keys (Shift for small steps), and press Enter again to drop it. Escape cancels, and [ and ] select pieces already loaded.
 
 ## Developing
@@ -81,6 +83,7 @@ src/client/
     painter.ts         canvas-style drawing on Phaser Graphics
     sound.ts           sound effects and the sound switch
     hud.ts             status, inventory, controls and the result card
+    coach.ts           Sam's tips for a new player's first delivery
     leaderboard.ts     the leaderboard dialog
     api.ts             server calls with timeouts and offline handling
     storage.ts         personal bests, the streak kept in the browser, and the web player's name

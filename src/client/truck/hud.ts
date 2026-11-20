@@ -1,5 +1,7 @@
 /** The HTML around the canvas: header, status, inventory, controls and the result card. */
 
+import confetti from 'canvas-confetti';
+
 const el = (id: string): HTMLElement => {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Missing #${id} in game.html`);
@@ -82,25 +84,36 @@ function countUp(node: HTMLElement, to: number, suffix: string): void {
   window.setTimeout(done, ms + 200);
 }
 
-/** Paper confetti over the stage, for a three-star delivery. */
-function celebrate(): void {
-  if (reducedMotion()) return;
-  const colors = ['#ffcb47', '#ff7b5c', '#5cc8ff', '#84d977', '#e86bb0', '#fff4df'];
-  const layer = document.createElement('div');
-  layer.className = 'confetti';
-  layer.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 36; i++) {
-    const piece = document.createElement('i');
-    piece.style.left = `${(i * 37) % 100}%`;
-    piece.style.background = colors[i % colors.length] ?? '#ffcb47';
-    piece.style.setProperty('--d', `${(i % 9) * 0.07}s`);
-    piece.style.setProperty('--t', `${1.4 + (i % 5) * 0.18}s`);
-    piece.style.setProperty('--x', `${((i * 53) % 120) - 60}px`);
-    piece.style.setProperty('--r', `${360 + ((i * 97) % 540)}deg`);
-    layer.append(piece);
+let shoot: confetti.CreateTypes | null = null;
+let celebratedAt = -Infinity;
+
+/**
+ * Paper confetti thrown in from both sides of the page (canvas-confetti), for a three-star
+ * delivery or a player's first. Two reasons on one result throw it once.
+ */
+export function celebrate(): void {
+  const now = performance.now();
+  if (reducedMotion() || now - celebratedAt < 2000) return;
+  celebratedAt = now;
+  if (!shoot) {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'confetti';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.append(canvas);
+    // No worker: a worker from a blob address can be blocked inside the Reddit post.
+    shoot = confetti.create(canvas, { resize: true, useWorker: false, disableForReducedMotion: true });
   }
-  el('stage').append(layer);
-  window.setTimeout(() => layer.remove(), 2800);
+  const burst: confetti.Options = {
+    particleCount: 70,
+    spread: 60,
+    startVelocity: 55,
+    ticks: 240,
+    scalar: 1.1,
+    shapes: ['square'],
+    colors: ['#ffcb47', '#ff7b5c', '#5cc8ff', '#84d977', '#e86bb0', '#fff4df'],
+  };
+  void shoot({ ...burst, angle: 60, origin: { x: 0, y: 0.8 } });
+  void shoot({ ...burst, angle: 120, origin: { x: 1, y: 0.8 } });
 }
 
 export function hint(text: string): void {

@@ -48,6 +48,7 @@ import {
   updateCargoBrains,
 } from './animals';
 import { fetchReplay, postComment, submitScore, type Saved } from './api';
+import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import {
   applyGravityFields,
@@ -128,6 +129,8 @@ export type Env = {
   state: { sim: boolean; tick: number; phase: Phase; pointerDown: boolean };
   pairs: () => Pair[];
   restart: (level: number, blueprint?: Placement[], watch?: Watch) => void;
+  /** Where a point in game units is on the page, in CSS pixels. */
+  toClient: (p: Vec) => Vec;
 };
 
 export type Delivery = {
@@ -478,6 +481,7 @@ export function createDelivery(
   function beginScoring(items: Body[]): void {
     st.sim = false;
     st.phase = 'tally';
+    tellCoach();
     record();
     myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames, grip: replayGrip() };
     const now = performance.now();
@@ -655,6 +659,8 @@ export function createDelivery(
       : [],
     onChooseCargo: () => {
       gelMode = false;
+      coachPicked();
+      update();
     },
     bounds: [left + 8 * f, oy - ch + 4 * f, right - 8 * f, oy - 4 * f],
     dropPoint: { x: ox, y: oy - ch * 0.7 },
@@ -670,6 +676,24 @@ export function createDelivery(
     },
   });
   st.sim = true;
+
+  /**
+   * The first-run tips (coach.ts). While the first one is up, the truck shows a "Tap here"
+   * outline where the picked piece fits, and the tip points at it.
+   */
+  let spot: ReturnType<Editor['freeSpot']> = null;
+  const detachCoach = attachCoach(() => {
+    if (!spot || !coachShowsOutline()) return null;
+    const a = env.toClient({ x: spot.x0, y: spot.y0 });
+    const b = env.toClient({ x: spot.x1, y: spot.y1 });
+    return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+  });
+  function tellCoach(): void {
+    spot = st.phase === 'plan' && !watching && coachWantsOutline() ? ed.freeSpot() : null;
+    // A piece still in hand (from the keyboard, until Enter drops it) is not placed yet.
+    const placed = ed.bodies.filter((b) => b !== ed.held).length;
+    coachUpdate({ phase: st.phase, watching, placed, loaded: loadedRequired(), total, piece: ed.chosenName() });
+  }
 
   const required = (b: Body) => !ed.isOptional(b);
   const missionChip = job.mission ? [job.mission.chip] : [];
@@ -882,6 +906,7 @@ export function createDelivery(
 
   function update(): void {
     if (disposed) return;
+    tellCoach();
     if (st.phase === 'plan') {
       const bonus = ed.bodies.some((b) => !required(b));
       hud.status(
@@ -1409,6 +1434,7 @@ export function createDelivery(
     };
     // The card covers the truck, so the animals get a moment to dance before it appears.
     show();
+    tellCoach();
   }
 
   function resultActions(result: DeliveryResult, offer: { save: boolean; comment: boolean }): hud.Control[] {
@@ -2606,6 +2632,21 @@ export function createDelivery(
     }
   }
 
+  /**
+   * The first tip's target: a dotted outline of the picked piece where it fits by the cab,
+   * with a sign over it. A tap anywhere in the truck still places the piece.
+   */
+  function drawSpot(P: Painter, s: { x0: number; y0: number; x1: number; y1: number }): void {
+    const pad = 3 * f;
+    const x = s.x0 - pad;
+    const y = s.y0 - pad;
+    const w = s.x1 - s.x0 + pad * 2;
+    const h = s.y1 - s.y0 + pad * 2;
+    P.rect(x, y, w, h, 'rgba(255,244,223,0.6)', 6);
+    P.strokeRect(x, y, w, h, INK, 2.5, [8, 6]);
+    signPlate(P, x + w / 2, y - 6, 'Tap here', C.gold);
+  }
+
   /** The traffic light beside the road, just past its stop line. */
   function drawLight(P: Painter, tx: number, ty: number): void {
     if (!light) return;
@@ -2670,6 +2711,7 @@ export function createDelivery(
       paintGround(bg, ground);
       drawTruck(truck);
       planMarkers(fg);
+      if (spot && coachShowsOutline()) drawSpot(fg, spot);
     } else {
       // The camera follows the truck: screen = (tx, ty) + R(angle) * zoom * (world - (ox, oy)).
       const closeup = scoring
@@ -2818,6 +2860,7 @@ export function createDelivery(
     packing: () => (st.phase === 'plan' && !watching ? save() : null),
     dispose: () => {
       disposed = true;
+      detachCoach();
       closePreview();
       scoring = null;
       clearContactRule(contacts);

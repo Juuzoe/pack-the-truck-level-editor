@@ -1,4 +1,5 @@
 import { JOBS, type Job } from '../../shared/levels';
+import { coachActive } from './coach';
 import { hintText } from './hud';
 import { ROUTE, type Road } from './road';
 
@@ -66,8 +67,8 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     group.innerHTML = `<line x1="${sx}" y1="${sy - 4}" x2="${sx}" y2="${top + h}" stroke="#49425b" stroke-width="3"/><rect x="${sx - w / 2}" y="${top}" width="${w}" height="${h}" rx="5" fill="${label !== 'Slow' ? '#ffd051' : '#ff9675'}" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${top + 19 * k}" text-anchor="middle" font-size="${16 * k}" fill="#211d37">${label}</text>`;
     svg.append(group);
   }
-  // The first delivery says what the game is about: a player who came in from the feed card
-  // has not seen the pitch on the home screen.
+  // The first delivery, and any delivery a new player opens on, says what the game is about:
+  // a player who came in from the feed card has not seen the pitch on the home screen.
   const goal = document.createElement('p');
   goal.className = 'route-goal';
   goal.textContent = 'Pack every piece inside the dashed lines, then drive the load to the depot. Pieces that arrive score points by their size and condition, so keep the load low and clear of the open back.';
@@ -99,7 +100,7 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   // The button stays pinned to the bottom of a card that is taller than a short phone.
   const actions = document.createElement('div'); actions.className = 'route-actions'; actions.append(button);
   dialog.addEventListener('cancel', close);
-  dialog.append(title, ...(job === JOBS[0] ? [goal] : []), description, svg, ...(tipsText ? [tips] : []), note, actions);
+  dialog.append(title, ...(job === JOBS[0] || coachActive() ? [goal] : []), description, svg, ...(tipsText ? [tips] : []), note, actions);
   document.body.append(dialog); dialog.showModal();
   // Opening focuses the button, which can scroll a tall card to its end: start at the title.
   dialog.scrollTop = 0;

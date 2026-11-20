@@ -133,6 +133,13 @@ export class TruckScene extends Phaser.Scene {
         state: this.state,
         pairs: () => world.engine.pairs.list,
         restart,
+        toClient: (p) => {
+          const cam = this.cameras.main;
+          const box = this.game.canvas.getBoundingClientRect();
+          // CSS pixels per canvas pixel: the canvas is sized in device pixels.
+          const css = box.width / this.scale.width;
+          return { x: box.left + (p.x - cam.scrollX) * cam.zoom * css, y: box.top + (p.y - cam.scrollY) * cam.zoom * css };
+        },
       },
       data.blueprint,
       data.watch,

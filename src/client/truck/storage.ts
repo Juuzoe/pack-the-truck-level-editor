@@ -54,6 +54,41 @@ export function localBest(level: number): Best | null {
   return readAll()[level] ?? null;
 }
 
+/** Whether this browser has finished any delivery before. */
+export function playedBefore(): boolean {
+  return Object.keys(readAll()).length > 0;
+}
+
+/**
+ * How far the first-run tips got: the tip to show next, or "done" once they are finished or
+ * skipped. Kept in memory too, for browsers that block storage.
+ */
+const COACH_KEY = 'pack-the-truck:coach:v1';
+let coachMemory: string | null = null;
+
+/** The tip to show next, or null once the tips are finished or skipped. */
+export function coachStep(): number | null {
+  let raw = coachMemory;
+  try {
+    raw = localStorage.getItem(COACH_KEY) ?? raw;
+  } catch {
+    // Blocked storage: what this page remembers will do.
+  }
+  if (raw === 'done') return null;
+  const n = Number(raw ?? 0);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+/** Saves the tip reached, or null when the tips are over. */
+export function saveCoachStep(step: number | null): void {
+  coachMemory = step === null ? 'done' : String(step);
+  try {
+    localStorage.setItem(COACH_KEY, coachMemory);
+  } catch {
+    // Kept for this page only.
+  }
+}
+
 /**
  * The name this browser plays under on the web leaderboard, and the secret key that keeps
  * the name its own. Reddit players never get one: Reddit knows who they are.
