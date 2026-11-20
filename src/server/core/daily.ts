@@ -1,6 +1,6 @@
 import type { Daily } from '../../shared/api';
 import { currentStreak, dailyLevel, extendStreak, formatStreak, parseStreak } from '../../shared/daily';
-import { readDayBoard } from './leaderboard';
+import { readDayBoard, type BoardOptions } from './leaderboard';
 import type { Store } from './store';
 
 /** Each player's streak of days with the delivery of the day finished, as "last:count:best". */
@@ -14,9 +14,9 @@ export async function recordDailyRun(store: Store, username: string, day: number
 }
 
 /** The delivery of `day`, its board, and the player's streak as of that day. */
-export async function readDaily(store: Store, day: number, username: string | null): Promise<Daily> {
+export async function readDaily(store: Store, day: number, username: string | null, options: BoardOptions = {}): Promise<Daily> {
   const [board, raw] = await Promise.all([
-    readDayBoard(store, day, username),
+    readDayBoard(store, day, username, options),
     username === null ? Promise.resolve(undefined) : store.hGet(STREAKS_KEY, username),
   ]);
   const streak = parseStreak(raw);

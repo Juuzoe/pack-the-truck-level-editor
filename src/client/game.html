@@ -60,10 +60,9 @@
           <p id="result-detail"></p>
           <dl id="result-scores" class="scores">
             <div><dt>Score</dt><dd id="result-points"></dd></div>
-            <div><dt>Best</dt><dd id="result-best"></dd></div>
-            <div><dt>Rank</dt><dd id="result-rank"></dd></div>
+            <div><dt>Your best</dt><dd id="result-best"></dd></div>
           </dl>
-          <div id="result-trip" class="trip" hidden></div>
+          <section id="result-standing" class="standing" aria-labelledby="standing-title" aria-live="polite" hidden></section>
           <form id="name-form" class="name-form" hidden novalidate>
             <label for="player-name">Name on the leaderboard</label>
             <div class="name-row">
@@ -77,11 +76,12 @@
                 spellcheck="false"
                 aria-describedby="name-note"
               />
-              <button type="submit" class="primary">Save score</button>
+              <button type="submit" class="primary">Save name</button>
             </div>
             <p id="name-note" class="name-note" aria-live="polite"></p>
           </form>
           <ul id="result-stats" class="result-stats" hidden></ul>
+          <div id="result-trip" class="trip" hidden></div>
           <section id="result-reviews" class="reviews" aria-labelledby="reviews-title" hidden>
             <h3 id="reviews-title">Passenger reviews</h3>
             <ul></ul>

@@ -82,11 +82,13 @@ export function gameApi(platform: Platform): Hono {
         await submitDayResult(store, day, username, result, replay);
         await recordDailyRun(store, username, day);
       }
+      // The result card shows where the score sits among everyone's: the board of the day on
+      // the delivery of the day, otherwise the delivery's board for all time.
       const [leaderboard, stats, community, daily] = await Promise.all([
-        readLeaderboard(store, result.level, username),
+        readLeaderboard(store, result.level, username, { spread: day === null }),
         readRunStats(store, result.level),
         readCommunity(store, platform.community()),
-        day === null ? Promise.resolve(null) : readDaily(store, day, username),
+        day === null ? Promise.resolve(null) : readDaily(store, day, username, { spread: true }),
       ]);
       return c.json<ScoreResponse>({
         type: 'score',

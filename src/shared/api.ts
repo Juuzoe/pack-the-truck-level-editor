@@ -1,4 +1,5 @@
 import { isReplay, type Replay } from './replay.ts';
+import { isSpread, type Spread } from './spread.ts';
 
 export type LeaderboardEntry = {
   rank: number;
@@ -24,6 +25,8 @@ export type Leaderboard = {
   site?: 'web';
   /** Set on the board of one day's delivery of the day (see daily.ts), which starts empty each day. */
   day?: number;
+  /** How everyone's best scores spread out, sent with a saved score for the result card. */
+  spread?: Spread;
 };
 
 /** The delivery of the day, its board for that day, and the viewer's streak. */
@@ -97,7 +100,8 @@ export function isLeaderboard(v: unknown): v is Leaderboard {
     v.entries.every(isEntry) &&
     (v.you === null || isEntry(v.you)) &&
     (v.site === undefined || v.site === 'web') &&
-    (v.day === undefined || isNumber(v.day))
+    (v.day === undefined || isNumber(v.day)) &&
+    (v.spread === undefined || isSpread(v.spread))
   );
 }
 
