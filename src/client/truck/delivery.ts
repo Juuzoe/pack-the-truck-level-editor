@@ -1557,14 +1557,14 @@ export function createDelivery(
   }
 
   /**
-   * A yellow Leaderboard across the top, then a yellow Try again, which takes the focus, and a
-   * blue Next delivery. After the last delivery the next one is the first again, and the button
-   * says so. Today's delivery is on the home screen.
+   * A red Leaderboard and a yellow Try again, which takes the focus, share the top row; a blue
+   * Next delivery runs across the bottom. After the last delivery the next one is the first
+   * again, and the button says so. Today's delivery is on the home screen.
    */
   function resultActions(): hud.Control[] {
     const last = level === JOBS.length - 1;
     return [
-      { key: 'board', label: 'Leaderboard', primary: true, onClick: showBoard },
+      { key: 'board', label: 'Leaderboard', onClick: showBoard },
       { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
       { key: 'next', label: last ? 'Back to delivery 1' : 'Next delivery', onClick: () => env.restart(level + 1) },
     ];

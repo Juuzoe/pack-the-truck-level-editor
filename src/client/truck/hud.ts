@@ -469,7 +469,7 @@ const CURVE_STEPS = 64;
 /**
  * The bell curve of everyone's scores from 0 to the delivery's best possible score: the normal
  * distribution with their mean and standard deviation. The part left of the player's score, the
- * drivers they beat, is shaded in the sun colour, with a line and a You tag at their score.
+ * drivers they beat, is shaded in the sun colour, and a red dot on the curve marks their score.
  * `beaten` (0 to 1) only words the description. With `mine` null it is a faint placeholder.
  */
 function bellChart(spread: Spread, mine: number | null, beaten: number): HTMLElement {
@@ -514,17 +514,12 @@ function bellChart(spread: Spread, mine: number | null, beaten: number): HTMLEle
   if (mine === null) {
     plot.setAttribute('aria-hidden', 'true');
   } else {
-    // The player's score: a line up to the curve, with the You tag over it.
+    // The player's score: a red dot on the curve.
     const marker = document.createElement('span');
-    // Near either edge the tag leans inwards so it stays inside the card.
-    marker.className = share > 85 ? 'bell-you end' : share < 15 ? 'bell-you start' : 'bell-you';
+    marker.className = 'bell-you';
     marker.style.left = `${share}%`;
     // How far down the plot the curve is at the player's score, 0 at the top.
     marker.style.setProperty('--t', ((50 - 46 * bellAt(mine, spread)) / 50).toFixed(3));
-    const tag = document.createElement('b');
-    tag.className = 'you-tag';
-    tag.textContent = 'You';
-    marker.append(tag);
     plot.append(marker);
     const drivers = spread.counts.reduce((a, b) => a + b, 0);
     plot.setAttribute('role', 'img');
