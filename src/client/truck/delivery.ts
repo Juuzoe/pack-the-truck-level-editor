@@ -559,6 +559,11 @@ export function createDelivery(
   let gelUsed = 0,
     gelMode = false;
   const floorGel: number[] = [];
+  /**
+   * Whether the player has changed the load since it came back with Try again. Pieces at rest
+   * still creep a little while the player looks, so their spots can't tell an untouched load.
+   */
+  let loadTouched = false;
   let closePreview: () => void = () => {};
   const bonusDef = pieceDefs.find((d) => d.bonus);
   const showRoute = () => {
@@ -659,6 +664,7 @@ export function createDelivery(
     pairs: env.pairs,
     // Anything the player does can disturb the load, so everything at rest wakes up again.
     onChange: () => {
+      loadTouched = true;
       wakeResting();
       update();
     },
@@ -1036,14 +1042,14 @@ export function createDelivery(
       }, 0);
     };
     // The required load first: a heavy bonus dropped on top can shake a good layout apart.
-    // Careful layouts (flat, nothing on fragile pieces) and tight ones take turns. Once one
-    // fits everything, the search stops after a short while, so the button never hangs.
+    // Careful layouts (flat, nothing on fragile pieces) and tight ones take turns, and every
+    // one is tried: a search cut off by the clock would pack a slow phone differently from a
+    // fast computer, and the same button would give different loads and rides.
     type Best = { seed: number; careful: boolean; value: number; risk: number; load: Placement[] };
     const fits = (b: Best) => b.value >= total * 101;
     const search = (fill: boolean): Best => {
       const input = inputFor(fill);
       let best: Best = { seed: 1, careful: true, value: -1, risk: Infinity, load: [] };
-      const began = performance.now();
       search: for (let seed = 1; seed <= SEEDS; seed++) {
         for (const careful of [true, false]) {
           if (fill) reload(playerLoad);
@@ -1053,7 +1059,7 @@ export function createDelivery(
           const r = risk();
           if (value > best.value || (value === best.value && r < best.risk)) best = { seed, careful, value, risk: r, load: save() };
           // With the player's pieces fixed there are few ways to go, so a fit is taken at once.
-          if (fits(best) && (fill || performance.now() - began > 800)) break search;
+          if (fits(best) && fill) break search;
         }
       }
       return best;
@@ -1112,35 +1118,30 @@ export function createDelivery(
       hud.say('Something sticks up above the dashed line. Lower it before you drive.');
       return;
     }
-    // Try again with an untouched load starts from exactly the same state as last time:
-    // the pieces go back to the saved spots, at rest, with no contacts carried over. Then
-    // the same load gives the same ride, however long the player waited before starting.
+    // Every drive starts from a rebuilt load: the pieces go to their saved spots, at rest,
+    // with no contacts carried over. Try again with an untouched load uses the very spots of
+    // last time, so the same load gives the same ride, however long the player waited. The
+    // first drive is rebuilt from where the pieces are now, so Try again repeats it exactly.
     wakeResting();
     // The saved load also lists the glue patches on the floor, after the pieces.
     const savedPieces = savedLoad?.filter((p) => p.id !== FLOOR_GLUE);
     const same =
       !!savedLoad &&
       !!savedPieces &&
+      !loadTouched &&
       savedPieces.length === ed.bodies.length &&
       savedLoad.length - savedPieces.length === floorGel.length &&
       ed.bodies.every((b, i) => {
         const p = savedPieces[i];
-        return (
-          !!p &&
-          meta(b).kind === p.id &&
-          !!p.grip === !!meta(b).gripCoated &&
-          dist(b.position, p.p) < 3 * f &&
-          Math.abs(b.angle - p.a) < 0.05
-        );
+        return !!p && meta(b).kind === p.id && !!p.grip === !!meta(b).gripCoated;
       });
-    if (same && savedLoad) {
-      // Rebuilt, not moved back: moving a body leaves rounding in its corners that depends
-      // on where it had settled, and the bumps would blow that up into a different ride.
-      ed.clear();
-      floorGel.length = 0;
-      gelUsed = 0;
-      restore(savedLoad);
-    }
+    const startLoad = same && savedLoad ? savedLoad : save();
+    // Rebuilt, not moved back: moving a body leaves rounding in its corners that depends on
+    // where it had settled, and the bumps would blow that up into a different ride.
+    ed.clear();
+    floorGel.length = 0;
+    gelUsed = 0;
+    restore(startLoad);
     for (const b of ed.bodies) {
       M.Body.setVelocity(b, { x: 0, y: 0 });
       M.Body.setAngularVelocity(b, 0);
@@ -1151,7 +1152,7 @@ export function createDelivery(
       }
     }
     M.Pairs.clear(world.engine.pairs);
-    blueprint = same && savedLoad ? savedLoad : save();
+    blueprint = startLoad;
     ed.activate();
     gelMode = false;
     for (const b of ed.bodies) if (settingsFor(b).anchored) M.Body.setStatic(b, true);
@@ -2754,6 +2755,7 @@ export function createDelivery(
   } else {
     // Restored first, so the Glue button counts the coatings that came back with the load.
     if (savedLoad) restore(savedLoad);
+    loadTouched = false;
     planControls();
     if (quiet) {
       // Only the screen changed shape: the load is where the player left it.

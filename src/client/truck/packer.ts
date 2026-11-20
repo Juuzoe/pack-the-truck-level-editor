@@ -52,7 +52,16 @@ export function autoPack(
     // Pieces the player placed stay where they are: a rider slides along the floor past them
     // to the first free spot, and only stands on something when the floor is full.
     const inWay = [...walls, ...existing, ...riders];
-    for (let side = 0; side < cw && hits(rider, inWay); side += 5 * f) M.Body.translate(rider, { x: back ? 5 * f : -5 * f, y: 0 });
+    // It never slides out of the bed: through the cab wall or off the open back. A rubber mat
+    // counts as in the way, so without this check a rider could slide past every free spot.
+    const inBed = () => rider.bounds.min.x >= left - f && rider.bounds.max.x <= right + f;
+    for (let side = 0; side < cw && hits(rider, inWay); side += 5 * f) {
+      M.Body.translate(rider, { x: back ? 5 * f : -5 * f, y: 0 });
+      if (!inBed()) {
+        M.Body.translate(rider, { x: back ? -5 * f : 5 * f, y: 0 });
+        break;
+      }
+    }
     if (hits(rider, inWay)) M.Body.translate(rider, { x: back ? atBack - rider.bounds.min.x : atCab - rider.bounds.max.x, y: 0 });
     for (let up = 0; up < 45 && hits(rider, inWay); up++) M.Body.translate(rider, { x: 0, y: -f });
     M.Body.setStatic(rider, true);
@@ -120,7 +129,9 @@ export function autoPack(
     const bw = width(b);
     const bh = height(b);
     if (oy - row - bh < oy - ch + 2 * f) return false;
-    const fromCab = seed % 2 === 1 || meta(b).kind === precious;
+    // Slippery pieces (ice) go by the cab too: by the open back they slide out while the
+    // rest of the load settles around them.
+    const fromCab = seed % 2 === 1 || meta(b).kind === precious || (meta(b).tuning?.friction ?? 1) < 0.05;
     for (let xx = 0; xx <= cw - bw - 5 * f; xx += 5 * f) {
       const x = fromCab ? right - 3 * f - xx - bw : left + 3 * f + xx;
       M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
