@@ -28,25 +28,55 @@ export class TruckScene extends Phaser.Scene {
    * replay carry on in this one, framed to fit, until the next restart.
    */
   private built: View = { W: 0, H: 0, dpr: 1 };
+  /** The area the camera frames at the moment, eased towards `aim()`. */
+  private readonly shown: Bounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
   constructor(private readonly view: View) {
     super('truck');
   }
 
+  /** The whole play area. */
+  private area(): Bounds {
+    return { x0: 0, y0: 0, x1: this.built.W, y1: this.built.H };
+  }
+
   /**
-   * Shows the whole play area as large as the canvas allows, centred, and records how far
-   * the canvas reaches past it so the scenery can be drawn out to the edges.
+   * What the camera should frame. On the tall phone layout the play area is mostly sky while
+   * packing, so it shows just the truck, which comes out 1.5 to 1.7 times as large. The drive,
+   * the count and the result show the whole play area.
+   */
+  private aim(): Bounds {
+    const { W, H } = this.built;
+    return H > W && this.state.phase === 'plan' ? this.delivery.frame : this.area();
+  }
+
+  /**
+   * Shows the area the camera frames as large as the canvas allows, centred, and records how
+   * far the canvas reaches past it so the scenery can be drawn out to the edges.
    */
   private fit(): void {
-    const { W, H } = this.built;
+    const { x0: left, y0: top, x1: right, y1: bottom } = this.shown;
     const pw = this.scale.width;
     const ph = this.scale.height;
     // Device pixels per game unit. The canvas is sized in device pixels, so this includes the pixel ratio.
-    const zoom = Math.min(pw / W, ph / H);
-    const x0 = (W - pw / zoom) / 2;
-    const y0 = (H - ph / zoom) / 2;
+    const zoom = Math.min(pw / (right - left), ph / (bottom - top));
+    const x0 = (left + right - pw / zoom) / 2;
+    const y0 = (top + bottom - ph / zoom) / 2;
     this.cameras.main.setSize(pw, ph).setOrigin(0, 0).setZoom(zoom).setScroll(x0, y0);
-    Object.assign(this.visible, { x0, y0, x1: W - x0, y1: H - y0 });
+    Object.assign(this.visible, { x0, y0, x1: x0 + pw / zoom, y1: y0 + ph / zoom });
+  }
+
+  /** Eases the camera towards what it should frame: the drive opens with it pulling back from the truck. */
+  private follow(delta: number): void {
+    const aim = this.aim();
+    const shown = this.shown;
+    if (shown.x0 === aim.x0 && shown.y0 === aim.y0 && shown.x1 === aim.x1 && shown.y1 === aim.y1) return;
+    const k = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.exp(-delta / 220);
+    for (const edge of ['x0', 'y0', 'x1', 'y1'] as const) {
+      const gap = aim[edge] - shown[edge];
+      shown[edge] = Math.abs(gap) < 0.5 ? aim[edge] : shown[edge] + gap * k;
+    }
+    this.fit();
   }
 
   /**
@@ -76,6 +106,7 @@ export class TruckScene extends Phaser.Scene {
 
     // Draw in game units; the camera maps them onto a device-pixel canvas the size of the stage.
     this.cameras.main.setBackgroundColor('#56b4ec');
+    Object.assign(this.shown, this.area());
     this.fit();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);
 
@@ -107,6 +138,9 @@ export class TruckScene extends Phaser.Scene {
       data.watch,
       data.quiet
     );
+    // A new delivery opens already framed; only a change of phase is eased.
+    Object.assign(this.shown, this.aim());
+    this.fit();
     hud.bindNav({
       restart: () => restart(this.level),
       prev: () => restart(this.level - 1),
@@ -189,6 +223,7 @@ export class TruckScene extends Phaser.Scene {
       }
       this.acc -= STEP_MS;
     }
+    this.follow(delta || 16.7);
     // Between steps the scene is drawn part of the way from the last state to the current one.
     this.delivery.draw(st.sim ? Math.min(1, this.acc / STEP_MS) : 1);
   }

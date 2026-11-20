@@ -131,6 +131,12 @@ export type Env = {
 };
 
 export type Delivery = {
+  /**
+   * The truck and the room above its bed, in game units as drawn while packing. On the tall
+   * phone layout the camera shows only this while packing, so the pieces are big enough to
+   * place with a finger.
+   */
+  frame: Bounds;
   before: () => void;
   after: () => void;
   /**
@@ -359,6 +365,17 @@ export function createDelivery(
     : null;
   /** The cab's front bumper, relative to the truck's centre. */
   const cabFront = right + 110 * f - ox;
+  /**
+   * The truck and the room above its bed: from the open back's label to the driver, and from
+   * above the load limit (or the cab, on a low bed) down to the road under the wheels. Room
+   * enough to lift a piece by keyboard (40 above the bed) stays in view.
+   */
+  const frame: Bounds = {
+    x0: Math.min(left - 18 * f, left - 4 * f - 8 - labelSize) - 10,
+    y0: Math.min(oy - 69 * f, oy - ch - (job.roof ? 0 : 3 * f + 8 + labelSize)) - Math.max(44, 24 * f),
+    x1: right + 64 * f,
+    y1: oy + 92 * f,
+  };
 
   const { walls, features, hints } = buildTruck(world, job, level, bed);
   const road = createRoad({ level, f, ox, left, right, cw });
@@ -2662,8 +2679,11 @@ export function createDelivery(
       const ease = closeup * closeup * (3 - 2 * closeup);
       if (scoring)
         zoom = lerp(0.64, Math.min(1.2, (W - 50) / (cw + 130 * f)), ease);
-      const tx = lerp(W * 0.34, W * 0.47, ease);
-      const ty = lerp(H * 0.62, H * 0.75, ease);
+      // The drive opens with the truck where it was packed and moves it out to its place on
+      // the road while the zoom pulls back, rather than jumping there.
+      const intro = clamp((age - (1 - drawAlpha)) / 90, 0, 1);
+      const tx = lerp(lerp(ox, W * 0.34, intro), W * 0.47, ease);
+      const ty = lerp(lerp(oy, H * 0.62, intro), H * 0.75, ease);
       const ground: Vec[] = [];
       for (let sx = Math.floor(view.x0) - 10; sx <= view.x1 + 10; sx += 3) {
         ground.push({
@@ -2747,6 +2767,7 @@ export function createDelivery(
   update();
 
   return {
+    frame,
     before,
     after,
     draw,
