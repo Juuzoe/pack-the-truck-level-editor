@@ -1725,7 +1725,11 @@ export function createDelivery(
   /** How other drivers in this subreddit did with the same pieces, and where you stand. */
   function statLines(result: DeliveryResult, saved: Saved): string[] {
     const { stats, community, leaderboard } = saved;
-    const pct = (n: number) => `${Math.round((100 * n) / Math.max(1, stats.runs))}%`;
+    // "fell out of 12% of trucks", or nothing when the share rounds to 0%: that says nothing.
+    const fact = (who: string, what: string, n: number): string[] => {
+      const share = Math.round((100 * n) / Math.max(1, stats.runs));
+      return share > 0 ? [`${who} ${what} ${share}% of trucks.`] : [];
+    };
     const statOf = (id: string) => stats.pieces.find((p) => p.id === id) ?? { id, lost: 0, broken: 0 };
     const mine = new Map(result.losses.map((l) => [l.id, l]));
     const animals = passengers.filter((p) => p.shape !== 'bomb');
@@ -1736,17 +1740,17 @@ export function createDelivery(
       const d = pieceDefs.find((p) => p.id === l.id);
       if (!d || d.special) continue;
       const s = statOf(l.id);
-      if (l.lost) pieceLines.push(`${cap(withArticle(d.single))} fell out of ${pct(s.lost)} of trucks.`);
-      if (l.broken) pieceLines.push(`${cap(withArticle(d.single))} broke in ${pct(s.broken)} of trucks.`);
+      if (l.lost) pieceLines.push(...fact(cap(withArticle(d.single)), 'fell out of', s.lost));
+      if (l.broken) pieceLines.push(...fact(cap(withArticle(d.single)), 'broke in', s.broken));
     }
     // "Toby the giraffe", or "A duckling" for animals without a name of their own.
     const nameOf = (d: CargoDef) => (d.pet ? calledCap(d) : cap(withArticle(d.single)));
     // Shares only mean something once a few drivers have tried: "100% of trucks" after a
     // single run says nothing.
     const lines = (stats.runs < 10 ? [] : [
-      ...lostAnimals.map((a) => `${nameOf(a)} fell out of ${pct(statOf(a.id).lost)} of trucks.`),
+      ...lostAnimals.flatMap((a) => fact(nameOf(a), 'fell out of', statOf(a.id).lost)),
       ...pieceLines,
-      ...keptAnimals.map((a) => `${nameOf(a)} fell out of ${pct(statOf(a.id).lost)} of trucks.`),
+      ...keptAnimals.flatMap((a) => fact(nameOf(a), 'fell out of', statOf(a.id).lost)),
     ]).slice(0, 4);
     // The web build has no subreddit: its numbers cover everyone who plays there. Where the
     // player stands among the other drivers is in the chart above.
