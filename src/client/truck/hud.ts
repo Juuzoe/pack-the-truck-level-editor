@@ -1,7 +1,7 @@
 /** The HTML around the canvas: header, status, inventory, controls and the result card. */
 
 import confetti from 'canvas-confetti';
-import { barOf, topShare, type Spread } from '../../shared/spread';
+import { bellAt, topShare, type Spread } from '../../shared/spread';
 
 const el = (id: string): HTMLElement => {
   const found = document.getElementById(id);
@@ -161,6 +161,8 @@ export type Control = {
   label: string;
   onClick: () => void;
   primary?: boolean;
+  /** The result card's action that takes the focus when the card opens, if not the first primary one. */
+  lead?: boolean;
   /** Toggle buttons report their state to assistive tech. */
   pressed?: boolean;
   /** An inline SVG; on narrow screens the button shows only the icon. */
@@ -171,6 +173,7 @@ export function makeButton(c: Control): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
   b.dataset.key = c.key;
+  if (c.lead) b.dataset.lead = '1';
   if (c.icon) {
     b.className = 'icon labelled';
     b.setAttribute('aria-label', c.label);
@@ -299,7 +302,7 @@ export function showResult(view: ResultView): void {
   card.scrollTop = 0;
   syncResultScroll();
   // Focus starts on the suggested next step (Next delivery after three stars), so Enter takes it.
-  (actions.find((b) => b.classList.contains('primary')) ?? actions[0])?.focus({ preventScroll: true });
+  (actions.find((b) => b.dataset.lead) ?? actions.find((b) => b.classList.contains('primary')) ?? actions[0])?.focus({ preventScroll: true });
 }
 
 let resultScrollWatched = false;
@@ -354,9 +357,10 @@ export function updateResult(view: ResultUpdate): void {
 }
 
 /**
- * Where the score sits among everyone's on the board: "Top 7%", "#12 of 180", and a small
- * chart of how all the drivers' best scores spread out, with the player's bar picked out.
- * `saving` holds the place while the score goes to the leaderboard; null hides it.
+ * Where the score sits among everyone's on the board: "Top 7%", "#12 of 180", and a bell curve
+ * of how all the drivers' best scores spread out, with the player's score marked and the
+ * drivers they beat shaded. `saving` holds the place while the score goes to the leaderboard;
+ * null hides it.
  */
 export type Standing =
   | { state: 'saving'; heading: string }
@@ -368,8 +372,8 @@ export type Standing =
       /** The player's best on this board, which is what the rank is for. */
       points: number;
       spread: Spread | null;
-      /** Opens the full leaderboard. */
-      onBoard: () => void;
+      /** In the Reddit post: posts the result as a comment. */
+      onComment?: () => void;
       /** On the web build: the name the score went under, and a way to change it. */
       who?: { name: string; onRename: () => void };
     };
@@ -397,7 +401,7 @@ export function showStanding(view: Standing | null): void {
     const wait = document.createElement('p');
     wait.className = 'standing-wait';
     wait.textContent = 'Putting your score on the leaderboard…';
-    parts.push(wait, spreadChart({ max: 1, counts: [2, 3, 5, 7, 8, 7, 5, 3, 2, 1] }, null));
+    parts.push(wait, bellChart({ max: 1, counts: [1], mean: 0.5, sd: 0.17 }, null, 0));
     host.replaceChildren(...parts);
     syncResultScroll();
     return;
@@ -428,9 +432,10 @@ export function showStanding(view: Standing | null): void {
   top.append(big, ' ', small);
   parts.push(top);
 
-  if (view.spread && players > 1) parts.push(spreadChart(view.spread, view.points));
+  if (view.spread && players > 1) parts.push(bellChart(view.spread, view.points, (players - rank) / (players - 1)));
 
-  // Under the chart: the web player's name with a way to change it, and the full board.
+  // Under the chart: the web player's name with a way to change it, and in the Reddit post a
+  // way to share the result.
   const foot = document.createElement('div');
   foot.className = 'standing-foot';
   const who = document.createElement('p');
@@ -440,8 +445,11 @@ export function showStanding(view: Standing | null): void {
     name.textContent = view.who.name;
     who.append('As ', name, ' ', linkButton('Change name', view.who.onRename));
   }
-  foot.append(who, linkButton('See the leaderboard', view.onBoard));
-  parts.push(foot);
+  if (view.onComment) foot.append(linkButton('Post your score as a comment', view.onComment));
+  if (view.who || view.onComment) {
+    foot.prepend(who);
+    parts.push(foot);
+  }
   host.replaceChildren(...parts);
   syncResultScroll();
 }
@@ -455,36 +463,72 @@ function linkButton(text: string, onClick: () => void): HTMLButtonElement {
   return b;
 }
 
-/** Bars for each slice of the score range, tallest at full height, with "You" over the player's own. */
-function spreadChart(spread: Spread, mine: number | null): HTMLElement {
+const SVG = 'http://www.w3.org/2000/svg';
+const CURVE_STEPS = 64;
+
+/**
+ * The bell curve of everyone's scores from 0 to the delivery's best possible score: the normal
+ * distribution with their mean and standard deviation. The part left of the player's score, the
+ * drivers they beat, is shaded in the sun colour, with a line and a You tag at their score.
+ * `beaten` (0 to 1) only words the description. With `mine` null it is a faint placeholder.
+ */
+function bellChart(spread: Spread, mine: number | null, beaten: number): HTMLElement {
   const wrap = document.createElement('div');
-  wrap.className = 'spread-wrap';
-  const chart = document.createElement('div');
-  chart.className = 'spread';
-  const tallest = Math.max(1, ...spread.counts);
-  const yours = mine === null ? -1 : barOf(mine, spread.max, spread.counts.length);
-  spread.counts.forEach((n, i) => {
-    const bar = document.createElement('span');
-    bar.className = i === yours ? 'bar you' : n ? 'bar' : 'bar empty';
-    bar.style.setProperty('--h', `${n ? Math.max(8, Math.round((100 * n) / tallest)) : 0}%`);
-    bar.style.setProperty('--i', String(i));
-    if (i === yours) {
-      const tag = document.createElement('b');
-      tag.className = 'you-tag';
-      tag.textContent = 'You';
-      bar.append(tag);
-    }
-    chart.append(bar);
-  });
+  wrap.className = 'bell-wrap';
+  const plot = document.createElement('div');
+  plot.className = 'bell';
+  const max = Math.max(1e-9, spread.max);
+  // Drawn in a 100 by 50 box stretched to the plot: x is the share of the range, y is down.
+  const at = (i: number) => {
+    const x = (i / CURVE_STEPS) * max;
+    return { x: (100 * i) / CURVE_STEPS, y: 50 - 46 * bellAt(x, spread) };
+  };
+  const points = Array.from({ length: CURVE_STEPS + 1 }, (_, i) => at(i));
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('');
+  const area = (upTo: number) => {
+    const inside = points.filter((p) => p.x <= upTo);
+    const end = { x: upTo, y: 50 - 46 * bellAt((upTo / 100) * max, spread) };
+    const edge = [...inside, end];
+    return `M0 50${edge.map((p) => `L${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('')}L${upTo.toFixed(2)} 50Z`;
+  };
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 50');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = (d: string, cls: string) => {
+    const p = document.createElementNS(SVG, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('class', cls);
+    p.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.append(p);
+  };
+  path(area(100), 'bell-all');
+  const share = mine === null ? 0 : Math.max(0, Math.min(100, (100 * mine) / max));
+  if (mine !== null) path(area(share), 'bell-beaten');
+  path(line, 'bell-line');
+  plot.append(svg);
+
   if (mine === null) {
-    chart.setAttribute('aria-hidden', 'true');
+    plot.setAttribute('aria-hidden', 'true');
   } else {
+    // The player's score: a line up to the curve, with the You tag over it.
+    const marker = document.createElement('span');
+    // Near either edge the tag leans inwards so it stays inside the card.
+    marker.className = share > 85 ? 'bell-you end' : share < 15 ? 'bell-you start' : 'bell-you';
+    marker.style.left = `${share}%`;
+    // How far down the plot the curve is at the player's score, 0 at the top.
+    marker.style.setProperty('--t', ((50 - 46 * bellAt(mine, spread)) / 50).toFixed(3));
+    const tag = document.createElement('b');
+    tag.className = 'you-tag';
+    tag.textContent = 'You';
+    marker.append(tag);
+    plot.append(marker);
     const drivers = spread.counts.reduce((a, b) => a + b, 0);
-    chart.setAttribute('role', 'img');
-    chart.setAttribute(
+    plot.setAttribute('role', 'img');
+    plot.setAttribute(
       'aria-label',
-      `How ${count(drivers, 'driver', 'drivers')} scored, from 0 to ${spread.max.toLocaleString('en-US')} points. ` +
-        `Your best, ${mine.toLocaleString('en-US')}, is in bar ${yours + 1} of ${spread.counts.length}.`
+      `A bell curve of how ${count(drivers, 'driver', 'drivers')} scored, centred on ${Math.round(spread.mean).toLocaleString('en-US')} ` +
+        `of ${spread.max.toLocaleString('en-US')} points. Your best, ${mine.toLocaleString('en-US')}, beat ${Math.round(100 * beaten)}% of the others.`
     );
   }
   const axis = document.createElement('div');
@@ -492,10 +536,15 @@ function spreadChart(spread: Spread, mine: number | null): HTMLElement {
   axis.setAttribute('aria-hidden', 'true');
   const low = document.createElement('span');
   low.textContent = '0';
+  // The average sits under the top of the bell, kept clear of the two ends.
+  const middle = document.createElement('span');
+  middle.className = 'bell-mean';
+  middle.style.left = `${Math.max(22, Math.min(78, (100 * spread.mean) / max))}%`;
+  middle.textContent = mine === null ? '' : `avg ${Math.round(spread.mean).toLocaleString('en-US')}`;
   const high = document.createElement('span');
   high.textContent = mine === null ? '' : `${spread.max.toLocaleString('en-US')} pts`;
-  axis.append(low, high);
-  wrap.append(chart, axis);
+  axis.append(low, middle, high);
+  wrap.append(plot, axis);
   return wrap;
 }
 
