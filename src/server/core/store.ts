@@ -1,3 +1,5 @@
+import { BALANCE_REVISION } from '../../shared/team-balance.ts';
+
 /** One member of a sorted set and its score. */
 export type Ranked = { member: string; score: number };
 
@@ -23,3 +25,23 @@ export type Store = {
   /** Deletes the key after this many seconds, so one day's board doesn't stay forever. */
   expire(key: string, seconds: number): Promise<void>;
 };
+
+/** All score-related data follows the committed rules. Account names keep their existing store. */
+export function balanceStore(store: Store, revision = BALANCE_REVISION): Store {
+  if (revision === 'standard') return store;
+  const key = (name: string) => 'balance:' + revision + ':' + name;
+  return {
+    zScore: (k, member) => store.zScore(key(k), member),
+    zAdd: (k, member, score) => store.zAdd(key(k), member, score),
+    zTop: (k, count) => store.zTop(key(k), count),
+    zCard: k => store.zCard(key(k)),
+    zRank: (k, member) => store.zRank(key(k), member),
+    hGet: (k, field) => store.hGet(key(k), field),
+    hMGet: (k, fields) => store.hMGet(key(k), fields),
+    hSet: (k, values) => store.hSet(key(k), values),
+    hDel: (k, fields) => store.hDel(key(k), fields),
+    hIncrBy: (k, field, by) => store.hIncrBy(key(k), field, by),
+    hGetAll: k => store.hGetAll(key(k)),
+    expire: (k, seconds) => store.expire(key(k), seconds),
+  };
+}

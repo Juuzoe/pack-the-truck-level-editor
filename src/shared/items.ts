@@ -1,5 +1,6 @@
+import { TEAM_BALANCE } from './team-balance.ts';
 import { GLASS_IMPACT, ICE_FRICTION } from './specials.ts';
-import { BONUS_POINTS, JOBS, piecesOf, type CargoDef } from './levels.ts';
+import { BONUS_POINTS, BONUS_CARGO, PET_NAMES, ORIGINAL_JOBS, piecesOf, type CargoDef } from './levels.ts';
 import { materialOf, strengthOf } from './materials.ts';
 
 export const ANIMALS = new Set(['rabbit', 'penguin', 'tortoise', 'sheep', 'crocodile', 'elephant', 'giraffe', 'sloth', 'duck', 'duckling', 'gorilla', 'goose', 'cat']);
@@ -15,10 +16,15 @@ const FOOTPRINT: Record<string, number> = {
   gorilla: 89 * 92, goose: 65 * 81, cat: 64 * 47,
 };
 export const ITEM_CATALOG = new Map<string, CargoDef>();
-for (const job of JOBS) {
+for (const job of ORIGINAL_JOBS) {
   for (const d of piecesOf(job)) {
     if (!ITEM_CATALOG.has(d.id)) ITEM_CATALOG.set(d.id, d);
   }
+}
+// Keep every automatic bonus available even if a delivery's required cargo changes.
+for (const [shape, label, scale, mass] of BONUS_CARGO) {
+  const id = 'bonus_' + shape;
+  if (!ITEM_CATALOG.has(id)) ITEM_CATALOG.set(id, { id, shape, name: 'Bonus ' + label.toLowerCase(), single: 'bonus ' + label.toLowerCase(), limit: 1, scale, mass, bonus: true, ...(PET_NAMES[shape] ? { pet: PET_NAMES[shape] } : {}) });
 }
 export type ItemSettings = {
   weight: number; score: number; size: number; maxHealth: number; resistance: number;
@@ -29,7 +35,7 @@ export type ItemSettings = {
   anchored: boolean; shatterOnImpact: boolean;
   fragile: boolean; invulnerable: boolean; explosive: boolean;
 };
-export function defaultItemSettings(id: string): ItemSettings {
+export function originalItemSettings(id: string): ItemSettings {
   const d = ITEM_CATALOG.get(id);
   if (!d) throw new Error(`Unknown item: ${id}`);
   const fragile = ['lamp', 'plant', 'oil', 'cake', 'aquarium', 'glass'].includes(d.shape);
@@ -55,6 +61,8 @@ export function defaultItemSettings(id: string): ItemSettings {
     fragile, invulnerable: ANIMALS.has(d.shape) || d.shape === 'statue', explosive: d.shape === 'bomb',
   };
 }
+/** Committed values are the common baseline for both gameplay and score validation. */
+export function defaultItemSettings(id: string): ItemSettings { return { ...originalItemSettings(id), ...(TEAM_BALANCE.items[id] ?? {}) }; }
 /** Value grows with the footprint of this level's item, including custom size. */
 export function itemBasePoints(d: CargoDef, settings = defaultItemSettings(d.id)): number {
   if (d.shape === 'glue') return 0;

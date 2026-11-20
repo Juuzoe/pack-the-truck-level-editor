@@ -969,7 +969,7 @@ export function createDelivery(
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
       { key: 'route', label: 'View route', onClick: showRoute },
-      { key: 'settings', label: 'Item settings', onClick: () => openItemSettings(() => env.restart(level)) },
+      { key: 'settings', label: 'Items and levels', onClick: () => openItemSettings(next => env.restart(next ?? level), level) },
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
       { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },

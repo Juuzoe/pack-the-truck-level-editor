@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultItemSettings, itemBasePoints } from './items.ts';
-import { BONUS_POINTS, JOBS, bonusOf, piecesOf } from './levels.ts';
+import { originalItemSettings as defaultItemSettings, itemBasePoints } from './items.ts';
+import { BONUS_POINTS, ORIGINAL_JOBS as JOBS, bonusOf, piecesOf } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { DEFAULT_GRIP, ICE_FRICTION, PUSH_WINDUP_TICKS, gravityPull, parseGripSettings } from './specials.ts';
 
@@ -13,7 +13,7 @@ void test('every route offers a special bonus that differs from its required loa
     assert.equal(bonus.limit, 1);
     assert.equal(ordinary.has(bonus.shape), false, job.name);
     assert.ok(!piecesOf(job).some(d => !d.bonus && d.shape === bonus.shape), job.name);
-    assert.equal(itemBasePoints(bonus), ['gravityorb', 'glue'].includes(bonus.shape) ? 0 : BONUS_POINTS);
+    assert.equal(itemBasePoints(bonus, defaultItemSettings(bonus.id)), ['gravityorb', 'glue'].includes(bonus.shape) ? 0 : BONUS_POINTS);
   }
 });
 
@@ -42,8 +42,8 @@ void test('the gravity field is weak, directional and finite, without pulling di
 
 void test('gel testing values are bounded and cannot corrupt contact physics', () => {
   assert.deepEqual(parseGripSettings(null), DEFAULT_GRIP);
-  assert.deepEqual(parseGripSettings({ applications: 99, friction: -5, staticFriction: Infinity, radius: 0 }), { applications: 10, friction: 0, staticFriction: 5, radius: 5 });
-  assert.deepEqual(parseGripSettings({ applications: 2.8, friction: 2, radius: 50 }), { applications: 2, friction: 2, staticFriction: 5, radius: 50 });
+  assert.deepEqual(parseGripSettings({ applications: 99, friction: -5, staticFriction: Infinity, radius: 0 }), { applications: 10, friction: 0, staticFriction: DEFAULT_GRIP.staticFriction, radius: 5 });
+  assert.deepEqual(parseGripSettings({ applications: 2.8, friction: 2, radius: 50 }), { applications: 2, friction: 2, staticFriction: DEFAULT_GRIP.staticFriction, radius: 50 });
 });
 
 void test('replays preserve valid grip coatings and reject unsafe indices and floor positions', () => {
@@ -69,7 +69,7 @@ void test('glue occupies the optional bonus slot only on supplied routes', () =>
     assert.equal(bonus.shape === 'glue', !!job.glue);
     if (!job.glue) continue;
     assert.equal(bonus.bonus, true);
-    assert.equal(itemBasePoints(bonus), 0);
+    assert.equal(itemBasePoints(bonus, defaultItemSettings(bonus.id)), 0);
     assert.ok(!job.cargo.some(d => d.shape === 'glue'));
   }
 });

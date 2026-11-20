@@ -1,3 +1,4 @@
+import { TEAM_BALANCE } from './team-balance.ts';
 /** Shared tuning for the special cargo and the three free grip-gel applications. */
 export const ICE_FRICTION = 0.001;
 export const GLASS_IMPACT = 0.35;
@@ -8,7 +9,7 @@ export const GEL_STATIC_FRICTION = 5;
 export const PUSH_WINDUP_TICKS = 48;
 
 export type GripSettings = { applications: number; friction: number; staticFriction: number; radius: number };
-export const DEFAULT_GRIP: Readonly<GripSettings> = { applications: GEL_APPLICATIONS, friction: GEL_FRICTION, staticFriction: GEL_STATIC_FRICTION, radius: 24 };
+export const DEFAULT_GRIP: Readonly<GripSettings> = { applications: GEL_APPLICATIONS, friction: GEL_FRICTION, staticFriction: GEL_STATIC_FRICTION, radius: 24, ...TEAM_BALANCE.glue };
 export function parseGripSettings(input: unknown): GripSettings {
   const out = { ...DEFAULT_GRIP };
   if (typeof input !== 'object' || input === null) return out;
