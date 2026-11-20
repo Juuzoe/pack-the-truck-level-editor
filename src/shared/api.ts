@@ -25,9 +25,18 @@ export type Leaderboard = {
   site?: 'web';
   /** Set on the board of one day's delivery of the day (see daily.ts), which starts empty each day. */
   day?: number;
-  /** How everyone's best scores spread out, sent with a saved score for the result card. */
+  /**
+   * How every run on this board scored, sent with a saved score for the result card. Each run
+   * counts, so it changes after every one; boards from before runs were counted start from
+   * their players' bests.
+   */
   spread?: Spread;
+  /** Where the run just saved stands among all of the board's runs, itself included. */
+  run?: RunPlace;
 };
+
+/** A place among runs: `rank` is 1 plus the runs that scored more, of `runs` in all. */
+export type RunPlace = { rank: number; runs: number };
 
 /** The delivery of the day, its board for that day, and the viewer's streak. */
 export type Daily = {
@@ -101,8 +110,13 @@ export function isLeaderboard(v: unknown): v is Leaderboard {
     (v.you === null || isEntry(v.you)) &&
     (v.site === undefined || v.site === 'web') &&
     (v.day === undefined || isNumber(v.day)) &&
-    (v.spread === undefined || isSpread(v.spread))
+    (v.spread === undefined || isSpread(v.spread)) &&
+    (v.run === undefined || isRunPlace(v.run))
   );
+}
+
+function isRunPlace(v: unknown): v is RunPlace {
+  return isRecord(v) && isNumber(v.rank) && isNumber(v.runs) && v.rank >= 1 && v.runs >= v.rank;
 }
 
 export function isDaily(v: unknown): v is Daily {

@@ -361,10 +361,11 @@ export function updateResult(view: ResultUpdate): void {
 }
 
 /**
- * Where the score sits among everyone's on the board: "Top 7%", "#12 of 180", and a bell curve
- * of how all the drivers' best scores spread out, with the player's score marked and the
- * drivers they beat shaded. `saving` holds the place while the score goes to the leaderboard;
- * null hides it.
+ * Where the score sits on the board: the player's place among the drivers ("#12 of 180"),
+ * then this run among every run ("Top 7% of 412 runs") with a bell curve of how all the runs
+ * scored, this one marked and the runs it beat shaded. Every run counts, so the curve and the
+ * number of runs move after each one. `saving` holds the place while the score goes to the
+ * leaderboard; null hides it.
  */
 export type Standing =
   | { state: 'saving'; heading: string }
@@ -376,6 +377,11 @@ export type Standing =
       /** The player's best on this board, which is what the rank is for. */
       points: number;
       spread: Spread | null;
+      /**
+       * This run among all the board's runs, itself included, and its points. Absent from a
+       * server that doesn't count runs: the card then places the best among the drivers' bests.
+       */
+      run?: { rank: number; runs: number; points: number };
       /** In the Reddit post: posts the result as a comment. */
       onComment?: () => void;
       /** On the web build: the name the score went under, and a way to change it. */
@@ -418,25 +424,31 @@ export function showStanding(view: Standing | null): void {
   place.textContent = `#${rank.toLocaleString('en-US')} of ${players.toLocaleString('en-US')}`;
   head.append(place);
 
-  // "Top 7%" as the headline; the first driver, and the leader, get words of their own.
+  // "Top 7%" as the headline: this run among every run, or the best among the drivers' bests
+  // from a server that doesn't count runs. The first run, and the best one, get words of their own.
+  const spot = view.run
+    ? { rank: view.run.rank, of: view.run.runs, points: view.run.points, one: 'run', many: 'runs', mine: 'This run' }
+    : { rank, of: players, points: view.points, one: 'driver', many: 'drivers', mine: 'Your best' };
   const top = document.createElement('p');
   top.className = 'standing-top';
   const big = document.createElement('b');
   const small = document.createElement('span');
-  if (players <= 1) {
+  if (spot.of <= 1) {
     big.textContent = 'First driver!';
     small.textContent = 'Nobody else has finished this one yet.';
-  } else if (rank === 1) {
+  } else if (spot.rank === 1) {
     big.textContent = 'Top spot!';
-    small.textContent = `Ahead of ${count(players - 1, 'other driver', 'other drivers')}.`;
+    small.textContent = `The best of ${count(spot.of, spot.one, spot.many)}.`;
   } else {
-    big.textContent = `Top ${topShare(rank, players)}%`;
-    small.textContent = `of ${count(players, 'driver', 'drivers')}`;
+    big.textContent = `Top ${topShare(spot.rank, spot.of)}%`;
+    small.textContent = `of ${count(spot.of, spot.one, spot.many)}`;
   }
   top.append(big, ' ', small);
   parts.push(top);
 
-  if (view.spread && players > 1) parts.push(bellChart(view.spread, view.points, (players - rank) / (players - 1)));
+  if (view.spread && spot.of > 1) {
+    parts.push(bellChart(view.spread, spot.points, (spot.of - spot.rank) / (spot.of - 1), { mine: spot.mine, many: spot.many }));
+  }
 
   // Under the chart: the web player's name with a way to change it, and in the Reddit post a
   // way to share the result.
@@ -471,12 +483,18 @@ const SVG = 'http://www.w3.org/2000/svg';
 const CURVE_STEPS = 64;
 
 /**
- * The bell curve of everyone's scores from 0 to the delivery's best possible score: the normal
+ * The bell curve of the board's scores from 0 to the delivery's best possible score: the normal
  * distribution with their mean and standard deviation. The part left of the player's score, the
- * drivers they beat, is shaded in the sun colour, and a red dot on the curve marks their score.
- * `beaten` (0 to 1) only words the description. With `mine` null it is a faint placeholder.
+ * runs it beat, is shaded in the sun colour, and a red dot on the curve marks the score.
+ * `beaten` (0 to 1) and `words` only word the description. With `mine` null it is a faint
+ * placeholder.
  */
-function bellChart(spread: Spread, mine: number | null, beaten: number): HTMLElement {
+function bellChart(
+  spread: Spread,
+  mine: number | null,
+  beaten: number,
+  words: { mine: string; many: string } = { mine: 'This run', many: 'runs' }
+): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'bell-wrap';
   const plot = document.createElement('div');
@@ -525,12 +543,12 @@ function bellChart(spread: Spread, mine: number | null, beaten: number): HTMLEle
     // How far down the plot the curve is at the player's score, 0 at the top.
     marker.style.setProperty('--t', ((50 - 46 * bellAt(mine, spread)) / 50).toFixed(3));
     plot.append(marker);
-    const drivers = spread.counts.reduce((a, b) => a + b, 0);
+    const scored = spread.counts.reduce((a, b) => a + b, 0);
     plot.setAttribute('role', 'img');
     plot.setAttribute(
       'aria-label',
-      `A bell curve of how ${count(drivers, 'driver', 'drivers')} scored, centred on ${Math.round(spread.mean).toLocaleString('en-US')} ` +
-        `of ${spread.max.toLocaleString('en-US')} points. Your best, ${mine.toLocaleString('en-US')}, beat ${Math.round(100 * beaten)}% of the others.`
+      `A bell curve of how ${scored.toLocaleString('en-US')} ${words.many} scored, centred on ${Math.round(spread.mean).toLocaleString('en-US')} ` +
+        `of ${spread.max.toLocaleString('en-US')} points. ${words.mine}, ${mine.toLocaleString('en-US')}, beat ${Math.round(100 * beaten)}% of the others.`
     );
   }
   const axis = document.createElement('div');

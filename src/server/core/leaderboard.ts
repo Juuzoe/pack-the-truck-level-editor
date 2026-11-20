@@ -3,29 +3,52 @@ import { dailyLevel } from '../../shared/daily';
 import { jobAt, totalPieces } from '../../shared/levels';
 import { isReplay, type Replay } from '../../shared/replay';
 import { maxPoints, pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score';
-import { spreadOf, type Spread } from '../../shared/spread';
+import { runPlace, runSpread, spreadOf, type RunTally, type Spread } from '../../shared/spread';
 import type { Store } from './store';
 
 const TOP = 10;
 /** The spread of scores is read from at most this many best scores; the rest count in the lowest bar read. */
 const SPREAD_SAMPLE = 2000;
 
-/** `spread` adds how everyone's scores spread out, which costs a longer read of the board. */
-export type BoardOptions = { spread?: boolean };
+/**
+ * `spread` adds how every run on the board scored, and `points` where a run of that many
+ * points stands among them: what the result card shows after a run.
+ */
+export type BoardOptions = { spread?: boolean; points?: number };
 
 /**
  * The keys of one board: the ranking itself (a sorted set), pieces delivered by username,
- * each player's recorded best ride as JSON, and "1" for players who have one, so the board
- * needn't load the rides themselves.
+ * each player's recorded best ride as JSON, "1" for players who have one, so the board
+ * needn't load the rides themselves, and the tally of every run's points (see RunTally).
  */
-type BoardKeys = { board: string; delivered: string; replays: string; hasReplay: string };
+type BoardKeys = { board: string; delivered: string; replays: string; hasReplay: string; runs: string };
 
 const keysUnder = (prefix: string): BoardKeys => ({
   board: prefix,
   delivered: `${prefix}:delivered`,
   replays: `${prefix}:replays`,
   hasReplay: `${prefix}:has-replay`,
+  runs: `${prefix}:runs`,
 });
+
+/**
+ * Adds a finished run to the board's tally. A board from before runs were counted starts its
+ * tally from the players' bests, one run each, so its curve doesn't start over.
+ */
+async function countRun(store: Store, keys: BoardKeys, points: number): Promise<void> {
+  if (Object.keys(await store.hGetAll(keys.runs)).length === 0) {
+    const bests = await store.zTop(keys.board, SPREAD_SAMPLE);
+    if (bests.length) {
+      const tally: Record<string, number> = {};
+      for (const { score } of bests) {
+        const field = String(pointsFromRankScore(score));
+        tally[field] = (tally[field] ?? 0) + 1;
+      }
+      await store.hSet(keys.runs, Object.fromEntries(Object.entries(tally).map(([field, n]) => [field, String(n)])));
+    }
+  }
+  await store.hIncrBy(keys.runs, String(points), 1);
+}
 
 /** A level's board, for all time. */
 const levelKeys = (level: number) => keysUnder(`board:v7:level:${level}`);
@@ -35,10 +58,11 @@ const dayKeys = (day: number) => keysUnder(`daily:v1:${day}`);
 const DAY_BOARD_SECONDS = 8 * 24 * 60 * 60;
 
 /**
- * Keeps the player's best result on a board, with the ride's replay when one came with it.
- * Returns whether this one beat the previous best.
+ * Counts the run, and keeps the player's best result on a board, with the ride's replay when
+ * one came with it. Returns whether this one beat the previous best.
  */
 async function submitTo(store: Store, keys: BoardKeys, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> {
+  await countRun(store, keys, result.points);
   const previous = await store.zScore(keys.board, username);
   if (previous !== undefined && pointsFromRankScore(previous) >= result.points) return false;
   await store.zAdd(keys.board, username, rankScore(result.points, Date.now() / 1000));
@@ -57,11 +81,11 @@ async function submitTo(store: Store, keys: BoardKeys, username: string, result:
 export const submitResult = (store: Store, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> =>
   submitTo(store, levelKeys(result.level), username, result, replay);
 
-/** The same on the board of `day`, which then lasts a week. */
+/** The same on the board of `day`, which then lasts a week. Every run changes its tally. */
 export async function submitDayResult(store: Store, day: number, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> {
   const keys = dayKeys(day);
   const improved = await submitTo(store, keys, username, result, replay);
-  if (improved) await Promise.all(Object.values(keys).map((key) => store.expire(key, DAY_BOARD_SECONDS)));
+  await Promise.all(Object.values(keys).map((key) => store.expire(key, DAY_BOARD_SECONDS)));
   return improved;
 }
 
@@ -82,14 +106,22 @@ async function readBoard(store: Store, keys: BoardKeys, level: number, username:
   const key = keys.board;
   const [top, players] = await Promise.all([store.zTop(key, TOP), store.zCard(key)]);
   let spread: Spread | undefined;
+  let run: { rank: number; runs: number } | undefined;
   if (options.spread) {
-    // A small board is all in its top already; a big one needs a longer read.
-    const scored = players <= TOP ? top : await store.zTop(key, Math.min(players, SPREAD_SAMPLE));
-    spread = spreadOf(
-      scored.map((t) => pointsFromRankScore(t.score)),
-      maxPoints(level),
-      players
-    );
+    const tally: RunTally = await store.hGetAll(keys.runs);
+    if (Object.keys(tally).length) {
+      spread = runSpread(tally, maxPoints(level));
+      if (options.points !== undefined) run = runPlace(tally, options.points);
+    } else {
+      // No run counted yet (a board from before runs were): the players' bests. A small board
+      // is all in its top already; a big one needs a longer read.
+      const scored = players <= TOP ? top : await store.zTop(key, Math.min(players, SPREAD_SAMPLE));
+      spread = spreadOf(
+        scored.map((t) => pointsFromRankScore(t.score)),
+        maxPoints(level),
+        players
+      );
+    }
   }
   const names = top.map((t) => t.member);
   const inTop = username !== null && names.includes(username);
@@ -122,7 +154,7 @@ async function readBoard(store: Store, keys: BoardKeys, level: number, username:
     }
   }
 
-  return { level, total: totalPieces(jobAt(level)), players, entries, you, ...(spread ? { spread } : {}) };
+  return { level, total: totalPieces(jobAt(level)), players, entries, you, ...(spread ? { spread } : {}), ...(run ? { run } : {}) };
 }
 
 export const readLeaderboard = (store: Store, level: number, username: string | null, options: BoardOptions = {}): Promise<Leaderboard> =>

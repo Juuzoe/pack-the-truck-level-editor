@@ -1657,6 +1657,8 @@ export function createDelivery(
             players: shown.players,
             points: mine.points,
             spread: shown.spread ?? null,
+            // Every run counts on the curve, so it moves after each one, better or not.
+            ...(shown.run ? { run: { ...shown.run, points: result.points } } : {}),
             // Comments go on the Reddit post, so the web build has nowhere to put one.
             ...(web ? {} : { onComment: () => void comment(result) }),
             ...(player ? { who: { name: player.name, onRename: () => rename(result) } } : {}),

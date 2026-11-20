@@ -91,10 +91,10 @@ export function gameApi(platform: Platform): Hono {
       // The result card shows where the score sits among everyone's: the board of the day on
       // the delivery of the day, otherwise the delivery's board for all time.
       const [leaderboard, stats, community, daily] = await Promise.all([
-        readLeaderboard(store, result.level, username, { spread: day === null }),
+        readLeaderboard(store, result.level, username, day === null ? { spread: true, points: result.points } : {}),
         readRunStats(store, result.level),
         readCommunity(store, platform.community()),
-        day === null ? Promise.resolve(null) : readDaily(store, day, username, { spread: true }),
+        day === null ? Promise.resolve(null) : readDaily(store, day, username, { spread: true, points: result.points }),
       ]);
       return c.json<ScoreResponse>({
         type: 'score',

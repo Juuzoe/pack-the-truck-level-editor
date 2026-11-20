@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isLeaderboard } from './api.ts';
-import { SPREAD_BARS, barOf, bellAt, isSpread, spreadOf, topShare } from './spread.ts';
+import { SPREAD_BARS, barOf, bellAt, isSpread, runPlace, runSpread, spreadOf, topShare } from './spread.ts';
 
 void test('scores fall in equal bars from 0 to the best possible score, which counts in the top bar', () => {
   assert.equal(barOf(0, 1000), 0);
@@ -37,6 +37,30 @@ void test('the curve has the scores\' mean and standard deviation, the unread on
   assert.deepEqual(spreadOf([], 1000, 0), { max: 1000, counts: new Array<number>(SPREAD_BARS).fill(0), mean: 0, sd: 0 });
 });
 
+void test('every run in the tally counts on the curve, repeats of the same score included', () => {
+  // Three runs on 400, one on 800.
+  const spread = runSpread({ 400: '3', 800: '1' }, 1000);
+  assert.deepEqual(spread.counts, [0, 0, 0, 0, 3, 0, 0, 0, 1, 0]);
+  assert.equal(spread.mean, 500);
+  assert.equal(spread.sd, 173.2);
+  // One more run moves the curve and adds to the count.
+  const after = runSpread({ 400: '3', 800: '1', 1000: '1' }, 1000);
+  assert.equal(after.counts.reduce((a, b) => a + b, 0), 5);
+  assert.equal(after.mean, 600);
+  // Anything that isn't a count of runs is skipped.
+  assert.deepEqual(runSpread({ x: '2', 300: 'many', 500: '0', 700: '1' }, 1000).counts, [0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(runSpread({}, 1000), { max: 1000, counts: new Array<number>(SPREAD_BARS).fill(0), mean: 0, sd: 0 });
+});
+
+void test('a run is placed among all runs, sharing its place with runs on the same score', () => {
+  const tally = { 400: '3', 800: '1', 1000: '1' };
+  assert.deepEqual(runPlace(tally, 1000), { rank: 1, runs: 5 });
+  assert.deepEqual(runPlace(tally, 800), { rank: 2, runs: 5 });
+  assert.deepEqual(runPlace(tally, 400), { rank: 3, runs: 5 });
+  // A run the tally doesn't hold yet still counts itself.
+  assert.deepEqual(runPlace({}, 300), { rank: 1, runs: 1 });
+});
+
 void test('the bell is 1 at the mean, falls off either side, and is never too narrow to draw', () => {
   const spread = { max: 1000, mean: 500, sd: 100 };
   assert.equal(bellAt(500, spread), 1);
@@ -67,4 +91,8 @@ void test('a spread from the server is checked, on its own and on a leaderboard'
   assert.equal(isLeaderboard(board), true);
   assert.equal(isLeaderboard({ ...board, spread: { max: 900, counts: [1, 1], mean: 450, sd: 10 } }), true);
   assert.equal(isLeaderboard({ ...board, spread: { max: 900, counts: [-1], mean: 450, sd: 10 } }), false);
+  assert.equal(isLeaderboard({ ...board, run: { rank: 3, runs: 12 } }), true);
+  assert.equal(isLeaderboard({ ...board, run: { rank: 13, runs: 12 } }), false);
+  assert.equal(isLeaderboard({ ...board, run: { rank: 0, runs: 12 } }), false);
+  assert.equal(isLeaderboard({ ...board, run: { rank: 3 } }), false);
 });
