@@ -1,11 +1,19 @@
+import { createTeamControls, LEVEL_DRAFT_KEY } from './team-editor';
+import { BALANCE_REVISION, parseTeamBalance } from '../../shared/team-balance';
+import { getPreviewLevels, hasPreviewLevels, setPreviewLevels } from '../../shared/levels';
+const GEL_KEY = 'pack-the-truck:grip-gel:v1' + (BALANCE_REVISION === 'standard' ? '' : ':' + BALANCE_REVISION);
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem(LEVEL_DRAFT_KEY) ?? '{}');
+  setPreviewLevels(parseTeamBalance({ version: 1, items: {}, levels: saved, glue: {} }).levels);
+} catch { /* A damaged or unavailable local draft must not stop the game. */ }
 import { ANIMALS, ITEM_CATALOG, defaultItemSettings, type ItemSettings } from '../../shared/items';
 
 import { DEFAULT_GRIP, parseGripSettings, type GripSettings } from '../../shared/specials';
 let gelConfig = { ...DEFAULT_GRIP };
-try { gelConfig = parseGripSettings(JSON.parse(localStorage.getItem('pack-the-truck:grip-gel:v1') ?? 'null')); } catch { /* Use the defaults. */ }
+try { gelConfig = parseGripSettings(JSON.parse(localStorage.getItem(GEL_KEY) ?? 'null')); } catch { /* Use the defaults. */ }
 export const gripSettings = (): GripSettings => ({ ...gelConfig });
 const customGel = () => (Object.keys(DEFAULT_GRIP) as (keyof GripSettings)[]).some(key => gelConfig[key] !== DEFAULT_GRIP[key]);
-const KEY = 'pack-the-truck:item-settings:v4';
+const KEY = 'pack-the-truck:item-settings:v4' + (BALANCE_REVISION === 'standard' ? '' : ':' + BALANCE_REVISION);
 const LEGACY_KEY = 'pack-the-truck:item-settings:v3';
 type NumericKey = { [K in keyof ItemSettings]: ItemSettings[K] extends number ? K : never }[keyof ItemSettings];
 type Field = [NumericKey, string, number, number, string?];
@@ -23,7 +31,7 @@ const FIELDS: Field[] = [
 let overrides: Record<string, ItemSettings> = {};
 try {
   const current = localStorage.getItem(KEY);
-  const saved: unknown = JSON.parse(current ?? localStorage.getItem(LEGACY_KEY) ?? localStorage.getItem('pack-the-truck:item-settings:v2') ?? '{}');
+  const saved: unknown = JSON.parse(current ?? (BALANCE_REVISION === 'standard' ? localStorage.getItem(LEGACY_KEY) ?? localStorage.getItem('pack-the-truck:item-settings:v2') : null) ?? '{}');
   if (typeof saved === 'object' && saved !== null) {
     for (const [id, raw] of Object.entries(saved)) {
       if (!ITEM_CATALOG.has(id) || typeof raw !== 'object' || raw === null) continue;
@@ -52,7 +60,7 @@ try {
 } catch { /* Storage may be unavailable. Session settings still work. */ }
 
 export const itemSettings = (id: string): ItemSettings => ({ ...(overrides[id] ?? defaultItemSettings(id)) });
-export const customItems = (): boolean => customGel() || Object.keys(overrides).some((id) => {
+export const customItems = (): boolean => hasPreviewLevels() || customGel() || Object.keys(overrides).some((id) => {
   const defaults = defaultItemSettings(id);
   return Object.entries(overrides[id] ?? {}).some(([key, value]) => defaults[key as keyof ItemSettings] !== value);
 });
@@ -62,18 +70,18 @@ const fingerprint = (text: string): string => {
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 };
-export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig })) : 'standard');
+export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig, levels: getPreviewLevels() })) : BALANCE_REVISION);
 
 /** The animals in the catalogue, for the one checkbox that makes them all invulnerable. */
 const ANIMAL_IDS = [...ITEM_CATALOG].filter(([, d]) => ANIMALS.has(d.shape)).map(([id]) => id);
 
-export function openItemSettings(onApply: () => void): void {
+export function openItemSettings(onApply: (level?: number) => void, level = 0): void {
   const dialog = document.createElement('dialog');
   dialog.className = 'item-settings';
   dialog.setAttribute('aria-labelledby', 'settings-title');
-  const title = document.createElement('h2'); title.id = 'settings-title'; title.textContent = 'Item settings';
+  const title = document.createElement('h2'); title.id = 'settings-title'; title.textContent = 'Items and deliveries';
   const description = document.createElement('p');
-  description.textContent = 'Change how each piece behaves. Your values are saved in this browser, and applying them restarts the delivery. Runs with changed values keep their own best scores in this browser and stay off the leaderboard. Size also changes a piece\'s score.';
+  description.textContent = 'Edit items or choose Delivery settings below. Apply settings tests your draft immediately. GitLab publishing shares it with the team. Custom test runs stay off the leaderboard.';
   const opener = document.activeElement;
   const pick = document.createElement('label'); pick.className = 'item-pick'; pick.textContent = 'Piece to change';
   const select = document.createElement('select'); pick.append(select);
@@ -97,12 +105,18 @@ export function openItemSettings(onApply: () => void): void {
   };
   for (const [id, d] of ITEM_CATALOG) if (d.shape !== 'glue') select.add(new Option(d.name, id));
   select.add(new Option('Glue (placement tool)', '__gel'));
+  select.add(new Option('Delivery settings', '__levels'));
+  select.add(new Option('GitLab publishing', '__publish'));
   const gelDraft = gripSettings();
   const fields = document.createElement('form'); fields.className = 'item-fields';
   fields.onsubmit = (e) => e.preventDefault();
+  const team = createTeamControls(draft, gelDraft, level, render);
   function render(): void {
     fields.replaceChildren();
     syncGuard();
+    guard.hidden = select.value.startsWith('__');
+    if (select.value === '__levels') { fields.append(team.levelPanel); return; }
+    if (select.value === '__publish') { fields.append(team.publishPanel); return; }
     if (select.value === '__gel') {
       for (const [key, label, min, max, step] of [['applications', 'Glue supply (3 is standard)', 0, 10, 1], ['friction', 'Coated sliding friction', 0, 3, 0.1], ['staticFriction', 'Coated resting grip', 0, 10, 0.1], ['radius', 'Floor patch radius', 5, 100, 1]] as const) {
         const row = document.createElement('label'); row.textContent = label;
@@ -129,11 +143,13 @@ export function openItemSettings(onApply: () => void): void {
       input.onchange = () => { config[key] = input.checked; syncGuard(); }; row.append(input); fields.append(row);
     }
   }
-  select.onchange = render;
+  let previousPick = select.value;
+  select.onchange = () => { if (!fields.reportValidity()) { select.value = previousPick; return; } previousPick = select.value; render(); };
   const actions = document.createElement('div'); actions.className = 'settings-actions';
   const button = (text: string, action: () => void, primary = false) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = action; actions.append(b);
     if (primary) b.className = 'primary';
+    return b;
   };
   // Escape and Cancel both end here, not on the close event, which can come late. Focus goes back
   // to the button that opened the dialog.
@@ -144,16 +160,26 @@ export function openItemSettings(onApply: () => void): void {
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   };
   dialog.addEventListener('cancel', close);
-  button('Reset this item', () => { if (select.value === '__gel') Object.assign(gelDraft, DEFAULT_GRIP); else draft[select.value] = defaultItemSettings(select.value); render(); });
-  button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); Object.assign(gelDraft, DEFAULT_GRIP); render(); });
+  button('Reset selected values', () => { if (select.value === '__levels') { team.resetLevel(); return; } if (select.value === '__publish') return; if (select.value === '__gel') Object.assign(gelDraft, DEFAULT_GRIP); else draft[select.value] = defaultItemSettings(select.value); render(); });
+  button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); Object.assign(gelDraft, DEFAULT_GRIP); team.resetLevels(); render(); });
   button('Cancel', close);
   button('Apply settings', () => {
     if (!fields.reportValidity()) return;
+    try { team.validate(); team.apply(); } catch (error) { team.status.textContent = error instanceof Error ? error.message : 'Check the draft values.'; return; }
     overrides = draft;
     gelConfig = parseGripSettings(gelDraft);
-    try { localStorage.setItem('pack-the-truck:grip-gel:v1', JSON.stringify(gelConfig)); } catch { /* Keep session values. */ }
+    try { localStorage.setItem(GEL_KEY, JSON.stringify(gelConfig)); } catch { /* Keep session values. */ }
     try { localStorage.setItem(KEY, JSON.stringify(overrides)); } catch { /* Keep session values. */ }
-    close(); onApply();
+    const nextLevel = team.selectedLevel();
+    close(); onApply(nextLevel);
   }, true);
-  dialog.append(title, description, guard, pick, fields, actions); document.body.append(dialog); render(); dialog.showModal();
+  const commit = button('Commit to GitLab', () => {
+    if (!fields.reportValidity()) return;
+    commit.disabled = true;
+    void team.commit().catch(error => {
+      team.status.textContent = error instanceof Error ? error.message : 'The draft could not be committed.';
+      select.value = '__publish'; previousPick = select.value; render();
+    }).finally(() => { commit.disabled = false; });
+  });
+  dialog.append(title, description, guard, pick, fields, team.status, actions); document.body.append(dialog); render(); dialog.showModal();
 }

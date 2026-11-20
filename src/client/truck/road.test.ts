@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JOBS } from '../../shared/levels.ts';
+import { JOBS, ORIGINAL_JOBS } from '../../shared/levels.ts';
 import { ROUTES, ROUTE, createRoad, routeHeight, speedAt } from './road.ts';
 
 void test('every delivery has a distinct road and a flat loading and finish area', () => {
@@ -40,7 +40,7 @@ void test('all truck sizes follow continuous roads at phone and desktop scales',
 });
 
 void test('glue is a limited supply on selected deliveries only', () => {
-  assert.deepEqual(JOBS.flatMap((job, i) => job.glue ? [i + 1] : []), [4, 6, 11, 14, 17, 20]);
-  assert.ok(JOBS.filter(job => job.glue).every(job => job.glue! > 0 && job.glue! <= 3));
-  assert.equal(JOBS[0]!.glue, undefined);
+  assert.deepEqual(ORIGINAL_JOBS.flatMap((job, i) => job.glue ? [i + 1] : []), [4, 6, 11, 14, 17, 20]);
+  assert.ok(ORIGINAL_JOBS.filter(job => job.glue).every(job => job.glue! > 0 && job.glue! <= 3));
+  assert.equal(ORIGINAL_JOBS[0]!.glue, undefined);
 });

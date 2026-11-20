@@ -1,3 +1,4 @@
+import { BALANCE_REVISION } from '../../shared/team-balance';
 import {
   errorMessage,
   isCommentResponse,
@@ -34,6 +35,7 @@ async function call(path: string, init?: RequestInit): Promise<{ status: number;
   const timer = window.setTimeout(() => abort.abort(), TIMEOUT_MS);
   // On the web build the player is the name this browser picked; Reddit ignores these.
   const headers = new Headers(init?.headers);
+  headers.set('X-Balance-Revision', BALANCE_REVISION);
   const player = currentWebPlayer();
   if (player) {
     headers.set('X-Player-Name', encodeURIComponent(player.name));
@@ -108,7 +110,7 @@ export async function submitScore(result: DeliveryResult, replay: Replay | null,
  * delivery opens, or with the next score saved. Only the best per delivery and day waits. The
  * ride's replay stays behind: it is too big to keep, and the board then shows no replay for it.
  */
-const KEPT_KEY = 'pack-the-truck:unsaved:v1';
+const KEPT_KEY = 'pack-the-truck:unsaved:v1' + (BALANCE_REVISION === 'standard' ? '' : ':' + BALANCE_REVISION);
 type Kept = { result: DeliveryResult; day: number | null };
 
 function readKept(): Kept[] {
@@ -205,4 +207,30 @@ export async function postComment(text: string): Promise<Outcome<null>> {
   });
   if (res && isCommentResponse(res.body)) return { ok: true, value: null };
   return failure(res);
+}
+
+/** Team publishing talks only to this repository. Tokens stay in tab memory and go only to GitLab. */
+export async function gitlabBalanceRequest(token: string, branch: string, method: 'GET' | 'PUT' = 'GET', payload?: unknown): Promise<unknown> {
+  const url = 'https://gitlab.com/api/v4/projects/89084165/repository/files/src%2Fshared%2Fteam-balance.json' + (method === 'GET' ? '?ref=' + encodeURIComponent(branch) : '');
+  const abort = new AbortController();
+  const timer = window.setTimeout(() => abort.abort(), 15000);
+  try {
+    const response = await fetch(url, {
+      method, signal: abort.signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
+      headers: { Authorization: 'Bearer ' + token, ...(method === 'PUT' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+    });
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('GitLab rejected this token. Connect again with a valid API token.');
+      if (response.status === 403) throw new Error('Your GitLab account cannot write to this branch. Ask the project owner for access, or use a branch you can write to.');
+      if (response.status === 404) throw new Error('GitLab could not find the balance file on this branch, or your account cannot read the project.');
+      if (response.status === 400 || response.status === 409) throw new Error('GitLab could not save this edit. Another teammate may have changed the file. Your draft is safe. Export it before reconnecting.');
+      throw new Error('GitLab returned an error. Your draft has not been discarded.');
+    }
+    const body: unknown = await response.json();
+    return body;
+  } catch (error) {
+    if (error instanceof Error && error.name !== 'TypeError' && error.name !== 'AbortError') throw error;
+    throw new Error('GitLab did not answer. Check your connection or use the web version to publish. Your draft is safe.', { cause: error });
+  } finally { window.clearTimeout(timer); }
 }

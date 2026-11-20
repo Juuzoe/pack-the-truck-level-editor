@@ -32,7 +32,7 @@ Each delivery has its own leaderboard. In the Reddit post it ranks Reddit userna
 
 The web version at https://pack-the-truck.vercel.app has a leaderboard of its own, separate from Reddit's. There, a new player's first score goes up under a made-up name such as Driver 4821, which they can change from the result card, and the browser keeps a secret key that stops anyone else saving under that name. Web names never get a u/ prefix. The game also keeps your best scores in the browser.
 
-Item settings is a tuning tool for the team. Its button shows during packing on every delivery. One checkbox at the top makes all the animals invulnerable, or none of them, and each piece also has its own Invulnerable checkbox. It changes how each piece behaves: weight, score, size, health, damage, friction, animal forces, bomb effects, gravity orb reach and pull, glue, and whether a piece locks to the truck or breaks on its first hit. Settings stay in the browser. Runs with changed settings keep their own bests there and stay off the leaderboards.
+Items and levels is the team tuning tool available during packing. It edits item physics and delivery cargo, tests drafts locally, and publishes shared defaults through GitLab. Custom test runs stay off the leaderboards. See Shared team editor below for setup.
 
 ## Playing
 
@@ -95,3 +95,17 @@ tools/                 local preview server, web API bundle, Vercel output
 ```
 
 The game began as a single-file prototype written with HTML and matter-js. Its physics, levels and tuning carry over unchanged.
+
+## Shared team editor
+
+During packing, open **Items and levels**. The piece picker includes every item, glue, **Delivery settings**, and **GitLab publishing**. Item settings apply across deliveries; delivery settings change the selected truck and that delivery's cargo quantities and sizes. Zero removes ordinary cargo. Mission cargo must retain at least one piece. Apply settings starts the selected delivery with the draft. Draft runs do not submit scores.
+
+To publish from the web game or local preview:
+
+1. Open **GitLab publishing**. Enter your own GitLab personal access token with the **api** scope and a branch you can write to (normally **main**). Connect once per tab. Being signed into gitlab.com does not give another website access to your account.
+2. Adjust the draft and press **Commit to GitLab**. This updates only **src/shared/team-balance.json**. On main, the existing Vercel build publishes it after checks pass. Reload the game after that build to receive the team's new defaults. Other branches get their normal preview deployments.
+3. Each teammate uses their own account and existing repository permissions. Protected branch rules still apply. No shared credential is bundled or stored in browser storage. Tokens are held in tab memory and sent directly to the fixed GitLab API endpoint, never to the game's leaderboard server. Disconnect or close the tab to forget them.
+
+The publisher checks the balance file revision before saving and supplies GitLab's last_commit_id for the write, so a concurrent edit is rejected rather than overwritten. An older game build cannot connect over a newer branch balance. Export draft gives a JSON backup without credentials; import draft restores it for testing. GitLab publishing requires network access and a browser that permits the GitLab request, so use the web version if Reddit blocks it. Offline testing and draft export still work.
+
+Committed balance data is shared by the client and server. Each balance gets a separate scoreboard and personal-best namespace, and queued offline results stay with their original balance. The original balance retains its existing scores. The original level and physics fixtures stay available to regression tests, while result-validation tests also check the currently configured rules.

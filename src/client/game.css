@@ -3,7 +3,7 @@
  * outlines and solid offset shadows, so every control looks like a chunky sticker you can
  * press. Buttons sink when tapped; the result card pops in and counts up.
  */
-:root {
+ :root {
   color-scheme: dark;
   --bg: #1c2142;
   --bg-top: #2e3673;
@@ -2186,3 +2186,16 @@ dialog .muted {
     font-size: 14px;
   }
 }
+
+/* The team editor uses the same paper, ink and touch targets as Item settings. */
+.team-level-panel, .team-publish-panel { display: grid; gap: 12px; min-width: 0; }
+.team-level-panel > div { display: grid; gap: 8px; }
+.team-level-panel fieldset { min-width: 0; margin: 0; padding: 8px 12px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; }
+.team-level-panel legend { padding: 0 6px; font-weight: 800; }
+.team-level-panel select { width: 100%; min-height: var(--tap); padding: 8px; font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 10px; }
+.team-publish-panel label, .team-level-panel > label { display: grid; gap: 4px; }
+.team-publish-panel input { width: 100%; min-width: 0; }
+.team-publish-panel p, .team-level-panel p { font-size: 14px; line-height: 1.45; margin: 0; }
+.team-status:empty { display: none; }
+.item-settings .team-status { padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); }
+.item-settings .animal-guard[hidden] { display: none; }

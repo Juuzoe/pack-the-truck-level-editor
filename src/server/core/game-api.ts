@@ -1,3 +1,4 @@
+import { BALANCE_REVISION } from '../../shared/team-balance';
 import { Hono, type Context } from 'hono';
 import type { DailyResponse, ErrorResponse, Leaderboard, LeaderboardResponse, ReplayResponse, ScoreResponse } from '../../shared/api';
 import { dayOf, runDay } from '../../shared/daily';
@@ -7,7 +8,7 @@ import { parseResult } from '../../shared/score';
 import { readDaily, recordDailyRun } from './daily';
 import { readLeaderboard, readReplay, submitDayResult, submitResult } from './leaderboard';
 import { readCommunity, readRunStats, recordRun } from './stats';
-import type { Store } from './store';
+import { balanceStore, type Store } from './store';
 
 export const fail = (message: string, need?: 'name'): ErrorResponse => ({ status: 'error', message, ...(need ? { need } : {}) });
 
@@ -33,8 +34,13 @@ const levelParam = (raw: string | undefined): number | null => {
 
 /** The leaderboard, score and replay routes, the same in the Reddit post and on the web. */
 export function gameApi(platform: Platform): Hono {
-  const { store } = platform;
+  const store = balanceStore(platform.store);
   const api = new Hono();
+  api.use('*', async (c, next) => {
+    // Older clients do not send a revision and belong to the unchanged original balance.
+    if ((c.req.header('X-Balance-Revision') ?? 'standard') !== BALANCE_REVISION) return c.json(fail('The game balance changed. Reload the game before saving or viewing scores.'), 409);
+    await next();
+  });
   const onSite = (board: Leaderboard): Leaderboard => (platform.site ? { ...board, site: platform.site } : board);
 
   api.get('/leaderboard/:level', async (c) => {
