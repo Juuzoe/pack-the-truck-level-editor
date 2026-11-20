@@ -505,6 +505,9 @@ function bellChart(spread: Spread, mine: number | null, beaten: number): HTMLEle
   path(area(100), 'bell-all');
   const share = mine === null ? 0 : Math.max(0, Math.min(100, (100 * mine) / max));
   if (mine !== null) path(area(share), 'bell-beaten');
+  // A dashed line up to the top of the bell marks the average.
+  const meanAt = Math.max(0, Math.min(100, (100 * spread.mean) / max));
+  if (mine !== null) path(`M${meanAt.toFixed(2)} 50L${meanAt.toFixed(2)} 4`, 'bell-mean-line');
   path(line, 'bell-line');
   plot.append(svg);
 
@@ -536,14 +539,26 @@ function bellChart(spread: Spread, mine: number | null, beaten: number): HTMLEle
   axis.setAttribute('aria-hidden', 'true');
   const low = document.createElement('span');
   low.textContent = '0';
-  // The average sits under the top of the bell, kept clear of the two ends.
+  // The average sits under its dashed line, slid along only as far as it takes to stay clear
+  // of the labels at the two ends, and hidden when the card is too narrow for all three.
   const middle = document.createElement('span');
   middle.className = 'bell-mean';
-  middle.style.left = `${Math.max(22, Math.min(78, (100 * spread.mean) / max))}%`;
+  middle.style.left = `${meanAt}%`;
   middle.textContent = mine === null ? '' : `avg ${Math.round(spread.mean).toLocaleString('en-US')}`;
   const high = document.createElement('span');
   high.textContent = mine === null ? '' : `${spread.max.toLocaleString('en-US')} pts`;
   axis.append(low, middle, high);
+  if (mine !== null && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      const width = axis.clientWidth;
+      if (!width) return;
+      const half = middle.offsetWidth / 2;
+      const from = low.offsetWidth + 8 + half;
+      const to = width - high.offsetWidth - 8 - half;
+      middle.style.visibility = to < from ? 'hidden' : '';
+      middle.style.left = `${Math.max(from, Math.min(to, (meanAt / 100) * width))}px`;
+    }).observe(axis);
+  }
   wrap.append(plot, axis);
   return wrap;
 }

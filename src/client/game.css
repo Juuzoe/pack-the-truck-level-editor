@@ -804,6 +804,14 @@ h1 {
   white-space: nowrap;
 }
 
+.bell-mean-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.45;
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 3;
+}
+
 .spread-axis {
   position: relative;
   display: flex;
