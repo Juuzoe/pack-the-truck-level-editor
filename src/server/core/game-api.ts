@@ -94,7 +94,8 @@ export function gameApi(platform: Platform): Hono {
         readLeaderboard(store, result.level, username, day === null ? { spread: true, points: result.points } : {}),
         readRunStats(store, result.level),
         readCommunity(store, platform.community()),
-        day === null ? Promise.resolve(null) : readDaily(store, day, username, { spread: true, points: result.points }),
+        // The day's curve is one best per driver: it changes with the drivers, not every run.
+        day === null ? Promise.resolve(null) : readDaily(store, day, username, { spread: true }),
       ]);
       return c.json<ScoreResponse>({
         type: 'score',

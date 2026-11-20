@@ -26,12 +26,12 @@ export type Leaderboard = {
   /** Set on the board of one day's delivery of the day (see daily.ts), which starts empty each day. */
   day?: number;
   /**
-   * How every run on this board scored, sent with a saved score for the result card. Each run
-   * counts, so it changes after every one; boards from before runs were counted start from
-   * their players' bests.
+   * How the board's scores spread out, sent with a saved score for the result card. On a
+   * level's board every run counts, so it changes after every one (a board from before runs
+   * were counted starts from its players' bests). On a day's board it is one best per driver.
    */
   spread?: Spread;
-  /** Where the run just saved stands among all of the board's runs, itself included. */
+  /** On a level's board: where the run just saved stands among all its runs, itself included. */
   run?: RunPlace;
 };
 

@@ -1513,7 +1513,8 @@ export function createDelivery(
    */
   function takePhotos(onScreen: (box: Bounds) => Bounds, closedIn: boolean): boolean {
     if (watching) return false;
-    if (trip.wantBefore && st.phase === 'run') {
+    // Not while paused, or the start photo shows the Paused cover: it waits for the drive to go on.
+    if (trip.wantBefore && st.phase === 'run' && st.sim) {
       const box = (trip.box ??= truckBox());
       if (env.photo(onScreen(box), (url) => { trip.before = url; showTrip(); })) trip.wantBefore = false;
       return false;

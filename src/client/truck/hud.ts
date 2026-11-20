@@ -362,10 +362,11 @@ export function updateResult(view: ResultUpdate): void {
 
 /**
  * Where the score sits on the board: the player's place among the drivers ("#12 of 180"),
- * then this run among every run ("Top 7% of 412 runs") with a bell curve of how all the runs
- * scored, this one marked and the runs it beat shaded. Every run counts, so the curve and the
- * number of runs move after each one. `saving` holds the place while the score goes to the
- * leaderboard; null hides it.
+ * then a headline and a bell curve with the score marked and what it beat shaded. On a level
+ * that is this run among every run ever ("Top 7% of 412 runs"), so the curve and the number
+ * of runs move after each one. On the delivery of the day it is the player's best among the
+ * day's drivers ("Top 7% of 180 drivers"), so it changes with the drivers. `saving` holds the
+ * place while the score goes to the leaderboard; null hides it.
  */
 export type Standing =
   | { state: 'saving'; heading: string }
@@ -660,8 +661,9 @@ export function showTrip(view: TripView | null): void {
   if (view && (view.before || view.after)) {
     const photos = document.createElement('div');
     photos.className = 'trip-photos';
-    if (view.before) photos.append(photoCard(view.before, 'The truck as you packed it, at the start of the drive.', 'At the start'));
-    if (view.after) photos.append(photoCard(view.after, 'The truck as it reached the depot.', 'At the depot'));
+    // Captioned like the road's own Start and Finish signs (capitals come from game.css).
+    if (view.before) photos.append(photoCard(view.before, 'The truck as you packed it, at the start of the drive.', 'Start'));
+    if (view.after) photos.append(photoCard(view.after, 'The truck as it reached the depot.', 'Finish'));
     parts.push(heading('Before and after'), photos);
   }
   if (view && (view.animals.length || view.losses.length)) {

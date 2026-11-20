@@ -1111,6 +1111,12 @@ button.link:active {
   text-align: center;
 }
 
+/* Start and Finish under the trip photos read like the road's signs: in capitals. */
+.trip-photos .photo figcaption {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 /* The lost animals stand to the side, the pieces are listed next to them. */
 .trip-lost-row {
   display: flex;
