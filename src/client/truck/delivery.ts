@@ -1718,7 +1718,7 @@ export function createDelivery(
       ...(day ? { scope: 'today' as const } : {}),
       best: String(mine ? mine.points : result.points),
       note: better
-        ? `This run scored ${result.points}. Your best of ${mine?.points ?? 0} stays on the leaderboard.`
+        ? `Your best of ${mine?.points ?? 0} stays on the leaderboard.`
         : saved.improved
           ? 'That’s a new best, and it’s on the leaderboard.'
           : '',

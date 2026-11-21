@@ -450,10 +450,28 @@ h1 {
   font-size: 24px;
   font-weight: 800;
   line-height: 1.15;
+  text-align: center;
 }
 
 .result .muted {
   color: var(--ink-soft);
+}
+
+/* The one line a card without scores has under its title (the end of a replay). */
+.result .lead {
+  text-align: center;
+}
+
+.result .lead[hidden] {
+  display: none;
+}
+
+/* Why the place sticker shows what it does: "Your best is kept in this browser." */
+.result .note {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-align: center;
 }
 
 /* An empty note would still take a gap in the card's column. */
@@ -505,48 +523,50 @@ h1 {
 .scores {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
   margin: 2px 0 0;
 }
 
 .scores div {
-  padding: 7px 10px;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  background: #fff;
+  padding: 8px 12px 6px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--sun);
+  box-shadow: 0 4px 0 var(--ink);
 }
 
-/* The score is the headline figure: it gets the sun sticker. */
-.scores div:first-child {
-  background: var(--sun);
+/* The place on the leaderboard, and the best score where there is no leaderboard to place it on. */
+.scores .place-cell {
+  background: var(--sky);
 }
 
 .scores dt {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .scores dd {
   margin: 0;
-  font-size: 19px;
-  font-weight: 800;
-  line-height: 1.3;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
-/* "of 950" after the number, and words such as "Not ranked" in place of one. */
+/* "of 2074" after the number, and words such as "Saving…" in place of one. */
+/* A long "#1,204 of 12,830" breaks before "of" rather than running out of its sticker. */
 .scores dd small {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
 .scores dd.word {
-  font-size: 15px;
-  line-height: 1.66;
-  white-space: nowrap;
+  font-size: 19px;
+  line-height: 1.8;
+  letter-spacing: 0;
 }
 
 /*
@@ -663,15 +683,23 @@ h1 {
   color: var(--ink-soft);
 }
 
-/* Facts about the run fold away under one button, so the card stays short. */
-.facts summary {
+/*
+ * More about this run: one fold for everything after the score and the place, so the card is
+ * the score, the place and what to do next. The parts inside sit flat on the paper, split by
+ * space and a heading each, rather than as boxes inside the card.
+ */
+.more-info[hidden] {
+  display: none;
+}
+
+.more-info summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: var(--tap);
   padding: 6px 12px;
-  border: 2px solid var(--ink);
+  border: 2.5px solid var(--ink);
   border-radius: 12px;
   background: #fff;
   color: var(--ink);
@@ -682,20 +710,20 @@ h1 {
   user-select: none;
 }
 
-.facts summary::-webkit-details-marker {
+.more-info summary::-webkit-details-marker {
   display: none;
 }
 
-.facts summary:hover {
+.more-info summary:hover {
   background: var(--paper-dim);
 }
 
-.facts summary:focus-visible {
+.more-info summary:focus-visible {
   outline: 3px solid var(--focus-on-paper);
   outline-offset: 2px;
 }
 
-.facts summary svg {
+.more-info summary svg {
   flex: none;
   width: 22px;
   height: 22px;
@@ -704,19 +732,32 @@ h1 {
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 160ms ease;
+  transition: transform 160ms ease-out;
 }
 
-.facts[open] summary svg {
+.more-info[open] summary svg {
   transform: rotate(180deg);
 }
 
-.facts .result-stats {
-  margin-top: 8px;
+.more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px 2px 4px;
+}
+
+.more-body h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.more-body .detail {
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .facts summary svg {
+  .more-info summary svg {
     transition: none;
   }
 }
@@ -728,6 +769,10 @@ h1 {
   font-weight: 600;
   line-height: 1.4;
   color: #3f3757;
+}
+
+.result-stats li + li {
+  margin-top: 4px;
 }
 
 .result-stats li::marker {
@@ -744,31 +789,10 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px 8px;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  background: #fff;
-}
-
-.standing-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
 }
 
 .standing h3 {
   margin: 0;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--ink-soft);
-}
-
-.standing-rank {
-  font-size: 14px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .standing-top {
@@ -980,15 +1004,9 @@ button.link:active {
   background: var(--coral);
 }
 
-/* Passenger reviews: little cards with a name, five stars and a quote. */
+/* Passenger reviews: a name, five stars and a quote for each. */
 .reviews[hidden] {
   display: none;
-}
-
-.reviews h3 {
-  margin: 2px 0 6px;
-  font-size: 15px;
-  font-weight: 800;
 }
 
 .reviews ul {
@@ -1000,11 +1018,9 @@ button.link:active {
   gap: 6px;
 }
 
-.reviews li {
-  padding: 6px 10px;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  background: #fff;
+.reviews li + li {
+  padding-top: 6px;
+  border-top: 1.5px dashed rgb(23 19 43 / 0.25);
 }
 
 .review-head {
@@ -1057,9 +1073,7 @@ button.link:active {
 }
 
 .trip h3 {
-  margin: 4px 0 0;
-  font-size: 15px;
-  font-weight: 800;
+  margin: 0;
 }
 
 .trip-photos {
@@ -1426,6 +1440,24 @@ button.link:active {
   color: var(--ink);
   box-shadow: 0 3px 0 var(--ink);
   margin-bottom: 3px;
+}
+
+/*
+ * While the result card is up it says all of this, so the line under the stage steps aside and
+ * the stage takes its room. Screen readers still hear it: it is hidden, not removed.
+ */
+#app:has(#result:not([hidden])) .msg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .msg:empty {
@@ -1844,24 +1876,24 @@ dialog .muted {
   }
 
   .scores {
-    gap: 6px;
+    gap: 8px;
   }
 
   .scores div {
-    padding: 6px 8px;
+    padding: 7px 10px 5px;
   }
 
   .scores dd {
-    font-size: 17px;
+    font-size: 26px;
   }
 
   .scores dd small {
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .scores dd.word {
-    font-size: 14px;
-    line-height: 1.6;
+    font-size: 17px;
+    line-height: 1.75;
   }
 
   .actions {

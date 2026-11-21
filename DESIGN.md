@@ -21,6 +21,7 @@ text:      #fff8ee on night, #17132b ink on paper and sky   muted: #c6cae8 on ni
 accent:    #ffcb47 sun, from the in-game sun
 border:    #17132b ink
 success / error: #84d977 leaf / #ff7b5c coral
+place:     #5cc8ff sky, the leaderboard place sticker beside the score on the result card
 accent appears only in: primary buttons, the score sticker, the second word of the title, earned stars
 body contrast: ink on sky 7.9:1, ink on paper 16:1, ink on sun 12:1
 

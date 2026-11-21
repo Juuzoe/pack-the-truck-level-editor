@@ -248,7 +248,10 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
 
 export type ResultView = {
   title: string;
+  /** What happened on the run, under More about this run. */
   detail: string;
+  /** A line under the title on the card itself, for a card with no scores (the end of a replay). */
+  lead?: string;
   points: string;
   best: string;
   note: string;
@@ -265,8 +268,38 @@ export type ResultView = {
   score?: { points: number; max: number };
 };
 
+/**
+ * The second sticker beside the score: the player's place on the leaderboard once the score is
+ * on it, "Saving…" while it goes, and their best when there is no leaderboard to place them on.
+ */
+let place: { rank: number; players: number } | 'saving' | null = null;
+let best = '';
+let bestToday = false;
+
+function showSecond(): void {
+  const label = el('result-second-label');
+  const value = el('result-best');
+  el('result-second').classList.toggle('placed', place !== null);
+  if (place === 'saving') {
+    label.textContent = bestToday ? 'Place today' : 'Place';
+    figure(value, 'Saving…');
+  } else if (place) {
+    label.textContent = bestToday ? 'Place today' : 'Place';
+    figure(value, `#${place.rank.toLocaleString('en-US')} of ${place.players.toLocaleString('en-US')}`);
+  } else {
+    label.textContent = bestToday ? 'Best today' : 'Your best';
+    figure(value, best);
+  }
+}
+
+/** Whether the player last left More about this run open; the next card opens the same way. */
+let moreOpen = false;
+
 export function showResult(view: ResultView): void {
   el('result-title').textContent = view.title;
+  const lead = el('result-lead');
+  lead.textContent = view.lead ?? '';
+  lead.hidden = !view.lead;
   el('result-detail').textContent = view.detail;
   el('result-scores').hidden = false;
   const stars = el('result-stars');
@@ -281,14 +314,27 @@ export function showResult(view: ResultView): void {
   mission.textContent = view.mission?.text ?? '';
   mission.className = `mission ${view.mission?.done ? 'done' : 'failed'}`;
   renderReviews(view.reviews ?? []);
-  // A new card starts without the last delivery's photos, and with its facts folded.
+  // A new card starts without the last delivery's photos.
   showTrip(null);
-  el('result-facts').removeAttribute('open');
   el('name-form').hidden = true;
   onNameSubmit = null;
+  place = null;
+  bestToday = false;
   showStanding(null);
   updateResult({ ...view, scope: 'all' });
   if (view.score) countUp(el('result-points'), view.score.points, ` of ${view.score.max}`);
+  const more = el('result-more');
+  more.hidden = false;
+  if (more instanceof HTMLDetailsElement) {
+    more.open = moreOpen;
+    if (!more.dataset.bound) {
+      more.dataset.bound = '1';
+      more.addEventListener('toggle', () => {
+        moreOpen = more.open;
+        syncResultScroll();
+      });
+    }
+  }
   // Replay the pop-in each time the card opens.
   const card = el('result');
   card.style.animation = 'none';
@@ -332,20 +378,12 @@ function syncResultScroll(): void {
 export type ResultUpdate = Partial<Pick<ResultView, 'points' | 'best' | 'note' | 'stats'>> & { scope?: 'today' | 'all' };
 
 export function updateResult(view: ResultUpdate): void {
-  if (view.scope !== undefined) {
-    const today = view.scope === 'today';
-    const label = (id: string, text: string) => {
-      const dt = el(id).previousElementSibling;
-      if (dt) dt.textContent = text;
-    };
-    label('result-best', today ? 'Best today' : 'Your best');
-  }
+  if (view.scope !== undefined) bestToday = view.scope === 'today';
   if (view.points !== undefined) figure(el('result-points'), view.points);
-  if (view.best !== undefined) figure(el('result-best'), view.best);
+  if (view.best !== undefined) best = view.best;
+  if (view.scope !== undefined || view.best !== undefined) showSecond();
   if (view.note !== undefined) el('result-note').textContent = view.note;
   if (view.stats !== undefined) {
-    // The facts fold away under one button, so the card stays short; it stays open or shut as
-    // the server's lines arrive.
     el('result-stats').replaceChildren(
       ...view.stats.map((s) => {
         const li = document.createElement('li');
@@ -353,9 +391,7 @@ export function updateResult(view: ResultUpdate): void {
         return li;
       })
     );
-    const n = view.stats.length;
-    el('result-facts-label').textContent = n === 1 ? 'See 1 fact' : `See ${n} facts`;
-    el('result-facts').hidden = !n;
+    el('result-facts').hidden = !view.stats.length;
   }
   syncResultScroll();
 }
@@ -394,18 +430,17 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-
 export function showStanding(view: Standing | null): void {
   const host = el('result-standing');
   host.hidden = !view;
+  place = view === null ? null : view.state === 'saving' ? 'saving' : { rank: view.rank, players: view.players };
+  showSecond();
   if (!view) {
     host.replaceChildren();
     syncResultScroll();
     return;
   }
-  const head = document.createElement('div');
-  head.className = 'standing-head';
   const title = document.createElement('h3');
   title.id = 'standing-title';
   title.textContent = view.heading;
-  head.append(title);
-  const parts: HTMLElement[] = [head];
+  const parts: HTMLElement[] = [title];
 
   if (view.state === 'saving') {
     host.classList.add('saving');
@@ -420,10 +455,6 @@ export function showStanding(view: Standing | null): void {
 
   host.classList.remove('saving');
   const { rank, players } = view;
-  const place = document.createElement('span');
-  place.className = 'standing-rank';
-  place.textContent = `#${rank.toLocaleString('en-US')} of ${players.toLocaleString('en-US')}`;
-  head.append(place);
 
   // "Top 7%" as the headline: this run among every run, or the best among the drivers' bests
   // from a server that doesn't count runs. The first run, and the best one, get words of their own.
@@ -435,10 +466,10 @@ export function showStanding(view: Standing | null): void {
   const big = document.createElement('b');
   const small = document.createElement('span');
   if (spot.of <= 1) {
-    big.textContent = 'First driver!';
+    big.textContent = 'First driver';
     small.textContent = 'Nobody else has finished this one yet.';
   } else if (spot.rank === 1) {
-    big.textContent = 'Top spot!';
+    big.textContent = 'Top spot';
     small.textContent = `The best of ${count(spot.of, spot.one, spot.many)}.`;
   } else {
     big.textContent = `Top ${topShare(spot.rank, spot.of)}%`;
@@ -748,8 +779,9 @@ export function hideNameForm(): void {
 
 /** A plain card for the end of a replay: title, one line and actions, no scores. */
 export function showMessageCard(title: string, detail: string, actions: Control[]): void {
-  showResult({ title, detail, points: '', best: '', note: '', stats: [], reviews: [], actions });
+  showResult({ title, lead: detail, detail: '', points: '', best: '', note: '', stats: [], reviews: [], actions });
   el('result-scores').hidden = true;
+  el('result-more').hidden = true;
 }
 
 /** Swaps the result actions, keeping keyboard focus on the same action if it survives. */

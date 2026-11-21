@@ -56,13 +56,12 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" /></svg>
           </div>
           <h2 id="result-title"></h2>
-          <p id="result-mission" class="mission" hidden></p>
-          <p id="result-detail"></p>
+          <p id="result-lead" class="lead" hidden></p>
           <dl id="result-scores" class="scores">
-            <div><dt>Score</dt><dd id="result-points"></dd></div>
-            <div><dt>Your best</dt><dd id="result-best"></dd></div>
+            <div class="score-cell"><dt>Score</dt><dd id="result-points"></dd></div>
+            <div id="result-second" class="place-cell" aria-live="polite"><dt id="result-second-label">Your best</dt><dd id="result-best"></dd></div>
           </dl>
-          <section id="result-standing" class="standing" aria-labelledby="standing-title" aria-live="polite" hidden></section>
+          <p id="result-note" class="note"></p>
           <form id="name-form" class="name-form" hidden novalidate>
             <label for="player-name">Name on the leaderboard</label>
             <div class="name-row">
@@ -80,19 +79,26 @@
             </div>
             <p id="name-note" class="name-note" aria-live="polite"></p>
           </form>
-          <details id="result-facts" class="facts" hidden>
+          <details id="result-more" class="more-info">
             <summary>
-              <span id="result-facts-label">See facts</span>
+              <span>More about this run</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
             </summary>
-            <ul id="result-stats" class="result-stats"></ul>
+            <div class="more-body">
+              <p id="result-mission" class="mission" hidden></p>
+              <p id="result-detail" class="detail"></p>
+              <section id="result-standing" class="standing" aria-labelledby="standing-title" hidden></section>
+              <section id="result-facts" class="facts" aria-labelledby="facts-title" hidden>
+                <h3 id="facts-title">Facts</h3>
+                <ul id="result-stats" class="result-stats"></ul>
+              </section>
+              <div id="result-trip" class="trip" hidden></div>
+              <section id="result-reviews" class="reviews" aria-labelledby="reviews-title" hidden>
+                <h3 id="reviews-title">Passenger reviews</h3>
+                <ul></ul>
+              </section>
+            </div>
           </details>
-          <div id="result-trip" class="trip" hidden></div>
-          <section id="result-reviews" class="reviews" aria-labelledby="reviews-title" hidden>
-            <h3 id="reviews-title">Passenger reviews</h3>
-            <ul></ul>
-          </section>
-          <p id="result-note" class="muted"></p>
           <div id="result-actions" class="actions"></div>
         </section>
       </div>
