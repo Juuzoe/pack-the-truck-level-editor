@@ -1,4 +1,5 @@
 import type { Ranked, Store } from '../core/store';
+import type { Counter } from './limit';
 
 type Arg = string | number;
 
@@ -13,8 +14,8 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
  * Upstash Redis over its REST API: one POST per command, the command as a JSON array.
  * Plain fetch keeps the web API free of a client library and of its value decoding.
  */
-export function upstashStore(url: string, token: string): Store {
-  async function run(...command: Arg[]): Promise<unknown> {
+function upstashRunner(url: string, token: string): (...command: Arg[]) => Promise<unknown> {
+  return async function run(...command: Arg[]): Promise<unknown> {
     const res = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -29,8 +30,12 @@ export function upstashStore(url: string, token: string): Store {
       throw new Error(`Upstash ${String(command[0])} failed: ${detail}`);
     }
     return body.result;
-  }
+  };
+}
 
+/** The leaderboard's store on Upstash. */
+export function upstashStore(url: string, token: string): Store {
+  const run = upstashRunner(url, token);
   const pairs = (flat: unknown): [string, string][] => {
     const items = list(flat).map((v) => String(v));
     const out: [string, string][] = [];
@@ -72,6 +77,18 @@ export function upstashStore(url: string, token: string): Store {
   };
 }
 
+/** Counts and sets the end of the window in one script, so a counter is never left without one. */
+const COUNT_SCRIPT = "local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return {n, redis.call('TTL', KEYS[1])}";
+
+/** An expiring Upstash counter: the rate limiter's state on Vercel. */
+export function upstashCounter(url: string, token: string): Counter {
+  const run = upstashRunner(url, token);
+  return async (key, windowSeconds) => {
+    const [count, ttl] = list(await run('EVAL', COUNT_SCRIPT, 1, key, windowSeconds)).map(Number);
+    return { count: count ?? 1, retryAfter: ttl !== undefined && ttl > 0 ? ttl : windowSeconds };
+  };
+}
+
 /**
  * The project's Upstash database, from the variables Vercel's Upstash integration adds
  * (`KV_REST_API_*`) or Upstash's own names. Null when the project has none yet.
@@ -80,4 +97,11 @@ export function storeFromEnv(env: Record<string, string | undefined>): Store | n
   const url = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL;
   const token = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN;
   return url && token ? upstashStore(url, token) : null;
+}
+
+/** The rate limiter's counter on that same database, or null when there is none. */
+export function counterFromEnv(env: Record<string, string | undefined>): Counter | null {
+  const url = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL;
+  const token = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN;
+  return url && token ? upstashCounter(url, token) : null;
 }

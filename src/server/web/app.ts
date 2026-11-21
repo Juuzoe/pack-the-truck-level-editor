@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { cleanName, isPlayerKey } from '../../shared/player';
 import { fail, gameApi, type Saver } from '../core/game-api';
 import type { Store } from '../core/store';
+import { clientAddress, LIMITS, memoryCounter, type Counter, type Limits } from './limit';
 
 /**
  * Names taken on the web leaderboard: lower-cased name to "<sha-256 of the owner's key>:<name
@@ -23,6 +24,8 @@ function header(c: Context, name: string): string {
   }
 }
 
+const address = (c: Context): string => clientAddress((name) => c.req.header(name));
+
 /** The name as it is stored on the board, or null when nobody has saved under it. */
 async function storedName(store: Store, name: string): Promise<{ owner: string; name: string } | null> {
   const entry = await store.hGet(NAMES_KEY, name.toLowerCase());
@@ -32,7 +35,7 @@ async function storedName(store: Store, name: string): Promise<{ owner: string; 
 }
 
 /** Checks the browser's name and key, and claims the name for it when the name is free. */
-async function saver(store: Store, c: Context): Promise<Saver> {
+async function saver(store: Store, count: Counter, limits: Limits, c: Context): Promise<Saver> {
   const raw = header(c, 'x-player-name');
   const key = c.req.header('x-player-key') ?? '';
   if (!raw || !isPlayerKey(key)) {
@@ -48,6 +51,12 @@ async function saver(store: Store, c: Context): Promise<Saver> {
     return { ok: false, status: 409, body: fail(`Someone already plays as ${taken.name}. Pick another name.`, 'name') };
   }
   if (taken) return { ok: true, name: taken.name };
+  // A new name is the one write a script could repeat for ever with a fresh key each time, so
+  // each client address gets a few an hour. A failing counter fails the save (503), not open.
+  const claims = await count(`limit:names:${await sha256(address(c))}`, limits.names.windowSeconds);
+  if (claims.count > limits.names.max) {
+    return { ok: false, status: 429, retryAfter: claims.retryAfter, body: fail('Too many new names from here. Try again later.', 'name') };
+  }
   await store.hSet(NAMES_KEY, { [checked.name.toLowerCase()]: `${owner}:${checked.name}` });
   return { ok: true, name: checked.name };
 }
@@ -57,7 +66,7 @@ async function saver(store: Store, c: Context): Promise<Saver> {
  * picks a name and keeps a secret key for it. With no store, every call says the leaderboard
  * isn't set up, and the game carries on without it.
  */
-export function createWebApp(store: Store | null): Hono {
+export function createWebApp(store: Store | null, count: Counter = memoryCounter(), limits: Limits = LIMITS): Hono {
   const app = new Hono().basePath('/api');
   app.notFound((c) => c.json(fail('There is nothing at this address.'), 404));
   if (!store) {
@@ -70,6 +79,16 @@ export function createWebApp(store: Store | null): Hono {
     app.post('/comment', notYet);
     return app;
   }
+  // Over the limit a client waits for the window to end. A counter that can't be read lets the
+  // request through: the store behind it would be failing too.
+  app.post('/score', async (c, next) => {
+    const hits = await count(`limit:scores:${await sha256(address(c))}`, limits.scores.windowSeconds).catch(() => null);
+    if (hits && hits.count > limits.scores.max) {
+      c.header('Retry-After', String(hits.retryAfter));
+      return c.json(fail('Too many scores saved from here. Try again in a moment.'), 429);
+    }
+    await next();
+  });
   const api = gameApi({
     store,
     site: 'web',
@@ -78,7 +97,7 @@ export function createWebApp(store: Store | null): Hono {
       if (!checked.ok) return null;
       return (await storedName(store, checked.name))?.name ?? null;
     },
-    saver: (c) => saver(store, c),
+    saver: (c) => saver(store, count, limits, c),
     community: () => '',
   });
   api.post('/comment', (c) => c.json(fail('Comments work in the Reddit post.'), 404));

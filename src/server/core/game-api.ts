@@ -14,7 +14,7 @@ import { balanceStore, type Store } from './store';
 export const fail = (message: string, need?: 'name'): ErrorResponse => ({ status: 'error', message, ...(need ? { need } : {}) });
 
 /** Who is saving a score: their name, or the error to answer with. */
-export type Saver = { ok: true; name: string } | { ok: false; status: 200 | 400 | 401 | 409; body: ErrorResponse };
+export type Saver = { ok: true; name: string } | { ok: false; status: 200 | 400 | 401 | 409 | 429; body: ErrorResponse; retryAfter?: number };
 
 /** What differs between the Reddit post and the web build. */
 export type Platform = {
@@ -85,7 +85,10 @@ export function gameApi(platform: Platform): Hono {
       let username = '';
       try {
         const saver = await platform.saver(c);
-        if (!saver.ok) return c.json(saver.body, saver.status);
+        if (!saver.ok) {
+          if (saver.retryAfter !== undefined) c.header('Retry-After', String(saver.retryAfter));
+          return c.json(saver.body, saver.status);
+        }
         username = saver.name;
         // A replay is optional; one that doesn't match the result is dropped, not an error.
         const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};

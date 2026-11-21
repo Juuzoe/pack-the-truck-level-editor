@@ -32,6 +32,12 @@ Each delivery has its own leaderboard. In the Reddit post it ranks Reddit userna
 
 The web version at https://pack-the-truck.vercel.app has a leaderboard of its own, separate from Reddit's. There, a new player's first score goes up under a made-up name such as Driver 4821, which they can change from the result card, and the browser keeps a secret key that stops anyone else saving under that name. Web names never get a u/ prefix. The game also keeps your best scores in the browser.
 
+The web API limits each client address (hashed, never stored in plain form) to 30 score posts a minute and 5 new names an hour; saving again under a name you already own is free. Over a limit the API answers HTTP 429 with a `Retry-After` header. The counters are expiring keys in the same Upstash database (memory locally); limits are in `src/server/web/limit.ts`. To see it with `npm run preview` running, post an empty result 32 times: the first 30 are answered as usual (400, or 409 when the balance changed) and the last two get 429.
+
+```
+for i in $(seq 1 32); do curl -s -o /dev/null -w "%{http_code} " -X POST localhost:5199/api/score -d '{}'; done
+```
+
 Items and levels is the team tuning tool available during packing. It edits item physics and delivery cargo, tests drafts locally, and publishes shared defaults through GitLab. Custom test runs stay off the leaderboards. See Shared team editor below for setup.
 
 ## Playing
