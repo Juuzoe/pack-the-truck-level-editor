@@ -28,7 +28,10 @@ export type Outcome<T> = { ok: true; value: T } | Failure;
 
 const TIMEOUT_MS = 6000;
 
-/** Set once a request shows there is no game server, so later calls skip the network. */
+/**
+ * Set once a request shows there is no leaderboard here (a static copy, or a web copy with no
+ * database), so later calls skip the network.
+ */
 let noServer = false;
 
 async function call(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {

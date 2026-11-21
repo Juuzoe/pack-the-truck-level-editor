@@ -78,7 +78,7 @@ function unitCircle(n: number): Float64Array {
 /** Cosine of the sharpest turn (15°) at which a round join still can't be told from none. */
 const STRAIGHT_ENOUGH = Math.cos((15 * Math.PI) / 180);
 
-type TextSlot ={ t: Phaser.GameObjects.Text; s: string; size: number; color: string; outline: string };
+type TextSlot = { t: Phaser.GameObjects.Text; s: string; size: number; color: string; outline: string };
 
 /**
  * Immediate-mode drawing on a Phaser Graphics object, with the same small API the
@@ -313,7 +313,7 @@ export class Painter {
    * A thick stroke with round caps and joins (canvas lineCap/lineJoin 'round'). A join only
    * gets its round dot where the line turns enough for the corner to show: the road is a
    * polyline of a few hundred points that barely bend, and a dot at every one of them was
-   * most of the cost of a frame. Lines under 2 units wide show no rounding at all.
+   * most of the cost of a frame.
    */
   polyline(pts: Vec[], width: number, col: string): void {
     const first = pts[0];
@@ -326,7 +326,6 @@ export class Painter {
       if (p) this.g.lineTo(p.x, p.y);
     }
     this.g.strokePath();
-    if (width < 2) return;
     this.fill(col);
     const r = width / 2;
     const last = pts.length - 1;

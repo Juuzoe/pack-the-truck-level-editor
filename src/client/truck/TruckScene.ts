@@ -33,6 +33,8 @@ export class TruckScene extends Phaser.Scene {
   /** Frames drawn, and the one a photo was last asked for in: the renderer takes one per frame. */
   private frames = 0;
   private photoFrame = -1;
+  /** Set after the first error in a frame, which is the only one logged. */
+  private failed = false;
 
   constructor(private readonly view: View) {
     super('truck');
@@ -250,8 +252,6 @@ export class TruckScene extends Phaser.Scene {
       this.failed = true;
     }
   }
-
-  private failed = false;
 
   private tick(delta: number): void {
     this.frames++;

@@ -1074,20 +1074,16 @@ export function createDelivery(
   /** Whether a piece has ended up on top of a closed truck's roof, where it can't travel. */
   const onRoof = (b: Body) => !!job.roof && b.position.y < oy - ch - 2 * f;
 
-  /**
-   * Tries the packer's layout variants until one stays put once it settles, since a piece
-   * that only touches another by a corner can slide off. Keeps the best one otherwise.
-   */
   /** Set while Auto-pack works out a load, so presses made meanwhile don't start another. */
-  let packing = false;
+  let autoPacking = false;
 
   /**
    * Auto-pack tries every layout, which takes a moment on a phone. It says so first, and the
    * page shows that before the search starts.
    */
   function pack(): void {
-    if (st.phase !== 'plan' || packing) return;
-    packing = true;
+    if (st.phase !== 'plan' || autoPacking) return;
+    autoPacking = true;
     hud.say('Auto-pack is trying layouts…');
     requestAnimationFrame(() =>
       window.setTimeout(() => {
@@ -1095,14 +1091,17 @@ export function createDelivery(
           if (!disposed && st.phase === 'plan') packNow();
         } finally {
           // Presses made during the search arrive before this and are ignored.
-          window.setTimeout(() => (packing = false), 0);
+          window.setTimeout(() => (autoPacking = false), 0);
         }
       }, 0)
     );
   }
 
+  /**
+   * Tries the packer's layout variants until one stays put once it settles, since a piece
+   * that only touches another by a corner can slide off. Keeps the best one otherwise.
+   */
   function packNow(): void {
-    if (st.phase !== 'plan') return;
     gelMode = false;
     ed.showChosen();
     // With some of the load placed by the player, Auto-pack keeps those pieces (and their glue)
@@ -1608,14 +1607,14 @@ export function createDelivery(
     ];
   }
 
+  /** Stops the result card waiting for a score kept for later; the card is gone or has it. */
+  let stopWaiting: () => void = () => {};
+
   /**
    * Puts the result on the leaderboard by itself: the server keeps each player's best, so a
    * worse run changes nothing there. A web player without a name gets a made-up one, which
    * they can change; a score that can't be sent now waits in this browser and goes later.
    */
-  /** Stops the result card waiting for a score kept for later; the card is gone or has it. */
-  let stopWaiting: () => void = () => {};
-
   async function submit(result: DeliveryResult): Promise<void> {
     if (customRun) {
       hud.showStanding(null);
@@ -1623,7 +1622,7 @@ export function createDelivery(
       return;
     }
     const heading = daily !== null ? 'Today’s drivers' : 'Drivers on this delivery';
-    hud.showStanding({ state: 'saving', heading });
+    hud.showStanding({ state: 'saving', heading, today: daily !== null });
     let outcome = await submitScore(result, myReplay, daily);
     // A new web player, or a name someone else already has: try a made-up one, a few times.
     // This carries on after the player has moved on: the score is theirs either way.
@@ -1633,8 +1632,8 @@ export function createDelivery(
     }
     // Kept before anything else, so a score still on its way when the player pressed Try again
     // or Next delivery isn't lost with the card.
-    const retry = !outcome.ok && (outcome.kind === 'offline' || outcome.kind === 'failed');
-    if (retry) keepForLater(result, daily);
+    const resend = !outcome.ok && (outcome.kind === 'offline' || outcome.kind === 'failed');
+    if (resend) keepForLater(result, daily);
     if (disposed) return;
     if (outcome.ok) {
       showSaved(result, outcome.value, heading);
@@ -1645,7 +1644,7 @@ export function createDelivery(
     hud.showStanding(null);
     // With no server to ask, the streak kept in this browser.
     hud.updateResult({ stats: [...localLines, ...streakLines(null)] });
-    if (retry) {
+    if (resend) {
       // The waiting score is sent once the browser is back online (see api.ts), or a little
       // later after a server error; the card then shows where it landed.
       const onSaved = (e: Event) => {
@@ -1701,6 +1700,7 @@ export function createDelivery(
         ? {
             state: 'placed',
             heading,
+            today: !!day,
             rank: mine.rank,
             players: shown.players,
             points: mine.points,

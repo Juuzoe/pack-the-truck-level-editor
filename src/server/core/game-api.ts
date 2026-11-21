@@ -119,7 +119,7 @@ export function gameApi(platform: Platform): Hono {
         });
       } catch (error) {
         console.error(`Score submit failed${username ? ` for ${username}` : ''}:`, error);
-        // The game adds "Your score was not saved." after this.
+        // The game keeps the score and sends it again later.
         return c.json(fail('The leaderboard is unavailable right now.'), 503);
       }
     }

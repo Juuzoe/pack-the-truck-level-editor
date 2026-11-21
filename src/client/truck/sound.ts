@@ -17,8 +17,6 @@ function readSetting(): boolean {
   }
 }
 
-export const soundOn = () => enabled;
-
 export function setSound(on: boolean): void {
   enabled = on;
   try {

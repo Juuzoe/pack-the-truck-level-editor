@@ -19,8 +19,8 @@ export function upstashStore(url: string, token: string): Store {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(command),
-      // A stalled database answers as "unavailable" well before the function's own time limit,
-      // and the game keeps the score to send again. The client gives up after 6 seconds.
+      // A stalled database fails the request well before the function's own time limit: the
+      // route answers 503 and the game keeps the score to send again. The client waits 6 seconds.
       signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
     });
     const body: unknown = await res.json().catch(() => null);

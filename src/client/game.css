@@ -453,10 +453,6 @@ h1 {
   text-align: center;
 }
 
-.result .muted {
-  color: var(--ink-soft);
-}
-
 /* The one line a card without scores has under its title (the end of a replay). */
 .result .lead {
   text-align: center;
@@ -548,14 +544,16 @@ h1 {
 .scores dd {
   margin: 0;
   font-size: 30px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
-/* "of 2074" after the number, and words such as "Saving…" in place of one. */
-/* A long "#1,204 of 12,830" breaks before "of" rather than running out of its sticker. */
+/*
+ * "of 2074" after the number. A long "#1,204 of 12,830" breaks before "of" rather than running
+ * out of its sticker.
+ */
 .scores dd small {
   font-size: 14px;
   font-weight: 800;
@@ -571,7 +569,7 @@ h1 {
 
 /*
  * The actions are pinned to the bottom of the card, so Try again stays in reach however long the
- * card gets. They bleed over the card's side and bottom padding; hud.ts adds `more` while
+ * card gets. They bleed over the card's side and bottom padding; hud.ts adds `overflowing` while
  * content is hidden underneath, which draws their top edge.
  */
 .actions {
@@ -616,7 +614,7 @@ h1 {
   background: var(--red-hover);
 }
 
-.result.more .actions {
+.result.overflowing .actions {
   border-top-color: rgb(23 19 43 / 0.18);
   box-shadow: 0 -10px 14px -10px rgb(23 19 43 / 0.35);
 }
@@ -747,9 +745,15 @@ h1 {
 }
 
 .more-body h3 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 15px;
   font-weight: 800;
+}
+
+/* A list under its heading needs a little air; the standing and the trip space their own parts. */
+.facts h3,
+.reviews h3 {
+  margin-bottom: 6px;
 }
 
 .more-body .detail {
@@ -781,18 +785,14 @@ h1 {
 }
 
 /*
- * Where the score sits among everyone's: "Top 7%" and "#12 of 180", then a small bar chart of
- * how all the drivers' best scores spread out from 0 to the most a delivery can score, with
- * the player's own bar in the sun colour and a You tag over it.
+ * Where the score sits among everyone's, under More about this run: "Top 7%", then a bell
+ * curve of the scores from 0 to the most a delivery can score, with the player's own score as
+ * a red dot and what it beat shaded in sun.
  */
 .standing {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.standing h3 {
-  margin: 0;
 }
 
 .standing-top {
@@ -805,7 +805,7 @@ h1 {
 
 .standing-top b {
   font-size: 26px;
-  font-weight: 900;
+  font-weight: 800;
 }
 
 .standing-top span {
@@ -1070,10 +1070,6 @@ button.link:active {
 
 .trip[hidden] {
   display: none;
-}
-
-.trip h3 {
-  margin: 0;
 }
 
 .trip-photos {

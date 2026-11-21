@@ -1,5 +1,5 @@
 import { itemBasePoints } from './items.ts';
-import { BONUS_POINTS, JOBS, bonusOf, jobAt, piecesOf, totalPieces } from './levels.ts';
+import { JOBS, bonusOf, jobAt, piecesOf, totalPieces } from './levels.ts';
 
 /** How many of one kind of piece were lost or broken on a run. */
 export type Loss = { id: string; lost: number; broken: number };
@@ -22,9 +22,6 @@ export const POINTS_PER_PIECE = 100;
 
 /** Points for one delivered piece in the given condition. */
 export const piecePoints = (health: number, base = POINTS_PER_PIECE) => Math.round(Math.max(0, Math.min(100, Number.isFinite(health) ? health : 0)) / 100 * Math.max(0, Number.isFinite(base) ? base : 0));
-
-/** Points for the bonus crate in the given condition. */
-export const bonusPoints = (health: number) => Math.round((BONUS_POINTS * Math.max(0, Math.min(100, health))) / 100);
 
 export function pieceValues(level: number, losses: Loss[] = []): number[] {
   return piecesOf(jobAt(level)).filter(d => !d.bonus).flatMap(d => {

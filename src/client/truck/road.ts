@@ -51,8 +51,6 @@ export function routeHeight(level: number, x: number): number {
   return height;
 }
 
-/** Kept for callers that display the introductory route. Runtime uses road.signs. */
-export const SIGNS = routeSigns(0);
 function routeSigns(level: number) {
   const route = routeAt(level);
   return [...route.hills.filter(h => Math.abs(h[2]) > 10).map(h => ({ at: h[0], label: h[2] > 0 ? 'HILL' : 'DIP' })),

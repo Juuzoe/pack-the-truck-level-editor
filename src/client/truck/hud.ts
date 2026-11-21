@@ -49,8 +49,8 @@ export function status(...items: string[]): void {
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**
- * Writes a result figure. "715 of 950" shows the number large and "of 950" small, so the
- * score boxes stay one line high on a phone; words in place of a number are set smaller.
+ * Writes a result figure. "715 of 950" shows the number large and "of 950" small; words in
+ * place of a number, such as "Saving…", are set smaller.
  */
 function figure(node: HTMLElement, text: string): void {
   const parts = /^(\S+) (of .+)$/.exec(text);
@@ -260,7 +260,7 @@ export type ResultView = {
   actions: Control[];
   /** 0 to 3 stars; leave out for a card without a rating. */
   stars?: number;
-  /** A special mission's outcome, shown as a banner under the title. */
+  /** A special mission's outcome, shown first under More about this run. */
   mission?: { done: boolean; text: string };
   /** What the passengers thought of the ride, out of five stars. */
   reviews?: { who: string; stars: number; quote: string }[];
@@ -272,20 +272,16 @@ export type ResultView = {
  * The second sticker beside the score: the player's place on the leaderboard once the score is
  * on it, "Saving…" while it goes, and their best when there is no leaderboard to place them on.
  */
-let place: { rank: number; players: number } | 'saving' | null = null;
+let place: { rank: number; players: number; today: boolean } | { saving: true; today: boolean } | null = null;
 let best = '';
 let bestToday = false;
 
 function showSecond(): void {
   const label = el('result-second-label');
   const value = el('result-best');
-  el('result-second').classList.toggle('placed', place !== null);
-  if (place === 'saving') {
-    label.textContent = bestToday ? 'Place today' : 'Place';
-    figure(value, 'Saving…');
-  } else if (place) {
-    label.textContent = bestToday ? 'Place today' : 'Place';
-    figure(value, `#${place.rank.toLocaleString('en-US')} of ${place.players.toLocaleString('en-US')}`);
+  if (place) {
+    label.textContent = place.today ? 'Place today' : 'Place';
+    figure(value, 'saving' in place ? 'Saving…' : `#${place.rank.toLocaleString('en-US')} of ${place.players.toLocaleString('en-US')}`);
   } else {
     label.textContent = bestToday ? 'Best today' : 'Your best';
     figure(value, best);
@@ -318,8 +314,6 @@ export function showResult(view: ResultView): void {
   showTrip(null);
   el('name-form').hidden = true;
   onNameSubmit = null;
-  place = null;
-  bestToday = false;
   showStanding(null);
   updateResult({ ...view, scope: 'all' });
   if (view.score) countUp(el('result-points'), view.score.points, ` of ${view.score.max}`);
@@ -354,7 +348,7 @@ export function showResult(view: ResultView): void {
 
 let resultScrollWatched = false;
 
-/** Keeps the `more` class on the result card in step with its scroll position and size. */
+/** Keeps the `overflowing` class on the result card in step with its scroll position and size. */
 function watchResultScroll(card: HTMLElement): void {
   if (resultScrollWatched) return;
   resultScrollWatched = true;
@@ -368,7 +362,7 @@ function watchResultScroll(card: HTMLElement): void {
  */
 function syncResultScroll(): void {
   const card = el('result');
-  card.classList.toggle('more', !card.hidden && card.scrollTop + card.clientHeight < card.scrollHeight - 2);
+  card.classList.toggle('overflowing', !card.hidden && card.scrollTop + card.clientHeight < card.scrollHeight - 2);
 }
 
 /**
@@ -397,18 +391,21 @@ export function updateResult(view: ResultUpdate): void {
 }
 
 /**
- * Where the score sits on the board: the player's place among the drivers ("#12 of 180"),
- * then a headline and a bell curve with the score marked and what it beat shaded. On a level
- * that is this run among every run ever ("Top 7% of 412 runs"), so the curve and the number
- * of runs move after each one. On the delivery of the day it is the player's best among the
- * day's drivers ("Top 7% of 180 drivers"), so it changes with the drivers. `saving` holds the
- * place while the score goes to the leaderboard; null hides it.
+ * Where the score sits on the board. The player's place among the drivers ("#12 of 180") goes
+ * in the sticker beside the score; under More about this run come a headline and a bell curve
+ * with the score marked and what it beat shaded. On a level that is this run among every run
+ * ever ("Top 7% of 412 runs"), so the curve and the number of runs move after each one. On the
+ * delivery of the day it is the player's best among the day's drivers ("Top 7% of 180
+ * drivers"), so it changes with the drivers. `saving` holds the place while the score goes to
+ * the leaderboard; null hides it.
  */
 export type Standing =
-  | { state: 'saving'; heading: string }
+  | { state: 'saving'; heading: string; today: boolean }
   | {
       state: 'placed';
       heading: string;
+      /** The board of the delivery of the day, so the sticker says "Place today". */
+      today: boolean;
       rank: number;
       players: number;
       /** The player's best on this board, which is what the rank is for. */
@@ -430,7 +427,7 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-
 export function showStanding(view: Standing | null): void {
   const host = el('result-standing');
   host.hidden = !view;
-  place = view === null ? null : view.state === 'saving' ? 'saving' : { rank: view.rank, players: view.players };
+  place = view === null ? null : view.state === 'saving' ? { saving: true, today: view.today } : { rank: view.rank, players: view.players, today: view.today };
   showSecond();
   if (!view) {
     host.replaceChildren();
