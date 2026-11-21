@@ -243,16 +243,24 @@ export function setSensor(b: Body, on: boolean): void {
 
 /** True when any part of `b` overlaps any part of `others` by more than 2px. */
 export function hits(b: Body, others: Body[]): boolean {
+  return hitsParts(b, others.flatMap(partsOf));
+}
+
+/**
+ * `hits` against parts already listed. Auto-pack tries a piece at every few pixels of a row
+ * against the same walls and load, so it lists their parts once per row rather than per spot.
+ */
+export function hitsParts(b: Body, otherParts: Body[]): boolean {
   const parts = partsOf(b);
-  const otherParts = others.flatMap(partsOf);
-  return parts.some((p) =>
-    otherParts.some(
-      (q) =>
-        p !== q &&
-        M.Bounds.overlaps(p.bounds, q.bounds) &&
-        (M.Collision.collides(p, q, null)?.depth || 0) > 2
-    )
-  );
+  const box = b.bounds;
+  for (const q of otherParts) {
+    // A part clear of the whole piece is clear of each of its parts.
+    if (!M.Bounds.overlaps(box, q.bounds)) continue;
+    for (const p of parts) {
+      if (p !== q && M.Bounds.overlaps(p.bounds, q.bounds) && (M.Collision.collides(p, q, null)?.depth || 0) > 2) return true;
+    }
+  }
+  return false;
 }
 
 /** The body under the pointer, with a forgiving margin for small pieces. */

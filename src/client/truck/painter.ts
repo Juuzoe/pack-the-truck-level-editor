@@ -32,10 +32,20 @@ function rgba(col: string): Rgba {
 
 const measureCtx = document.createElement('canvas').getContext('2d');
 
+/** Widths already measured: the same few labels are measured every frame. */
+const widths = new Map<string, number>();
+
 export function measure(s: string, size: number): number {
   if (!measureCtx) return s.length * size * 0.55;
+  const key = `${size}|${s}`;
+  const known = widths.get(key);
+  if (known !== undefined) return known;
   measureCtx.font = `bold ${size}px ${FONT}`;
-  return measureCtx.measureText(s).width;
+  const width = measureCtx.measureText(s).width;
+  // Counts and sizes change while the score is counted; a long game shouldn't keep them all.
+  if (widths.size > 500) widths.clear();
+  widths.set(key, width);
+  return width;
 }
 
 type Mat = readonly [number, number, number, number, number, number];
@@ -49,7 +59,26 @@ const mul = (m: Mat, n: Mat): Mat => [
   m[1] * n[4] + m[3] * n[5] + m[5],
 ];
 
-type TextSlot = { t: Phaser.GameObjects.Text; s: string; size: number; color: string; outline: string };
+/** Unit-circle corners as x, y pairs, one table for each corner count in use. */
+const unitCircles = new Map<number, Float64Array>();
+function unitCircle(n: number): Float64Array {
+  let table = unitCircles.get(n);
+  if (!table) {
+    table = new Float64Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      table[i * 2] = Math.cos(a);
+      table[i * 2 + 1] = Math.sin(a);
+    }
+    unitCircles.set(n, table);
+  }
+  return table;
+}
+
+/** Cosine of the sharpest turn (15°) at which a round join still can't be told from none. */
+const STRAIGHT_ENOUGH = Math.cos((15 * Math.PI) / 180);
+
+type TextSlot ={ t: Phaser.GameObjects.Text; s: string; size: number; color: string; outline: string };
 
 /**
  * Immediate-mode drawing on a Phaser Graphics object, with the same small API the
@@ -135,8 +164,57 @@ export class Painter {
     }
     this.fill(col);
     const rr = Math.min(r, w / 2, h / 2);
-    if (rr > 0.5) this.g.fillRoundedRect(x, y, w, h, rr);
-    else this.g.fillRect(x, y, w, h);
+    if (rr > 0.5) {
+      // Phaser's rounded rectangle puts about 100 points on each corner.
+      this.roundRectPath(x, y, w, h, rr);
+      this.g.fillPath();
+    } else this.g.fillRect(x, y, w, h);
+  }
+
+  /** A rounded rectangle's outline, its corners as finely divided as a circle of radius `r`. */
+  private roundRectPath(x: number, y: number, w: number, h: number, r: number): void {
+    const q = Math.max(3, Math.ceil(this.corners(r) / 4));
+    const unit = unitCircle(q * 4);
+    // Clockwise from the top-left corner; each corner runs a quarter turn of the table.
+    const corners: [number, number, number][] = [
+      [x + r, y + r, 2 * q],
+      [x + w - r, y + r, 3 * q],
+      [x + w - r, y + h - r, 0],
+      [x + r, y + h - r, q],
+    ];
+    this.g.beginPath();
+    let first = true;
+    for (const [cx, cy, from] of corners) {
+      for (let k = from; k <= from + q; k++) {
+        const i = (k % (q * 4)) * 2;
+        const px = cx + (unit[i] ?? 0) * r;
+        const py = cy + (unit[i + 1] ?? 0) * r;
+        if (first) this.g.moveTo(px, py);
+        else this.g.lineTo(px, py);
+        first = false;
+      }
+    }
+    this.g.closePath();
+  }
+
+  /**
+   * Fills the band between two lines of matching points, `upper[i]` above `lower[i]`, as two
+   * triangles a step. The ground is a band a few hundred points long across the whole view:
+   * as one polygon Phaser re-triangulates it from scratch every frame.
+   */
+  strip(upper: Vec[], lower: Vec[], col: string): void {
+    const n = Math.min(upper.length, lower.length);
+    if (n < 2) return;
+    this.fill(col);
+    for (let i = 1; i < n; i++) {
+      const a = upper[i - 1];
+      const b = upper[i];
+      const c = lower[i];
+      const d = lower[i - 1];
+      if (!a || !b || !c || !d) continue;
+      this.g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+      this.g.fillTriangle(a.x, a.y, c.x, c.y, d.x, d.y);
+    }
   }
 
   strokeRect(x: number, y: number, w: number, h: number, col: string, width = 2, dash?: number[]): void {
@@ -154,26 +232,43 @@ export class Painter {
     this.g.fillRect(x, y, w, h);
   }
 
+  /**
+   * Corners for a round shape of radius `r` at the current scale. Phaser draws every circle
+   * with 100 corners and every ellipse with 32, whatever their size, and a frame has a few
+   * hundred small ones (eyes, bolts, wheels, leaves). This keeps each one within a quarter
+   * of a pixel of a true circle at the closest zoom the game uses, about 4 pixels a unit.
+   */
+  private corners(r: number): number {
+    const scale = Math.hypot(this.m[0], this.m[1]) || 1;
+    return Math.max(12, Math.min(100, Math.ceil(9 * Math.sqrt(Math.abs(r) * scale))));
+  }
+
+  private roundPath(x: number, y: number, rx: number, ry: number): void {
+    const unit = unitCircle(this.corners(Math.max(rx, ry)));
+    this.g.beginPath();
+    this.g.moveTo(x + rx, y);
+    for (let i = 2; i < unit.length; i += 2) this.g.lineTo(x + (unit[i] ?? 0) * rx, y + (unit[i + 1] ?? 0) * ry);
+    this.g.closePath();
+  }
+
   circle(x: number, y: number, r: number, fill?: string | null, stroke?: string | null, width = 2): void {
     if (!(r > 0)) return;
-    if (fill) {
-      this.fill(fill);
-      this.g.fillCircle(x, y, r);
-    }
-    if (stroke) {
-      this.stroke(stroke, width);
-      this.g.strokeCircle(x, y, r);
-    }
+    this.ellipse(x, y, r, r, fill, stroke, width);
   }
 
   ellipse(x: number, y: number, rx: number, ry: number, fill?: string | null, stroke?: string | null, width = 2): void {
+    rx = Math.abs(rx);
+    ry = Math.abs(ry);
+    if (!(rx > 0) || !(ry > 0)) return;
     if (fill) {
       this.fill(fill);
-      this.g.fillEllipse(x, y, rx * 2, ry * 2);
+      this.roundPath(x, y, rx, ry);
+      this.g.fillPath();
     }
     if (stroke) {
       this.stroke(stroke, width);
-      this.g.strokeEllipse(x, y, rx * 2, ry * 2);
+      this.roundPath(x, y, rx, ry);
+      this.g.strokePath();
     }
   }
 
@@ -214,17 +309,43 @@ export class Painter {
     }
   }
 
-  /** A thick stroke with round caps and joins (canvas lineCap/lineJoin 'round'). */
+  /**
+   * A thick stroke with round caps and joins (canvas lineCap/lineJoin 'round'). A join only
+   * gets its round dot where the line turns enough for the corner to show: the road is a
+   * polyline of a few hundred points that barely bend, and a dot at every one of them was
+   * most of the cost of a frame. Lines under 2 units wide show no rounding at all.
+   */
   polyline(pts: Vec[], width: number, col: string): void {
     const first = pts[0];
     if (!first || pts.length < 2) return;
     this.stroke(col, width);
     this.g.beginPath();
     this.g.moveTo(first.x, first.y);
-    for (const p of pts.slice(1)) this.g.lineTo(p.x, p.y);
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i];
+      if (p) this.g.lineTo(p.x, p.y);
+    }
     this.g.strokePath();
+    if (width < 2) return;
     this.fill(col);
-    for (const p of pts) this.g.fillCircle(p.x, p.y, width / 2);
+    const r = width / 2;
+    const last = pts.length - 1;
+    for (let i = 0; i <= last; i++) {
+      const p = pts[i];
+      if (!p) continue;
+      const a = pts[i - 1];
+      const b = pts[i + 1];
+      if (a && b) {
+        const ux = p.x - a.x;
+        const uy = p.y - a.y;
+        const vx = b.x - p.x;
+        const vy = b.y - p.y;
+        const lengths = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+        if (lengths > 0 && (ux * vx + uy * vy) / lengths > STRAIGHT_ENOUGH) continue;
+      }
+      this.roundPath(p.x, p.y, r, r);
+      this.g.fillPath();
+    }
   }
 
   /**

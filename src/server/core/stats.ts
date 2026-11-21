@@ -13,13 +13,14 @@ const COMMUNITY_KEY = 'stats:community';
 
 export async function recordRun(store: Store, result: DeliveryResult): Promise<void> {
   const key = statsKey(result.level);
-  await store.hIncrBy(key, 'runs', 1);
+  // Separate counters, so they go out together rather than one round trip after another.
+  const counts: Promise<void>[] = [store.hIncrBy(key, 'runs', 1), store.hIncrBy(COMMUNITY_KEY, 'runs', 1)];
   for (const loss of result.losses) {
-    if (loss.lost > 0) await store.hIncrBy(key, `lost:${loss.id}`, 1);
-    if (loss.broken > 0) await store.hIncrBy(key, `broken:${loss.id}`, 1);
+    if (loss.lost > 0) counts.push(store.hIncrBy(key, `lost:${loss.id}`, 1));
+    if (loss.broken > 0) counts.push(store.hIncrBy(key, `broken:${loss.id}`, 1));
   }
-  await store.hIncrBy(COMMUNITY_KEY, 'runs', 1);
-  if (result.delivered > 0) await store.hIncrBy(COMMUNITY_KEY, 'delivered', result.delivered);
+  if (result.delivered > 0) counts.push(store.hIncrBy(COMMUNITY_KEY, 'delivered', result.delivered));
+  await Promise.all(counts);
 }
 
 export async function readRunStats(store: Store, level: number): Promise<RunStats> {

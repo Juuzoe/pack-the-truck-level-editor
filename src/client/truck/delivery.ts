@@ -77,6 +77,7 @@ import * as hud from './hud';
 import {
   closeLeaderboard,
   leaderboardMessage,
+  leaderboardOpen,
   openLeaderboard,
 } from './leaderboard';
 import { autoPack } from './packer';
@@ -471,6 +472,8 @@ export function createDelivery(
    */
   function countBeats(items: Body[]): Beat[] {
     const sorted = [...items].sort((a, b) => pointsFor(a) - pointsFor(b));
+    // Nothing reached the depot: nothing to count, and the result follows straight away.
+    if (!sorted.length) return [];
     if (reducedMotion()) return sorted.map((body) => ({ body, ms: 100, pause: 0, small: false }));
     // Small means about as valuable as a typical piece of this load, so one huge piece
     // (the elephant) doesn't make the wardrobe count as small.
@@ -940,12 +943,18 @@ export function createDelivery(
     );
   }
 
+  /** Counts Watch presses, so only the last one asked for plays. */
+  let watchAsk = 0;
+
   /** Loads a player's recorded best ride from the leaderboard and plays it. */
   function watchPlayer(username: string, handle: string, day?: number): void {
     leaderboardMessage(`Loading the ride of ${handle}…`);
     const back = st.phase === 'plan' && !watching ? save() : (blueprint ?? watch?.back);
+    const ask = ++watchAsk;
     void fetchReplay(level, username, day).then((outcome) => {
-      if (disposed) return;
+      // The player closed the board and went on with their own truck: a ride that arrives
+      // now would throw that away.
+      if (disposed || ask !== watchAsk || !leaderboardOpen()) return;
       if (!outcome.ok) {
         leaderboardMessage(outcome.message);
         return;
@@ -956,6 +965,8 @@ export function createDelivery(
   }
 
   function showBoard(): void {
+    // The board covers the truck: a drive stops until the player resumes it.
+    if (st.phase === 'run' && st.sim) togglePause();
     openLeaderboard(level, board, watchPlayer, daily === null ? undefined : { board: dayBoard });
   }
 
@@ -1067,7 +1078,30 @@ export function createDelivery(
    * Tries the packer's layout variants until one stays put once it settles, since a piece
    * that only touches another by a corner can slide off. Keeps the best one otherwise.
    */
+  /** Set while Auto-pack works out a load, so presses made meanwhile don't start another. */
+  let packing = false;
+
+  /**
+   * Auto-pack tries every layout, which takes a moment on a phone. It says so first, and the
+   * page shows that before the search starts.
+   */
   function pack(): void {
+    if (st.phase !== 'plan' || packing) return;
+    packing = true;
+    hud.say('Auto-pack is trying layouts…');
+    requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        try {
+          if (!disposed && st.phase === 'plan') packNow();
+        } finally {
+          // Presses made during the search arrive before this and are ignored.
+          window.setTimeout(() => (packing = false), 0);
+        }
+      }, 0)
+    );
+  }
+
+  function packNow(): void {
     if (st.phase !== 'plan') return;
     gelMode = false;
     ed.showChosen();
@@ -1579,6 +1613,9 @@ export function createDelivery(
    * worse run changes nothing there. A web player without a name gets a made-up one, which
    * they can change; a score that can't be sent now waits in this browser and goes later.
    */
+  /** Stops the result card waiting for a score kept for later; the card is gone or has it. */
+  let stopWaiting: () => void = () => {};
+
   async function submit(result: DeliveryResult): Promise<void> {
     if (customRun) {
       hud.showStanding(null);
@@ -1589,10 +1626,15 @@ export function createDelivery(
     hud.showStanding({ state: 'saving', heading });
     let outcome = await submitScore(result, myReplay, daily);
     // A new web player, or a name someone else already has: try a made-up one, a few times.
-    for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3 && !disposed; tries++) {
+    // This carries on after the player has moved on: the score is theirs either way.
+    for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
       setWebPlayerName(madeUpName());
       outcome = await submitScore(result, myReplay, daily);
     }
+    // Kept before anything else, so a score still on its way when the player pressed Try again
+    // or Next delivery isn't lost with the card.
+    const retry = !outcome.ok && (outcome.kind === 'offline' || outcome.kind === 'failed');
+    if (retry) keepForLater(result, daily);
     if (disposed) return;
     if (outcome.ok) {
       showSaved(result, outcome.value, heading);
@@ -1603,22 +1645,27 @@ export function createDelivery(
     hud.showStanding(null);
     // With no server to ask, the streak kept in this browser.
     hud.updateResult({ stats: [...localLines, ...streakLines(null)] });
-    if (outcome.kind === 'offline' || outcome.kind === 'failed') {
-      keepForLater(result, daily);
+    if (retry) {
       // The waiting score is sent once the browser is back online (see api.ts), or a little
       // later after a server error; the card then shows where it landed.
       const onSaved = (e: Event) => {
         if (disposed || st.phase !== 'result') {
-          window.removeEventListener(KEPT_SAVED, onSaved);
+          stopWaiting();
           return;
         }
         const kept = (e as CustomEvent<KeptSaved>).detail;
-        if (kept.result.level !== result.level || kept.day !== daily) return;
-        window.removeEventListener(KEPT_SAVED, onSaved);
+        // Only this run: a better one already waiting for the same board is a different score.
+        if (kept.result.level !== result.level || kept.day !== daily || kept.result.points !== result.points) return;
+        stopWaiting();
         hud.updateResult({ note: '' });
         showSaved(result, kept.saved, heading);
       };
+      stopWaiting();
       window.addEventListener(KEPT_SAVED, onSaved);
+      stopWaiting = () => {
+        window.removeEventListener(KEPT_SAVED, onSaved);
+        stopWaiting = () => {};
+      };
       if (outcome.kind === 'failed') window.setTimeout(() => void sendKept(), 15_000);
       hud.updateResult({
         note:
@@ -1965,7 +2012,8 @@ export function createDelivery(
 
   /** The puddle a piece is standing in, if any. Oil beats water beats cream. */
   const spillUnder = (b: Body): Spill | undefined =>
-    b.bounds.max.y > oy - 12 * f
+    // Asked for every piece on every physics step, thousands of times in an Auto-pack, and most loads spill nothing.
+    spills.length > 0 && b.bounds.max.y > oy - 12 * f
       ? spills
           .filter(
             (s) => b.bounds.min.x < s.x + s.r && b.bounds.max.x > s.x - s.r
@@ -3058,6 +3106,7 @@ export function createDelivery(
     packing: () => (st.phase === 'plan' && !watching ? save() : null),
     dispose: () => {
       disposed = true;
+      stopWaiting();
       detachCoach();
       closePreview();
       scoring = null;

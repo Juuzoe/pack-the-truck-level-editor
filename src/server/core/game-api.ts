@@ -1,5 +1,6 @@
 import { BALANCE_REVISION } from '../../shared/team-balance';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { DailyResponse, ErrorResponse, Leaderboard, LeaderboardResponse, ReplayResponse, ScoreResponse } from '../../shared/api';
 import { dayOf, runDay } from '../../shared/daily';
 import { JOBS } from '../../shared/levels';
@@ -26,6 +27,12 @@ export type Platform = {
   /** The community the shared totals belong to: the subreddit's name, or '' on the web. */
   community(): string;
 };
+
+/**
+ * The largest score the server reads. A result with its recorded ride is 70 KB for a short
+ * delivery and stays under a megabyte for the longest ride the game records.
+ */
+const MAX_SCORE_BYTES = 2 * 1024 * 1024;
 
 const levelParam = (raw: string | undefined): number | null => {
   const level = Number(raw);
@@ -66,51 +73,57 @@ export function gameApi(platform: Platform): Hono {
     }
   });
 
-  api.post('/score', async (c) => {
-    // The result first, so a score that can't be saved never claims a web name.
-    const body: unknown = await c.req.json().catch(() => null);
-    const parsed = parseResult(body);
-    if (!parsed.ok) return c.json(fail(parsed.error), 400);
-    const result = parsed.value;
-    const saver = await platform.saver(c);
-    if (!saver.ok) return c.json(saver.body, saver.status);
-    const username = saver.name;
-    // A replay is optional; one that doesn't match the result is dropped, not an error.
-    const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
-    const sent = fields.replay;
-    const replay = isReplay(sent) && sent.level === result.level ? sent : null;
-    // A run of the delivery of the day also goes on that day's board and counts for the streak.
-    const day = runDay(fields.day, result.level, dayOf(Date.now()));
-    try {
-      const improved = await submitResult(store, username, result, replay);
-      await recordRun(store, result);
-      if (day !== null) {
-        await submitDayResult(store, day, username, result, replay);
-        await recordDailyRun(store, username, day);
+  api.post(
+    '/score',
+    bodyLimit({ maxSize: MAX_SCORE_BYTES, onError: (c) => c.json(fail('The result is too large to save.'), 413) }),
+    async (c) => {
+      // The result first, so a score that can't be saved never claims a web name.
+      const body: unknown = await c.req.json().catch(() => null);
+      const parsed = parseResult(body);
+      if (!parsed.ok) return c.json(fail(parsed.error), 400);
+      const result = parsed.value;
+      let username = '';
+      try {
+        const saver = await platform.saver(c);
+        if (!saver.ok) return c.json(saver.body, saver.status);
+        username = saver.name;
+        // A replay is optional; one that doesn't match the result is dropped, not an error.
+        const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
+        const sent = fields.replay;
+        const replay = isReplay(sent) && sent.level === result.level ? sent : null;
+        // A run of the delivery of the day also goes on that day's board and counts for the streak.
+        const day = runDay(fields.day, result.level, dayOf(Date.now()));
+        // The boards, the counters and the streak are separate keys, so they are written together.
+        const [improved] = await Promise.all([
+          submitResult(store, username, result, replay),
+          recordRun(store, result),
+          day === null ? null : submitDayResult(store, day, username, result, replay),
+          day === null ? null : recordDailyRun(store, username, day),
+        ]);
+        // The result card shows where the score sits among everyone's: the board of the day on
+        // the delivery of the day, otherwise the delivery's board for all time.
+        const [leaderboard, stats, community, daily] = await Promise.all([
+          readLeaderboard(store, result.level, username, day === null ? { spread: true, points: result.points } : {}),
+          readRunStats(store, result.level),
+          readCommunity(store, platform.community()),
+          // The day's curve is one best per driver: it changes with the drivers, not every run.
+          day === null ? Promise.resolve(null) : readDaily(store, day, username, { spread: true }),
+        ]);
+        return c.json<ScoreResponse>({
+          type: 'score',
+          improved,
+          leaderboard: onSite(leaderboard),
+          stats,
+          community,
+          ...(daily ? { daily: { ...daily, board: onSite(daily.board) } } : {}),
+        });
+      } catch (error) {
+        console.error(`Score submit failed${username ? ` for ${username}` : ''}:`, error);
+        // The game adds "Your score was not saved." after this.
+        return c.json(fail('The leaderboard is unavailable right now.'), 503);
       }
-      // The result card shows where the score sits among everyone's: the board of the day on
-      // the delivery of the day, otherwise the delivery's board for all time.
-      const [leaderboard, stats, community, daily] = await Promise.all([
-        readLeaderboard(store, result.level, username, day === null ? { spread: true, points: result.points } : {}),
-        readRunStats(store, result.level),
-        readCommunity(store, platform.community()),
-        // The day's curve is one best per driver: it changes with the drivers, not every run.
-        day === null ? Promise.resolve(null) : readDaily(store, day, username, { spread: true }),
-      ]);
-      return c.json<ScoreResponse>({
-        type: 'score',
-        improved,
-        leaderboard: onSite(leaderboard),
-        stats,
-        community,
-        ...(daily ? { daily: { ...daily, board: onSite(daily.board) } } : {}),
-      });
-    } catch (error) {
-      console.error(`Score submit failed for ${username}:`, error);
-      // The game adds "Your score was not saved." after this.
-      return c.json(fail('The leaderboard is unavailable right now.'), 503);
     }
-  });
+  );
 
   api.get('/replay/:level/:username', async (c) => {
     const level = levelParam(c.req.param('level'));

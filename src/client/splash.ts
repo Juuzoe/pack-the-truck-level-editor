@@ -1,13 +1,9 @@
 import { requestExpandedMode } from '@devvit/web/client';
 import { handleOf, type Daily } from '../shared/api';
-import { currentStreak, dailyLevel, dayOf } from '../shared/daily';
+import { DAY_MS, currentStreak, dailyLevel, dayOf } from '../shared/daily';
 import { JOBS, describeJob, jobAt } from '../shared/levels';
 import { fetchDaily } from './truck/api';
 import { localStreak } from './truck/storage';
-
-/** Today's truck is the delivery of the day, the one the game opens on. */
-const today = dayOf(Date.now());
-const level = dailyLevel(today);
 
 function fill(id: string, text: string): void {
   const node = document.getElementById(id);
@@ -16,10 +12,6 @@ function fill(id: string, text: string): void {
   node.hidden = !text;
 }
 
-const job = jobAt(level);
-fill('today-label', `Today’s load, delivery ${level + 1}`);
-fill('today-name', job.name);
-fill('today-details', describeJob(job));
 fill('delivery-count', String(JOBS.length));
 
 /** The player's streak, and whether today's truck is already packed. */
@@ -36,12 +28,8 @@ function showStreak(count: number, played: boolean): void {
   );
 }
 
-// This browser's streak straight away, then the account's once the server answers.
-const local = localStreak();
-showStreak(currentStreak(local, today), local?.last === today);
-
 /** How today's board stands. Left out when there is no server, or its day has moved on. */
-function showBoard(daily: Daily): void {
+function showBoard(daily: Daily, level: number): void {
   if (daily.level !== level) return;
   const { players, entries, site } = daily.board;
   const top = entries[0];
@@ -54,9 +42,27 @@ function showBoard(daily: Daily): void {
   showStreak(daily.streak, daily.played);
 }
 
-void fetchDaily().then((outcome) => {
-  if (outcome.ok) showBoard(outcome.value);
-});
+/**
+ * Today's truck is the delivery of the day, the one the game opens on. A card left open in
+ * the feed past midnight UTC moves on to the new truck, as the game does.
+ */
+function showDay(today: number): void {
+  const level = dailyLevel(today);
+  const job = jobAt(level);
+  fill('today-label', `Today’s load, delivery ${level + 1}`);
+  fill('today-name', job.name);
+  fill('today-details', describeJob(job));
+  fill('today-board', '');
+  // This browser's streak straight away, then the account's once the server answers.
+  const local = localStreak();
+  showStreak(currentStreak(local, today), local?.last === today);
+  void fetchDaily().then((outcome) => {
+    if (outcome.ok) showBoard(outcome.value, level);
+  });
+  window.setTimeout(() => showDay(dayOf(Date.now())), (today + 1) * DAY_MS - Date.now() + 1000);
+}
+
+showDay(dayOf(Date.now()));
 
 // In the Reddit post the game opens as the post's full-screen view. Anywhere else the button is
 // an ordinary link to the game page.

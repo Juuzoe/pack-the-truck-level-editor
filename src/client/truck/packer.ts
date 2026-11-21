@@ -1,6 +1,6 @@
 import type * as Phaser from 'phaser';
 import type { CargoDef } from '../../shared/levels';
-import { M, hits, meta, type Body } from './core';
+import { M, hits, hitsParts, meta, partsOf, type Body } from './core';
 import type { Editor } from './editor';
 import type { Bed } from './fixtures';
 
@@ -132,10 +132,12 @@ export function autoPack(
     // Slippery pieces (ice) go by the cab too: by the open back they slide out while the
     // rest of the load settles around them.
     const fromCab = seed % 2 === 1 || meta(b).kind === precious || (meta(b).tuning?.friction ?? 1) < 0.05;
+    // The walls and the load don't move while this piece looks for a spot along the row.
+    const solid = [...walls, ...placed].flatMap(partsOf);
     for (let xx = 0; xx <= cw - bw - 5 * f; xx += 5 * f) {
       const x = fromCab ? right - 3 * f - xx - bw : left + 3 * f + xx;
       M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
-      if (hits(b, [...walls, ...placed]) || blocksElephant(b)) continue;
+      if (hitsParts(b, solid) || blocksElephant(b)) continue;
       M.Body.translate(b, { x: 0, y: 5 * f });
       // Something very heavy (the statue, a big bonus animal) only goes on the floor: on top
       // of light cargo it crushes the stack and drives it into the roof.

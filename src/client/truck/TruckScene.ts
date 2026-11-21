@@ -241,6 +241,19 @@ export class TruckScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    // Phaser asks for the next frame only after this one returns, so an error here would stop
+    // the game for good, with no button working. It is logged once and the game goes on.
+    try {
+      this.tick(delta);
+    } catch (error) {
+      if (!this.failed) console.error('Pack the Truck hit an error in a frame and carried on:', error);
+      this.failed = true;
+    }
+  }
+
+  private failed = false;
+
+  private tick(delta: number): void {
     this.frames++;
     const st = this.state;
     this.acc += Math.min(delta || 16.7, 45);

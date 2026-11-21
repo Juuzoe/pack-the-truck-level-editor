@@ -1,10 +1,11 @@
-import type { Leaderboard, LeaderboardEntry } from '../../shared/api';
-import { dailyLevel } from '../../shared/daily';
-import { jobAt, totalPieces } from '../../shared/levels';
-import { isReplay, type Replay } from '../../shared/replay';
-import { maxPoints, pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score';
-import { runPlace, runSpread, spreadOf, type RunTally, type Spread } from '../../shared/spread';
-import type { Store } from './store';
+import type { Leaderboard, LeaderboardEntry } from '../../shared/api.ts';
+import { dailyLevel } from '../../shared/daily.ts';
+import { jobAt, totalPieces } from '../../shared/levels.ts';
+import { isReplay, type Replay } from '../../shared/replay.ts';
+import { maxPoints, pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score.ts';
+import { runPlace, runSpread, spreadOf, type RunTally, type Spread } from '../../shared/spread.ts';
+import { pack, unpack } from './packed.ts';
+import type { Store } from './store.ts';
 
 const TOP = 10;
 /** The spread of scores is read from at most this many best scores; the rest count in the lowest bar read. */
@@ -23,7 +24,7 @@ export type BoardOptions = { spread?: boolean; points?: number };
  * points (see RunTally), so its curve counts every attempt for good. A day's board has none:
  * its curve is one best per driver, so it changes with the drivers who play that day.
  */
-type BoardKeys = { board: string; delivered: string; replays: string; hasReplay: string; runs?: string };
+type BoardKeys = { board: string; delivered: string; replays: string; hasReplay: string; runs?: string; bests?: string };
 
 const keysUnder = (prefix: string): BoardKeys => ({
   board: prefix,
@@ -33,21 +34,24 @@ const keysUnder = (prefix: string): BoardKeys => ({
 });
 
 /**
- * Adds a finished run to a level's tally. A board from before runs were counted starts its
- * tally from the players' bests, one run each, so its curve doesn't start over.
+ * Starts an empty tally (a level's runs or a day's bests) from the scores already on its
+ * board, one each, so a board from before the tally existed doesn't start its curve over.
  */
-async function countRun(store: Store, board: string, runs: string, points: number): Promise<void> {
-  if (Object.keys(await store.hGetAll(runs)).length === 0) {
-    const bests = await store.zTop(board, SPREAD_SAMPLE);
-    if (bests.length) {
-      const tally: Record<string, number> = {};
-      for (const { score } of bests) {
-        const field = String(pointsFromRankScore(score));
-        tally[field] = (tally[field] ?? 0) + 1;
-      }
-      await store.hSet(runs, Object.fromEntries(Object.entries(tally).map(([field, n]) => [field, String(n)])));
-    }
+async function seedTally(store: Store, board: string, tally: string): Promise<void> {
+  if (Object.keys(await store.hGetAll(tally)).length) return;
+  const scored = await store.zTop(board, SPREAD_SAMPLE);
+  if (!scored.length) return;
+  const counts: Record<string, number> = {};
+  for (const { score } of scored) {
+    const field = String(pointsFromRankScore(score));
+    counts[field] = (counts[field] ?? 0) + 1;
   }
+  await store.hSet(tally, Object.fromEntries(Object.entries(counts).map(([field, n]) => [field, String(n)])));
+}
+
+/** Adds a finished run to a level's tally of runs. */
+async function countRun(store: Store, board: string, runs: string, points: number): Promise<void> {
+  await seedTally(store, board, runs);
   await store.hIncrBy(runs, String(points), 1);
 }
 
@@ -56,8 +60,25 @@ const levelKeys = (level: number): BoardKeys => {
   const keys = keysUnder(`board:v7:level:${level}`);
   return { ...keys, runs: `${keys.board}:runs` };
 };
-/** One day's board of the delivery of the day. */
-const dayKeys = (day: number) => keysUnder(`daily:v1:${day}`);
+/**
+ * One day's board of the delivery of the day, with a tally of the drivers' bests (one each),
+ * kept as they change, so the day's curve is read from one small hash rather than from the
+ * top 2000 scores on every run of the most played delivery.
+ */
+const dayKeys = (day: number): BoardKeys => {
+  const keys = keysUnder(`daily:v1:${day}`);
+  return { ...keys, bests: `${keys.board}:bests` };
+};
+
+/** Moves a driver's best in a day's tally of bests from `before` (undefined for a first run) to `after`. */
+async function tallyBest(store: Store, board: string, bests: string, before: number | undefined, after: number): Promise<void> {
+  await seedTally(store, board, bests);
+  await Promise.all([
+    store.hIncrBy(bests, String(after), 1),
+    before === undefined ? Promise.resolve() : store.hIncrBy(bests, String(before), -1),
+  ]);
+}
+
 /** A day's board stays a week after the day, for anyone who opens an old post. */
 const DAY_BOARD_SECONDS = 8 * 24 * 60 * 60;
 
@@ -66,19 +87,20 @@ const DAY_BOARD_SECONDS = 8 * 24 * 60 * 60;
  * ride's replay when one came with it. Returns whether this one beat the previous best.
  */
 async function submitTo(store: Store, keys: BoardKeys, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> {
-  if (keys.runs) await countRun(store, keys.board, keys.runs, result.points);
-  const previous = await store.zScore(keys.board, username);
-  if (previous !== undefined && pointsFromRankScore(previous) >= result.points) return false;
-  await store.zAdd(keys.board, username, rankScore(result.points, Date.now() / 1000));
-  await store.hSet(keys.delivered, { [username]: String(result.delivered) });
-  if (replay) {
-    await store.hSet(keys.replays, { [username]: JSON.stringify(replay) });
-    await store.hSet(keys.hasReplay, { [username]: '1' });
-  } else {
-    // An older ride no longer matches this best score.
-    await store.hDel(keys.replays, [username]);
-    await store.hDel(keys.hasReplay, [username]);
-  }
+  const [previous] = await Promise.all([store.zScore(keys.board, username), keys.runs ? countRun(store, keys.board, keys.runs, result.points) : null]);
+  const before = previous === undefined ? undefined : pointsFromRankScore(previous);
+  if (before !== undefined && before >= result.points) return false;
+  // The tally of bests reads the board before this score goes on it.
+  if (keys.bests) await tallyBest(store, keys.board, keys.bests, before, result.points);
+  await Promise.all([
+    store.zAdd(keys.board, username, rankScore(result.points, Date.now() / 1000)),
+    store.hSet(keys.delivered, { [username]: String(result.delivered) }),
+    replay
+      ? // The flag goes on only once the ride is there to load.
+        store.hSet(keys.replays, { [username]: pack(JSON.stringify(replay)) }).then(() => store.hSet(keys.hasReplay, { [username]: '1' }))
+      : // An older ride no longer matches this best score.
+        Promise.all([store.hDel(keys.replays, [username]), store.hDel(keys.hasReplay, [username])]),
+  ]);
   return true;
 }
 
@@ -96,7 +118,8 @@ export async function submitDayResult(store: Store, day: number, username: strin
 /** A player's best ride on a level, or on that day's board when `day` is given. */
 export async function readReplay(store: Store, level: number, username: string, day?: number): Promise<Replay | null> {
   if (day !== undefined && dailyLevel(day) !== level) return null;
-  const raw = await store.hGet((day === undefined ? levelKeys(level) : dayKeys(day)).replays, username);
+  const stored = await store.hGet((day === undefined ? levelKeys(level) : dayKeys(day)).replays, username);
+  const raw = stored ? unpack(stored) : null;
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -112,9 +135,10 @@ async function readBoard(store: Store, keys: BoardKeys, level: number, username:
   let spread: Spread | undefined;
   let run: { rank: number; runs: number } | undefined;
   if (options.spread) {
-    // A level: every run. A day's board, or a level from before runs were counted: the
-    // players' bests, one each.
-    const tally: RunTally = keys.runs ? await store.hGetAll(keys.runs) : {};
+    // A level: every run. A day's board: the drivers' bests, one each. A board from before
+    // either tally existed: its top scores.
+    const tallyKey = keys.runs ?? keys.bests;
+    const tally: RunTally = tallyKey ? await store.hGetAll(tallyKey) : {};
     if (Object.keys(tally).length) {
       spread = runSpread(tally, maxPoints(level));
       if (options.points !== undefined) run = runPlace(tally, options.points);

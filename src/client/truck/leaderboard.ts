@@ -207,6 +207,9 @@ export function openLeaderboard(level: number, all?: Leaderboard | null, onWatch
   showView();
 }
 
+/** Whether the leaderboard dialog is open. */
+export const leaderboardOpen = (): boolean => !!parts()?.dialog.open;
+
 export function closeLeaderboard(): void {
   request++;
   const ui = parts();

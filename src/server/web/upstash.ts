@@ -2,6 +2,9 @@ import type { Ranked, Store } from '../core/store';
 
 type Arg = string | number;
 
+/** One command's limit. A /score makes a few rounds of them, mostly side by side. */
+const COMMAND_TIMEOUT_MS = 2500;
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -16,6 +19,9 @@ export function upstashStore(url: string, token: string): Store {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(command),
+      // A stalled database answers as "unavailable" well before the function's own time limit,
+      // and the game keeps the score to send again. The client gives up after 6 seconds.
+      signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
     });
     const body: unknown = await res.json().catch(() => null);
     if (!res.ok || !isRecord(body) || 'error' in body) {

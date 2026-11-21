@@ -17,11 +17,13 @@ import { parseResult, type DeliveryResult } from '../../shared/score';
 import { currentWebPlayer, madeUpName, setWebPlayerName } from './storage';
 
 /**
- * `unavailable` means there is no game server (a static copy of the client),
- * `signed-out` means Reddit has no user to save a score for, and `needs-name` means the web
- * leaderboard wants a (different) name first.
+ * `unavailable` means there is no leaderboard here (a static copy of the client, or a web copy
+ * with no database yet), `signed-out` means Reddit has no user to save a score for,
+ * `needs-name` means the web leaderboard wants a (different) name first, `failed` is a server
+ * or network trouble worth trying again, and `rejected` an answer that won't change on a retry
+ * (a result the server can't take, or a game older than the server's balance).
  */
-export type Failure = { ok: false; kind: 'unavailable' | 'signed-out' | 'needs-name' | 'offline' | 'failed'; message: string };
+export type Failure = { ok: false; kind: 'unavailable' | 'signed-out' | 'needs-name' | 'offline' | 'failed' | 'rejected'; message: string };
 export type Outcome<T> = { ok: true; value: T } | Failure;
 
 const TIMEOUT_MS = 6000;
@@ -49,7 +51,8 @@ async function call(path: string, init?: RequestInit): Promise<{ status: number;
     } catch {
       body = null;
     }
-    if (res.status === 404 && body === null) noServer = true;
+    // A static host answers a page or nothing; a web copy with no database says 501.
+    if ((res.status === 404 && body === null) || res.status === 501) noServer = true;
     return { status: res.status, body };
   } catch {
     return null;
@@ -67,8 +70,14 @@ function failure(res: { status: number; body: unknown } | null): Failure {
   const message = errorMessage(res.body);
   if (needsName(res.body)) return { ok: false, kind: 'needs-name', message: message ?? 'Pick a name for the leaderboard.' };
   if (res.status === 401) return { ok: false, kind: 'signed-out', message: message ?? 'Log in to Reddit to save your score.' };
+  if (res.status === 501) return { ok: false, kind: 'unavailable', message: message ?? 'Leaderboards work in the Reddit post.' };
+  // A crashed or overloaded server often answers with a page rather than JSON: that is worth
+  // another try, not a sign that there is no server.
+  if (res.status >= 500 || res.status === 408 || res.status === 429) {
+    return { ok: false, kind: 'failed', message: message ?? 'The leaderboard is unavailable right now.' };
+  }
   if (message === null) return { ok: false, kind: 'unavailable', message: 'Leaderboards work in the Reddit post.' };
-  return { ok: false, kind: 'failed', message };
+  return { ok: false, kind: 'rejected', message };
 }
 
 export async function fetchLeaderboard(level: number): Promise<Outcome<Leaderboard>> {
@@ -164,7 +173,7 @@ export type KeptSaved = { result: DeliveryResult; day: number | null; saved: Sav
 
 /**
  * Sends the scores waiting in this browser. A score leaves the queue once saved, or when it
- * never could be (no server, signed out); offline or a failing server keeps it.
+ * never could be (no server, signed out, rejected); offline or a failing server keeps it.
  */
 export async function sendKept(): Promise<void> {
   if (sending) return;

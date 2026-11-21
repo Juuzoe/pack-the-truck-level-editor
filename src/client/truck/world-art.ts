@@ -460,14 +460,9 @@ export function illustratedGround(
   const first = top[0],
     last = top.at(-1);
   if (!first || !last) return;
-  P.poly(
-    [...top, { x: last.x, y: bottom + 10 }, { x: first.x, y: bottom + 10 }],
-    '#9b805b'
-  );
-  P.poly(
-    [...top, ...top.toReversed().map((p) => ({ x: p.x, y: p.y + 18 * zoom }))],
-    '#91a56e'
-  );
+  // Earth down to the bottom of the view, then the grass verge along the top.
+  P.strip(top, top.map((p) => ({ x: p.x, y: bottom + 10 })), '#9b805b');
+  P.strip(top, top.map((p) => ({ x: p.x, y: p.y + 18 * zoom })), '#91a56e');
   P.polyline(
     top.map((p) => ({ x: p.x, y: p.y + 5 * zoom })),
     10 * zoom,
