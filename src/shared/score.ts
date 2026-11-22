@@ -74,7 +74,7 @@ export function parseResult(input: unknown): { ok: true; value: DeliveryResult }
   }
   const job = jobAt(level);
   // Only a delivery with more cargo than fits, or with a stop, can leave pieces unscored.
-  if (missed > 0 && !job.par && !job.stop) return { ok: false, error: 'This delivery has nothing to leave behind.' };
+  if (missed > 0 && !job.par && !job.stops?.length) return { ok: false, error: 'This delivery has nothing to leave behind.' };
   const total = totalPieces(job);
   if (delivered + broken + lost + missed !== total) return { ok: false, error: `The result does not add up to this delivery's ${total} pieces.` };
   if (bonus > itemBasePoints(bonusOf(jobAt(level))) || bonus > points) return { ok: false, error: 'The bonus in the result is worth more than the bonus piece.' };

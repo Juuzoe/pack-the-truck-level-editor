@@ -53,8 +53,8 @@ export type Job = {
   mission?: Mission;
   /** Glue is supplied only on these deliveries. Testing settings scale this allowance. */
   glue?: number;
-  /** One stop on the way, before the depot. */
-  stop?: Stop;
+  /** The stops on the way, in the order the truck reaches them, before the depot. */
+  stops?: readonly Stop[];
   /**
    * Set on a delivery with more cargo than fits. The player chooses what to take, a piece left
    * behind scores nothing, and the stars count against these points rather than the whole load.
@@ -70,8 +70,8 @@ export type Passenger = { shape: string; label: string; scale: number; mass: num
 
 /**
  * What a delivery asks for on top of the score. `all`, the default: every piece of kind
- * `piece` arrives (none broken, none lost). `stop`: every piece for the stop is unloaded
- * there. `intact`: nothing in the load breaks. `arrive`: at least `count` pieces of kind
+ * `piece` arrives (none broken, none lost). `stop`: every piece for every stop is unloaded
+ * at its own stop. `intact`: nothing in the load breaks. `arrive`: at least `count` pieces of kind
  * `piece` arrive, or of the whole load without a `piece`. `animals`: every animal arrives.
  * The texts are full sentences, except `chip`, a short status label.
  */
@@ -328,7 +328,7 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     name: 'Post round',
     w: 300,
     h: 160,
-    stop: { at: 2550, name: 'the post office', sign: 'POST OFFICE', pieces: ['parcel'], reach: 95 },
+    stops: [{ at: 2550, name: 'the post office', sign: 'POST OFFICE', pieces: ['parcel'], reach: 95 }],
     mission: {
       kind: 'stop',
       goal: 'Mission: hand every parcel over at the post office on the way.',
@@ -359,7 +359,7 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     h: 165,
     light: true,
     animals: [passenger('rabbit', 'Rabbit', 0.27, 0.035), passenger('cat', 'Cat', 0.7, 0.06), passenger('sheep', 'Sheep', 0.55, 0.7), passenger('tortoise', 'Tortoise', 0.38, 0.12)],
-    stop: { at: 2800, name: 'the vet', sign: 'VET', pieces: ['rabbit', 'cat'], reach: 120 },
+    stops: [{ at: 2800, name: 'the vet', sign: 'VET', pieces: ['rabbit', 'cat'], reach: 120 }],
     mission: {
       kind: 'stop',
       goal: 'Mission: drop Pip the rabbit and Luna the cat at the vet. Wooly and Shelly ride on to the farm.',
@@ -391,7 +391,7 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     w: 320,
     h: 160,
     special: passenger('bomb', 'Impact bomb', 0.42, 0.3),
-    stop: { at: 2650, name: 'the range', sign: 'BOMB RANGE', pieces: ['bomb'], reach: 100 },
+    stops: [{ at: 2650, name: 'the range', sign: 'BOMB RANGE', pieces: ['bomb'], reach: 100 }],
     mission: {
       kind: 'stop',
       goal: 'Mission: hand the impact bomb to the bomb squad at the range. A hard knock sets it off.',
@@ -406,7 +406,7 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     w: 300,
     h: 140,
     animals: [passenger('duck', 'Duck', 0.45, 0.12), passenger('duckling', 'Duckling', 0.42, 0.02, 4)],
-    stop: { at: 2550, name: 'the pond', sign: 'DUCK POND', pieces: ['duck', 'duckling'], reach: 140 },
+    stops: [{ at: 2550, name: 'the pond', sign: 'DUCK POND', pieces: ['duck', 'duckling'], reach: 140 }],
     mission: {
       kind: 'stop',
       goal: 'Mission: drop Daisy and all four ducklings at the pond. They follow her everywhere.',
@@ -474,7 +474,7 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     light: true,
     par: 3600,
     animals: [passenger('sloth', 'Sloth', 0.5, 0.4), passenger('goose', 'Goose', 0.55, 0.12)],
-    stop: { at: 3550, name: 'the post office', sign: 'POST OFFICE', pieces: ['parcel'], reach: 100 },
+    stops: [{ at: 3550, name: 'the post office', sign: 'POST OFFICE', pieces: ['parcel'], reach: 100 }],
     mission: {
       kind: 'animals',
       goal: 'Mission: Mo the sloth and Gus the goose must both arrive. Mo throws cargo out when woken.',
@@ -484,17 +484,62 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     },
     cargo: [parcels(4), antiqueLamps(1), cartons(8, 0.5), mediums(5, 0.72), suitcases(2, 0.62), furniture('wardrobe', 1, 0.8), furniture('armchair', 1, 0.7), furniture('bicycle', 1, 0.65), furniture('rug', 2, 0.75), furniture('barrel', 2, 0.65), plant(1, 0.6)],
   },
+  // Normal levels, the second tab under Levels: each one built and played through by hand.
+  // Three doorsteps is a last-in, first-out puzzle. Three stops share one strip by the open
+  // back, too narrow for their pieces side by side as they come: they fit with the flour
+  // barrels laid down and stacked at the back, the books in a column next to them and the
+  // statue on the strip's inner line, 55 + 44 wide and the statue starting within 105. What is
+  // taken from under a stack brings it down, so nothing for a later stop or the depot goes on
+  // an earlier stop's pieces. Everything by the open back creeps towards it, so the statue,
+  // last to leave and worth the most, goes as far in as the strip allows: at the very back it
+  // falls out on the hill, which is where Auto-pack puts it. Standing, it can also tip over on
+  // the bumps before the museum (glued to the floor it tips sooner than it slides); laid on its
+  // side it never did. Played through on the phone and desktop layouts with that strip and
+  // different loads behind it: with the statue laid down all three stops were served in five
+  // runs of five, for two or three stars, and standing in five of six. The numbers here were
+  // tuned to that.
+  {
+    name: 'Three doorsteps',
+    w: 330,
+    h: 180,
+    glue: 2,
+    special: passenger('cat', 'Cat', 0.7, 0.06),
+    stops: [
+      { at: 1500, name: 'the bakery', sign: 'BAKERY', pieces: ['flour'], reach: 105 },
+      { at: 2900, name: 'the school', sign: 'SCHOOL', pieces: ['books'], reach: 105 },
+      { at: 4300, name: 'the museum', sign: 'MUSEUM', pieces: ['statue'], reach: 105 },
+    ],
+    mission: {
+      kind: 'stop',
+      goal: 'Mission: unload at all three stops: the flour at the bakery, the books at the school, then the statue at the museum.',
+      chip: 'Mission: serve all 3 stops',
+      done: 'Mission complete: the bakery, the school and the museum all got their deliveries.',
+      failed: 'Mission failed: a stop did not get its whole delivery.',
+    },
+    cargo: [
+      item('flour', 'barrel', 'Flour barrels', 'flour barrel', 2, 0.65, 0.2),
+      item('books', 'box', 'Boxes of books', 'box of books', 2, 0.7, 0.2),
+      { ...item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.58, 60), worth: 900 },
+      furniture('wardrobe', 1, 0.8),
+      mediums(2, 0.72),
+      cartons(3, 0.52),
+      suitcases(2, 0.62),
+      furniture('rug', 1, 0.7),
+    ],
+  },
 ];
 
 /**
- * The classic deliveries: the daily rotation and the first set in the game. Every level after
- * them is a new level.
+ * The classic deliveries: the daily rotation and the first set in the game. After them come
+ * the ten new levels, then the normal levels.
  */
 export const CLASSIC_COUNT = 23;
-export type LevelSet = { id: 'classic' | 'new'; first: number; count: number };
+const NEW_COUNT = 10;
+export type LevelSet = { id: 'classic' | 'new' | 'normal'; first: number; count: number };
 export const LEVEL_SETS: readonly LevelSet[] = [
   { id: 'classic', first: 0, count: CLASSIC_COUNT },
-  { id: 'new', first: CLASSIC_COUNT, count: ORIGINAL_JOBS.length - CLASSIC_COUNT },
+  { id: 'new', first: CLASSIC_COUNT, count: NEW_COUNT },
+  { id: 'normal', first: CLASSIC_COUNT + NEW_COUNT, count: ORIGINAL_JOBS.length - CLASSIC_COUNT - NEW_COUNT },
 ];
 
 
@@ -643,5 +688,7 @@ export function describeJob(job: Job): string {
         ? `${cargo} pieces and ${article} ${one}`
         : `${cargo} pieces`;
   // "20 pieces to choose from, a stop on the way, 6.8 m bed"
-  return `${load}${job.par ? ' to choose from' : ''}${job.stop ? ', a stop on the way' : ''}${job.heat ? ', a hot day' : ''}, ${(job.w / 50).toFixed(1)} m bed`;
+  const stops = job.stops?.length ?? 0;
+  const onTheWay = stops === 1 ? ', a stop on the way' : stops > 1 ? `, ${['two', 'three', 'four', 'five'][stops - 2] ?? stops} stops on the way` : '';
+  return `${load}${job.par ? ' to choose from' : ''}${onTheWay}${job.heat ? ', a hot day' : ''}, ${(job.w / 50).toFixed(1)} m bed`;
 }

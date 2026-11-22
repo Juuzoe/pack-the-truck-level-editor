@@ -141,6 +141,7 @@ export class TruckScene extends Phaser.Scene {
         state: this.state,
         pairs: () => world.engine.pairs.list,
         restart,
+        openLevels: () => openLevelsMenu(this.level, (level) => restart(level)),
         toClient: (p) => {
           const cam = this.cameras.main;
           const box = this.game.canvas.getBoundingClientRect();

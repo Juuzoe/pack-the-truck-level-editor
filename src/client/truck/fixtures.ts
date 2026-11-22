@@ -101,7 +101,13 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   }
   if (job.heat) hints.unshift('It is a hot day. Ice melts on the way, twice as fast with nothing over it.');
   if (job.par) hints.unshift('Not everything fits. Whatever stays at the warehouse scores nothing, so take what is worth the most and will arrive whole.');
-  if (job.stop) hints.unshift(`The truck stops at ${job.stop.name} on the way. Only pieces in the blue strip by the open back can be unloaded there, and a piece out of reach scores nothing.`);
+  const stops = job.stops ?? [];
+  if (stops.length > 1) {
+    const names = stops.map((s) => s.name).reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
+    hints.unshift(`The truck stops at ${names}, in that order. At each stop only its own pieces in the blue strip by the open back are unloaded, and one out of reach scores nothing. A piece taken from under a stack brings the stack down.`);
+  } else if (stops[0]) {
+    hints.unshift(`The truck stops at ${stops[0].name} on the way. Only pieces in the blue strip by the open back can be unloaded there, and a piece out of reach scores nothing.`);
+  }
   // A special mission comes before everything else.
   if (job.mission) hints.unshift(job.mission.goal);
 

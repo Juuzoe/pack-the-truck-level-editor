@@ -128,6 +128,8 @@ export function hintText(): string {
 
 export function level(index: number, count: number, name: string, details: string): void {
   el('level').textContent = `${index + 1} of ${count}`;
+  // A set of one level has nowhere for the arrows to go.
+  el('prev').hidden = el('next').hidden = count < 2;
   el('job').textContent = name;
   el('details').textContent = details;
 }

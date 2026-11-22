@@ -10,10 +10,11 @@ void test('every delivery has a distinct road and a flat loading and finish area
     const end = routeLength(level);
     profiles.add(JSON.stringify(Array.from({ length: 301 }, (_, i) => routeHeight(level, (i * end) / 300))));
     for (const x of [-600, 0, 400, end, end + 400]) assert.equal(routeHeight(level, x), 0);
-    // The truck stands still at a stop on the way, so the road under all of it is flat.
+    // The truck stands still at each stop on the way, so the road under all of it is flat.
     const job = JOBS[level];
-    const stop = job?.stop;
-    if (job && stop) for (let x = stop.at - job.w - 150; x <= stop.at + 100; x += 10) assert.equal(routeHeight(level, x), 0, `${job.name} at ${x}`);
+    for (const stop of job?.stops ?? []) {
+      for (let x = stop.at - (job?.w ?? 0) - 150; x <= stop.at + 100; x += 10) assert.equal(routeHeight(level, x), 0, `${job?.name} at ${x}`);
+    }
   }
   assert.equal(profiles.size, JOBS.length);
   assert.ok(Array.from({ length: ROUTE }, (_, x) => Math.abs(routeHeight(0, x))).every(h => h <= 4));
@@ -45,7 +46,7 @@ void test('all truck sizes follow continuous roads at phone and desktop scales',
 });
 
 void test('glue is a limited supply on selected deliveries only', () => {
-  assert.deepEqual(ORIGINAL_JOBS.flatMap((job, i) => job.glue ? [i + 1] : []), [4, 6, 11, 14, 17, 20, 27, 32]);
+  assert.deepEqual(ORIGINAL_JOBS.flatMap((job, i) => job.glue ? [i + 1] : []), [4, 6, 11, 14, 17, 20, 27, 32, 34]);
   assert.ok(ORIGINAL_JOBS.filter(job => job.glue).every(job => job.glue! > 0 && job.glue! <= 3));
   assert.equal(ORIGINAL_JOBS[0]!.glue, undefined);
 });

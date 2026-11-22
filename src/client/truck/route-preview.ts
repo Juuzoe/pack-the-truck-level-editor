@@ -14,7 +14,9 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 960 290'); svg.setAttribute('role', 'img');
   // The description is the paragraph above, so the map's name doesn't repeat it.
-  svg.setAttribute('aria-label', `Map of ${road.profile.name}, from the start to the delivery depot${[job.light ? 'a traffic light' : '', job.stop ? `a stop at ${job.stop.name}` : ''].filter(Boolean).map((s, i, all) => `${i === 0 ? ', with ' : i === all.length - 1 ? ' and ' : ', '}${s}`).join('')}${job.light || job.stop ? ' on the way' : ''}.`);
+  const stops = job.stops ?? [];
+  const onTheWay = [job.light ? 'a traffic light' : '', ...stops.map((s) => `a stop at ${s.name}`)].filter(Boolean);
+  svg.setAttribute('aria-label', `Map of ${road.profile.name}, from the start to the delivery depot${onTheWay.map((s, i, all) => `${i === 0 ? ', with ' : i === all.length - 1 ? ' and ' : ', '}${s}`).join('')}${onTheWay.length ? ' on the way' : ''}.`);
   const narrow = window.innerWidth < 600;
   // On a phone the map says it on its own and the briefing has no room to spare, so the road's
   // description is left to screen readers there.
@@ -58,16 +60,18 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     taken.push({ x0: lx - 10, x1: lx + 11, y0: 50 + offset, y1: 100 + offset });
     taken.push(narrow ? { x0: lx - 86, x1: lx + 14, y0: 24 + offset, y1: 46 + offset } : { x0: lx - 50, x1: lx + 50, y0: 24, y1: 46 });
   }
-  // The stop on the way: a blue flag on the road, named under it.
-  if (job.stop) {
-    const sx = x(job.stop.at), sy = y(job.stop.at);
-    const name = job.stop.name.replace(/^the /, '');
-    const label = `${name[0]?.toUpperCase() ?? ''}${name.slice(1)}`;
+  // Each stop on the way: a flag on the road in the stop's colour, named under it, and
+  // numbered when there are several.
+  const FLAGS = ['#8ebbd2', '#ffb08a', '#a7d9bc', '#d9c2ee'];
+  stops.forEach((stop, i) => {
+    const sx = x(stop.at), sy = y(stop.at);
+    const name = stop.name.replace(/^the /, '');
+    const label = `${stops.length > 1 ? `${i + 1}. ` : ''}${name[0]?.toUpperCase() ?? ''}${name.slice(1)}`;
     const mark = document.createElementNS(svg.namespaceURI, 'g');
-    mark.innerHTML = `<line x1="${sx}" y1="${sy}" x2="${sx}" y2="${sy - 34}" stroke="#211d37" stroke-width="3"/><path d="M${sx} ${sy - 34} h22 l-6 7 6 7 h-22z" fill="#8ebbd2" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${sy + 30}" text-anchor="middle" font-size="${narrow ? 18 : 15}" fill="#211d37">${label}</text>`;
+    mark.innerHTML = `<line x1="${sx}" y1="${sy}" x2="${sx}" y2="${sy - 34}" stroke="#211d37" stroke-width="3"/><path d="M${sx} ${sy - 34} h22 l-6 7 6 7 h-22z" fill="${FLAGS[i % FLAGS.length] ?? '#8ebbd2'}" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${sy + 30}" text-anchor="middle" font-size="${narrow ? 18 : 15}" fill="#211d37">${label}</text>`;
     svg.append(mark);
     taken.push({ x0: sx - 4, x1: sx + 26, y0: sy - 38, y1: sy });
-  }
+  });
   // The phone view is drawn at about two thirds of its size: larger signs keep their words readable.
   const k = narrow ? 1.25 : 1;
   const w = 64 * k, h = 27 * k;

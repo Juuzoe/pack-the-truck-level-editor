@@ -43,8 +43,10 @@ export const ROUTES: readonly RouteProfile[] = [
   { name: 'Fairground road', description: 'Fairground bumps, a high hill, more bumps and a deep valley.', length: 5200, hills: [[1800, 2900, 100, 0.45], [3800, 4900, -90, 0.5]], ripples: [[500, 1400, 22, 6], [3000, 3700, 28, 5]], slow: [3000] },
   { name: 'Gravel lane', description: 'Washboard gravel from one end to the other.', length: 4600, hills: [], ripples: [[500, 4300, 20, 24]], slow: [1600, 3000] },
   { name: 'Grand tour', description: 'Every kind of road: a hill, a red light, bumps, a valley, the post office and a mountain.', length: 6000, hills: [[500, 1400, 70, 0.5], [2350, 2950, -60, 0.5], [4400, 5800, 150, 0.45]], ripples: [[1750, 2300, 20, 5], [3750, 4300, 28, 6]], slow: [3800] },
+  // Normal levels. Three doorsteps: each of its three stops has a flat stretch of its own.
+  { name: 'High street', description: 'Cobbles to the bakery, a long hill to the school, bumps to the museum, then a dip before the depot.', length: 5300, hills: [[1650, 2400, 60, 0.45], [4450, 5050, -50, 0.5]], ripples: [[520, 1000, 9, 3], [3050, 3800, 24, 5]], slow: [] },
 ];
-export const routeAt = (level: number): RouteProfile => ROUTES[((level % ROUTES.length) + ROUTES.length) % ROUTES.length]!;
+export const routeAt =(level: number): RouteProfile => ROUTES[((level % ROUTES.length) + ROUTES.length) % ROUTES.length]!;
 /** Where the depot is on a level's road, in prototype units. */
 export const routeLength = (level: number): number => routeAt(level).length ?? ROUTE;
 

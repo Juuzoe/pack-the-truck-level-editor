@@ -2,7 +2,7 @@ import { itemBasePoints } from './items.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isLeaderboard } from './api.ts';
-import { CLASSIC_COUNT, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
+import { CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { maxPoints, parseResult, piecePoints, pointsFromRankScore, rankScore } from './score.ts';
 
@@ -17,11 +17,14 @@ void test('level indexes wrap in both directions', () => {
 void test('the arrows go round the classic deliveries and the new levels separately', () => {
   assert.equal(stepLevel(CLASSIC_COUNT - 1, 1), 0);
   assert.equal(stepLevel(0, -1), CLASSIC_COUNT - 1);
-  assert.equal(stepLevel(JOBS.length - 1, 1), CLASSIC_COUNT);
-  assert.equal(stepLevel(CLASSIC_COUNT, -1), JOBS.length - 1);
+  assert.equal(stepLevel(CLASSIC_COUNT + 9, 1), CLASSIC_COUNT);
+  assert.equal(stepLevel(CLASSIC_COUNT, -1), CLASSIC_COUNT + 9);
   assert.equal(setOf(CLASSIC_COUNT).id, 'new');
+  assert.equal(setOf(JOBS.length - 1).id, 'normal');
   assert.equal(setOf(CLASSIC_COUNT - 1).id, 'classic');
-  assert.equal(JOBS.length - CLASSIC_COUNT, 10);
+  assert.deepEqual(LEVEL_SETS.map((s) => [s.id, s.first, s.count]), [['classic', 0, 23], ['new', 23, 10], ['normal', 33, 1]]);
+  // A set of one level leads back to itself.
+  assert.equal(stepLevel(33, 1), 33);
 });
 
 void test('piece totals include the passenger', () => {
@@ -50,7 +53,7 @@ void test('special missions name a piece the job really carries', () => {
     const kind = job.mission?.kind ?? 'all';
     // A mission about one kind of piece names one the job carries; a stop mission needs a stop.
     if (kind === 'all' || job.mission?.piece) assert.ok(ids.includes(job.mission?.piece ?? ''), job.name);
-    if (kind === 'stop') assert.ok(job.stop && job.stop.pieces.every((id) => ids.includes(id)), job.name);
+    if (kind === 'stop') assert.ok(job.stops?.length && job.stops.every((stop) => stop.pieces.every((id) => ids.includes(id))), job.name);
     if (kind === 'arrive') assert.ok((job.mission?.count ?? 0) >= 1, job.name);
   }
   // Every new level asks for something of its own.
@@ -58,7 +61,7 @@ void test('special missions name a piece the job really carries', () => {
 });
 
 void test('pieces left behind or carried past a stop count only where a delivery has them', () => {
-  const choose = ORIGINAL_JOBS.findIndex((job) => job.par && !job.stop);
+  const choose = ORIGINAL_JOBS.findIndex((job) => job.par && !job.stops);
   const plain = 0;
   const job = JOBS[choose]!;
   const total = totalPieces(job);

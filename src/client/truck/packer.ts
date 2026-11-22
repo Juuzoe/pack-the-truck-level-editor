@@ -16,10 +16,12 @@ type PackInput = {
   /** A mission piece: packed first, as close to the cab as it fits. */
   precious?: string;
   /**
-   * The pieces for a stop on the way: packed first, by the open back and within `reach` of it
-   * (in bed units), where the workers there can take them, and kept clear of other cargo.
+   * The stops on the way, in the order the truck reaches them. Their pieces are packed first,
+   * by the open back and within the stop's `reach` of it (in bed units), where the workers
+   * there can take them. The last stop's pieces go in first and the first stop's last, so what
+   * leaves first ends up on top, and nothing else is stacked on them.
    */
-  stop?: { pieces: readonly string[]; reach: number };
+  stops?: readonly { pieces: readonly string[]; reach: number }[];
   /**
    * More cargo than fits: the pieces worth most for the room they take go in first, and what
    * finds no room goes back to the cargo list rather than waiting above the open back.
@@ -35,7 +37,7 @@ type PackInput = {
  * (see below). Returns how many pieces found a supported spot inside the bed.
  */
 export function autoPack(
-  { world, editor, cargo, passengers, optional, walls, bed, precious, stop, choose }: PackInput,
+  { world, editor, cargo, passengers, optional, walls, bed, precious, stops = [], choose }: PackInput,
   seed = 1,
   careful = true,
   /** Adds to what is already loaded instead of starting from an empty truck. */
@@ -44,9 +46,13 @@ export function autoPack(
   const { f, cw, ch, ox, oy, left, right } = bed;
   const existing = keep ? [...editor.bodies] : [];
   if (!keep) editor.clear();
-  const forStop = (id: string | undefined) => !!stop && stop.pieces.includes(id ?? '');
-  /** How far in from the open back a piece for the stop may start. */
-  const reach = left + (stop?.reach ?? 0) * f;
+  /** Which stop a kind of piece is for, counted from 0, or -1 when it rides to the depot. */
+  const stopIndex = (id: string | undefined) => stops.findIndex((s) => s.pieces.includes(id ?? ''));
+  const forStop = (id: string | undefined) => stopIndex(id) >= 0;
+  /** How far in from the open back a piece for a stop may start. */
+  const reachOf = (id: string | undefined) => left + (stops[stopIndex(id)]?.reach ?? 0) * f;
+  /** The same for the passengers, who stand in one group: the shortest reach among their stops. */
+  const reach = Math.min(...passengers.filter((d) => forStop(d.id)).map((d) => reachOf(d.id)), left + cw);
   const riders: Body[] = [];
   // Passengers for a stop go first, side by side in the middle of the strip the workers reach:
   // right by the open back the first bump throws them out, and at its far edge an animal soon
@@ -77,7 +83,7 @@ export function autoPack(
   for (const p of passengers.filter((d) => !forStop(d.id)).flatMap((d) => Array.from({ length: d.limit }, () => d))) {
     const rider = editor.add(p.id, { x: ox, y: oy - ch * 0.5 });
     if (!rider) continue;
-    const back = !stop && p.shape !== 'bomb' && seed % 2 === 1;
+    const back = !stops.length && p.shape !== 'bomb' && seed % 2 === 1;
     M.Body.translate(rider, {
       x: back ? atBack - rider.bounds.min.x : atCab - rider.bounds.max.x,
       y: oy - rider.bounds.max.y - f,
@@ -131,8 +137,9 @@ export function autoPack(
   if (choose) pending.sort((a, b) => (seed % 2 ? density(b) - density(a) : (meta(b).basePoints ?? 0) - (meta(a).basePoints ?? 0)));
   // The mission piece goes in first, so it gets the best spot.
   if (precious) pending.sort((a, b) => Number(meta(b).kind === precious) - Number(meta(a).kind === precious));
-  // Before it, the pieces for the stop, so they get the strip by the open back.
-  if (stop) pending.sort((a, b) => Number(forStop(meta(b).kind)) - Number(forStop(meta(a).kind)));
+  // Before it, the pieces for the stops, so they get the strip by the open back: the last
+  // stop's first, so the pieces that leave first are placed last and end up on top.
+  if (stops.length) pending.sort((a, b) => stopIndex(meta(b).kind) - stopIndex(meta(a).kind));
   const extras = new Set<Body>();
   for (const d of optional) {
     const b = editor.add(d.id, { x: ox, y: oy - ch * 0.5 });
@@ -156,12 +163,17 @@ export function autoPack(
   // The mission piece (the aquarium, the cake) is spared by every layout while there is room.
   let spareFragile = true;
   let sparePrecious = true;
-  // A piece for the stop is spared like a fragile one: taking it out from under a stack at the
-  // stop would bring the stack down.
+  // A piece for a stop is spared like a fragile one: taking it out from under a stack at the
+  // stop would bring the stack down. It still carries a piece that leaves with it or before it.
+  let current: Body | null = null;
+  const leavesFirst = (o: Body) => {
+    const mine = stopIndex(current ? meta(current).kind : undefined);
+    return mine >= 0 && mine <= stopIndex(meta(o).kind);
+  };
   const canCarry = (o: Body) =>
     !riders.includes(o) &&
     !meta(o).animal &&
-    !(spareFragile && (meta(o).fragile || forStop(meta(o).kind))) &&
+    !(spareFragile && (meta(o).fragile || (forStop(meta(o).kind) && !leavesFirst(o)))) &&
     !(sparePrecious && !!precious && meta(o).kind === precious);
 
   /** Moves `b` to the first supported free spot on this row at angle `turn`. */
@@ -180,7 +192,7 @@ export function autoPack(
     const solid = [...walls, ...placed].flatMap(partsOf);
     for (let xx = 0; xx <= cw - bw - 5 * f; xx += 5 * f) {
       const x = fromCab ? right - 3 * f - xx - bw : left + 3 * f + xx;
-      if (stopPiece && x > reach) break;
+      if (stopPiece && x > reachOf(meta(b).kind)) break;
       M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
       if (hitsParts(b, solid) || blocksElephant(b)) continue;
       M.Body.translate(b, { x: 0, y: 5 * f });
@@ -230,6 +242,7 @@ export function autoPack(
     ? [[true, true], [false, true], [false, false]]
     : [[false, true], [false, false]];
   const place = (b: Body): boolean => {
+    current = b;
     for (const [fragile, mission] of tries) {
       if (!mission && !precious) continue;
       spareFragile = fragile;

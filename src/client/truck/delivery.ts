@@ -29,6 +29,7 @@ import {
   stepLevel,
   totalPieces,
   type CargoDef,
+  type Stop,
 } from '../../shared/levels';
 import {
   MAX_REPLAY_FRAMES,
@@ -135,6 +136,8 @@ export type Env = {
   state: { sim: boolean; tick: number; phase: Phase; pointerDown: boolean };
   pairs: () => Pair[];
   restart: (level: number, blueprint?: Placement[], watch?: Watch) => void;
+  /** Opens the list of levels. */
+  openLevels: () => void;
   /** Where a point in game units is on the page, in CSS pixels. */
   toClient: (p: Vec) => Vec;
   /**
@@ -388,17 +391,29 @@ export function createDelivery(
   const light: Light | null = job.light
     ? { state: 'green', since: 0, stoppedAt: null, done: false }
     : null;
-  const stop = job.stop ?? null;
-  const stopAt: StopState | null = stop ? { state: 'ahead', since: 0 } : null;
-  /** Whether a piece is for the stop on the way. */
-  const forStop = (b: Body) => !!stop && stop.pieces.includes(meta(b).kind ?? '');
-  /** Pieces unloaded at the stop, in the order they were taken. */
+  /** The stops on the way, in the order the truck reaches them, and where it is with each. */
+  const stops = job.stops ?? [];
+  const stopStates: StopState[] = stops.map(() => ({ state: 'ahead', since: 0 }));
+  /** Set while the truck pulls away from a stop, until it is back at cruising speed. */
+  let pullingAway = false;
+  /** Which stop a kind of piece is for, counted from 0, or -1 when it rides to the depot. */
+  const stopIndexOf = (kind: string | undefined) => stops.findIndex((s) => s.pieces.includes(kind ?? ''));
+  /** The stop a piece is for, if any. */
+  const stopOf = (b: Body) => stops[stopIndexOf(meta(b).kind)];
+  /** "the bakery", "the bakery and the school", "the bakery, the school and the museum". */
+  const listed = (names: string[]) => names.reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
+  /** A colour for each stop's tags, flag and sign, with its number on the tag as well. */
+  const STOP_COLORS = ['#8ebbd2', '#ffb08a', '#a7d9bc', '#d9c2ee'];
+  const stopColor = (i: number) => STOP_COLORS[i % STOP_COLORS.length] ?? '#8ebbd2';
+  /** Pieces unloaded at the stops, in the order they were taken. */
   const unloaded: Body[] = [];
   /** Where the depot is, in layout units. */
   const routeEnd = routeLength(level) * f;
   /** The set this level is in: the classic deliveries or the new levels. */
   const set = setOf(level);
   const newLevel = set.id === 'new';
+  /** "New level" or "Normal level" for a level outside the classic deliveries. */
+  const setLabel = set.id === 'new' ? 'New level' : set.id === 'normal' ? 'Normal level' : '';
   /** On a delivery with more cargo than fits, any load can set off; what stays behind scores nothing. */
   const choosing = !!job.par;
   /** Required pieces on board as the drive began. */
@@ -540,9 +555,10 @@ export function createDelivery(
   function scoreLabel(P: Painter, b: Body, pop: number): void {
     const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
     const size = (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f;
-    if (meta(b).missed && stop) {
+    const missedAt = meta(b).missed ? stopOf(b) : undefined;
+    if (missedAt) {
       P.text('+0', x, y, size, '#f16b62', 'center', INK);
-      P.text(`Missed ${stop.name}`, x, y + 24 * f, 15 * f, '#f16b62', 'center', INK);
+      P.text(`Missed ${missedAt.name}`, x, y + 24 * f, 15 * f, '#f16b62', 'center', INK);
       return;
     }
     if (meta(b).animal) {
@@ -613,7 +629,7 @@ export function createDelivery(
     hud.setPacking(false);
     hud.setControls([{ key: 'skip', label: 'Skip scoring', onClick: completeScoring }]);
     hud.status('Score ' + scoring.total, countedChip(0, items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
-    hud.say(unloaded.length ? `The truck has arrived. ${unloadedPoints()} points were earned at ${stop?.name ?? 'the stop'}, and the rest of the cargo is being counted.` : 'The truck has arrived, and the cargo is being counted.');
+    hud.say(unloaded.length ? `The truck has arrived. ${unloadedPoints()} points were earned at ${listed(stops.filter((s) => unloaded.some((b) => stopOf(b) === s)).map((s) => s.name))}, and the rest of the cargo is being counted.` : 'The truck has arrived, and the cargo is being counted.');
   }
   function drawScoring(P: Painter): void {
     if (!scoring || st.phase !== 'tally') return;
@@ -645,8 +661,9 @@ export function createDelivery(
       if (ride && ride.cut > 0) {
         hud.say(`${ed.calledCap(b)}: “${ride.quote}” ${meta(b).basePoints ?? 100} points, less ${ride.cut}%, makes ${pointsFor(b)}.`);
       }
-      if (meta(b).missed && stop) {
-        hud.say(`${ed.calledCap(b)} missed ${stop.name}, so it earns nothing here.`);
+      const passed = meta(b).missed ? stopOf(b) : undefined;
+      if (passed) {
+        hud.say(`${ed.calledCap(b)} missed ${passed.name}, so it earns nothing here.`);
       } else if (!beat.small) {
         if (!ride || ride.cut === 0) hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
       } else {
@@ -700,9 +717,11 @@ export function createDelivery(
   };
   /** What this delivery asks, in one sentence: the first thing a player reads on it. */
   const briefing = (): string =>
-    stop
-      ? `Load the truck with the pieces for ${stop.name} in the blue strip by the open back, then start the delivery.`
-      : choosing
+    stops.length > 1
+      ? `Load the truck so each stop finds its pieces in the blue strip by the open back, first the ones for ${stops[0]?.name ?? 'the first stop'}, then start the delivery.`
+      : stops[0]
+        ? `Load the truck with the pieces for ${stops[0].name} in the blue strip by the open back, then start the delivery.`
+        : choosing
         ? 'Not everything fits, so choose what to take, then start the delivery.'
         : 'Load everything inside the dashed lines, then start the delivery.';
   const replayGrip = () => ({
@@ -718,7 +737,7 @@ export function createDelivery(
       shape: d.shape,
       limit: d.limit,
       note: [
-        stop?.pieces.includes(d.id) ? `For ${stop.name}` : '',
+        stopIndexOf(d.id) < 0 ? '' : stops.length > 1 ? `Stop ${stopIndexOf(d.id) + 1}, ${stops[stopIndexOf(d.id)]?.name ?? ''}` : `For ${stops[0]?.name ?? ''}`,
         noteFor(d),
         'Worth ' + itemBasePoints(d, itemSettings(d.id)) + ' points',
       ]
@@ -765,7 +784,7 @@ export function createDelivery(
     }));
 
   hud.reset();
-  hud.level(level - set.first, set.count, job.name, newLevel ? `New level. ${describeJob(job)}` : describeJob(job));
+  hud.level(level - set.first, set.count, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job));
   hud.hint(hints.join(' '));
 
   const ed = new Editor({
@@ -835,8 +854,8 @@ export function createDelivery(
 
   const required = (b: Body) => !ed.isOptional(b);
   const missionChip = job.mission ? [job.mission.chip] : [];
-  /** How many required pieces are for the stop on the way. */
-  const stopTotal = stop ? pieceDefs.filter((d) => !d.bonus && stop.pieces.includes(d.id)).reduce((n, d) => n + d.limit, 0) : 0;
+  /** How many required pieces are for the stops on the way. */
+  const stopTotal = pieceDefs.filter((d) => !d.bonus && stopIndexOf(d.id) >= 0).reduce((n, d) => n + d.limit, 0);
 
   /**
    * Messages from one physics step, announced together in after() so none is lost. The
@@ -967,7 +986,7 @@ export function createDelivery(
       }
       const mood = Math.floor((code - 1) / 10);
       if (mood >= 8) {
-        if (!wasDropped && news) told.push(`${nameOf(g)} was unloaded at ${stop?.name ?? 'the stop'}.`);
+        if (!wasDropped && news) told.push(`${nameOf(g)} was unloaded at ${stopOf(g)?.name ?? 'the stop'}.`);
         m.dropped ??= { at: age, x: 0, y: 0 };
         m.redeemed = mood === 9;
       }
@@ -1085,8 +1104,9 @@ export function createDelivery(
     if (st.phase === 'tally' || st.phase === 'result') return;
     const route = Math.min(100, Math.round((travel / routeEnd) * 100));
     const paused = st.phase === 'run' && !st.sim;
-    // Once the truck has pulled in at the stop, how much of its load was handed over.
-    const handed = stopAt && stopAt.state !== 'ahead' && stopAt.state !== 'braking' && !watching ? [`Unloaded ${unloaded.filter(required).length} of ${stopTotal}`] : [];
+    // Once the truck has pulled in at a stop, how much of the stops' load was handed over.
+    const reached = stopStates.some((s) => s.state === 'unloading' || s.state === 'gone');
+    const handed = reached && !watching ? [`Unloaded ${unloaded.filter(required).length} of ${stopTotal}`] : [];
     const counts = watching ? [] : [`Lost ${lost}`, `Broken ${broken}`, ...handed];
     hud.status(...(watching ? ['Replay'] : []), `Route ${route}%`, ...counts, ...(paused ? ['Paused'] : []), ...missionChip);
   }
@@ -1201,7 +1221,7 @@ export function createDelivery(
         walls,
         bed,
         ...(job.mission?.piece ? { precious: job.mission.piece } : {}),
-        ...(stop ? { stop: { pieces: stop.pieces, reach: stop.reach } } : {}),
+        ...(stops.length ? { stops: stops.map((s) => ({ pieces: s.pieces, reach: s.reach })) } : {}),
         ...(choosing ? { choose: true } : {}),
       };
     };
@@ -1228,7 +1248,10 @@ export function createDelivery(
      * limit. Then the ones fully settled.
      */
     // A piece for the stop only counts as packed within the workers' reach there.
-    const reachable = (b: Body) => !stop || !forStop(b) || b.bounds.min.x <= left + stop.reach * f;
+    const reachable = (b: Body) => {
+      const its = stopOf(b);
+      return !its || b.bounds.min.x <= left + its.reach * f;
+    };
     const rate = () => {
       // Where not everything fits, a layout is as good as the points it carries.
       if (choosing) {
@@ -1321,10 +1344,10 @@ export function createDelivery(
     if (loose.length) for (let i = 0; i < 30; i++) world.step(STEP_MS);
     update();
     const allIn = loadedRequired() === total && ed.bodies.filter(required).filter(settledIn).length === total;
-    const outOfReach = ed.bodies.some((b) => required(b) && !reachable(b));
+    const outOfReach = ed.bodies.find((b) => required(b) && !reachable(b));
     const said =
-      outOfReach && stop
-        ? `Auto-pack couldn't fit every piece for ${stop.name} in the blue strip. Move them there before you drive.`
+      outOfReach
+        ? `Auto-pack couldn't fit every piece for ${stopOf(outOfReach)?.name ?? 'the stop'} in the blue strip. Move them there before you drive.`
         : choosing
           ? `Auto-pack loaded ${inWords(loadedRequired())} of the ${total} pieces, those worth the most for their room. The rest stay at the warehouse. Check the stack, then start the delivery.`
           : !allIn
@@ -1511,8 +1534,9 @@ export function createDelivery(
       const heavy = heftOf(d.mass) > 0.4;
       const handedOver = bodies.length > 0 && bodies.every((b) => meta(b).dropped);
       const rodePast = bodies.some((b) => meta(b).missed);
-      if (handedOver && stop) say(5, `Dropped off right at ${stop.name}, as promised.`);
-      else if (rodePast && stop && gone === 0) say(1, `I was meant to get off at ${stop.name}, and nobody could reach me.`);
+      const itsStop = stops[stopIndexOf(d.id)];
+      if (handedOver && itsStop) say(5, `Dropped off right at ${itsStop.name}, as promised.`);
+      else if (rodePast && itsStop && gone === 0) say(1, `I was meant to get off at ${itsStop.name}, and nobody could reach me.`);
       else if (d.id === 'duck' && gone > 0) say(1, 'I fell out and had to waddle after the truck, with my ducklings watching. Quack.');
       else if (d.id === 'duck' && lostOf('duckling') > 0) say(1, 'I counted my ducklings at the door and came up short. Quack.');
       else if (group && gone > 0) {
@@ -1589,7 +1613,7 @@ export function createDelivery(
     const parts = [
       lost ? `${inWords(lost)} ${lost === 1 ? 'piece' : 'pieces'} fell out` : '',
       broken ? (lost ? `${inWords(broken)} broke` : `${inWords(broken)} ${broken === 1 ? 'piece' : 'pieces'} broke`) : '',
-      pastStop && stop ? `${inWords(pastStop)} missed ${stop.name}` : '',
+      pastStop ? `${inWords(pastStop)} missed ${stops.length > 1 ? (pastStop === 1 ? 'its stop' : 'their stops') : (stops[0]?.name ?? 'the stop')}` : '',
     ]
       .filter(Boolean)
       .reduce((said, part, i, all) => (i === 0 ? part : `${said}${i === all.length - 1 ? ' and ' : ', '}${part}`), '');
@@ -1604,8 +1628,10 @@ export function createDelivery(
     const hasFragile = job.cargo.some((d) => itemSettings(d.id).fragile);
     const tip = perfect
       ? ''
-      : pastStop && stop
-        ? ` Put the pieces for ${stop.name} in the blue strip by the open back.`
+      : pastStop
+        ? stops.length > 1
+          ? ' Put the pieces for every stop in the blue strip by the open back, with nothing they need under a stack.'
+          : ` Put the pieces for ${stops[0]?.name ?? 'the stop'} in the blue strip by the open back.`
         : lost
           ? ' Keep stacks low.'
           : hasFragile && passengers.some((p) => p.shape !== 'bomb')
@@ -1749,7 +1775,10 @@ export function createDelivery(
       { key: 'board', label: 'Leaderboard', onClick: showBoard },
       { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
       ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
-      { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : 'Back to delivery 1') : newLevel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)) },
+      // A set of one level has no next one: the button opens the list of levels instead.
+      set.count === 1
+        ? { key: 'next', label: 'More levels', onClick: env.openLevels }
+        : { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : 'Back to delivery 1') : setLabel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)) },
     ];
   }
 
@@ -2413,46 +2442,58 @@ export function createDelivery(
    * the stop are unloaded, then pulls away gently.
    */
   function stopSpeed(cruise: number): number | null {
-    if (!stop || !stopAt) return null;
-    const toLine = stop.at * f - (travel + cabFront);
-    if (stopAt.state === 'ahead') {
-      if (toLine > 260 * f) return null;
-      stopAt.state = 'braking';
-      stopAt.since = age;
-      announce(`The truck is pulling in at ${stop.name}.`);
-    }
-    if (stopAt.state === 'braking') {
-      if (speed <= 0.05 * f) {
-        stopAt.state = 'unloading';
-        stopAt.since = age;
-        unload();
-        return 0;
+    // The next stop the truck has not left yet.
+    const i = stopStates.findIndex((s) => s.state !== 'gone');
+    const stop = stops[i];
+    const at = stopStates[i];
+    if (stop && at) {
+      const toLine = stop.at * f - (travel + cabFront);
+      if (at.state === 'ahead' && toLine <= 260 * f) {
+        at.state = 'braking';
+        at.since = age;
+        pullingAway = false;
+        announce(`The truck is pulling in at ${stop.name}.`);
       }
-      const need = (speed * speed) / (2 * Math.max(3 * f, toLine));
-      return Math.max(0, speed - clamp(need, 0.02 * f, 0.09 * f));
+      if (at.state === 'braking') {
+        if (speed <= 0.05 * f) {
+          at.state = 'unloading';
+          at.since = age;
+          unload(stop);
+          return 0;
+        }
+        const need = (speed * speed) / (2 * Math.max(3 * f, toLine));
+        return Math.max(0, speed - clamp(need, 0.02 * f, 0.09 * f));
+      }
+      if (at.state === 'unloading') {
+        if (age - at.since < STOP_WAIT) return 0;
+        at.state = 'gone';
+        at.since = age;
+        pullingAway = true;
+        announce(`The truck sets off for ${stops[i + 1]?.name ?? 'the depot'}.`);
+      }
     }
-    if (stopAt.state === 'unloading') {
-      if (age - stopAt.since < STOP_WAIT) return 0;
-      stopAt.state = 'gone';
-      stopAt.since = age;
-      announce('The truck sets off for the depot.');
+    // Pulling away, until it is back at cruising speed: from then on the road sets the speed
+    // again (and a red light can stop the truck).
+    if (!pullingAway) return null;
+    if (speed >= cruise - 0.01 * f) {
+      pullingAway = false;
+      return null;
     }
-    return speed < cruise - 0.01 * f ? Math.min(cruise, speed + 0.03 * f) : null;
+    return Math.min(cruise, speed + 0.03 * f);
   }
 
   /**
-   * At the stop: each piece for it that the workers can reach from the open back is carried
-   * off and counts as delivered there. One further in rides on, missing the stop. Taking a
-   * piece out from under others can bring the stack above it down.
+   * At a stop: each piece for it that the workers can reach from the open back is carried
+   * off and counts as delivered there. One further in rides on, missing the stop. Pieces for
+   * the other stops stay. Taking a piece out from under others can bring the stack above it down.
    */
-  function unload(): void {
-    if (!stop) return;
+  function unload(stop: Stop): void {
     const reach = left + stop.reach * f;
     const handed: Body[] = [];
     const missedNow: Body[] = [];
     for (const b of ed.bodies) {
       const m = meta(b);
-      if (m.dead || m.lost || !forStop(b)) continue;
+      if (m.dead || m.lost || stopOf(b) !== stop) continue;
       if (b.bounds.min.x <= reach) handed.push(b);
       else missedNow.push(b);
     }
@@ -3136,25 +3177,35 @@ export function createDelivery(
       P.line(left, limit, right, limit, '#2b4a5e', 2, [8, 6]);
       P.text('LOAD LIMIT', right, limit - 8, labelSize, '#2b4a5e', 'right');
     }
-    // How far the workers at the stop reach in from the open back: the same line unload() uses.
-    if (stop) {
-      const reach = left + stop.reach * f;
-      P.rect(left, oy - ch, reach - left, ch, 'rgba(142,187,210,0.22)');
-      P.line(reach, oy, reach, oy - ch, '#2f6f93', 2.5, [8, 6]);
-      P.text(stop.sign, left + (reach - left) / 2, oy - ch - (job.roof ? 8 : 30), labelSize, '#2f6f93', 'center');
+    // How far the workers at a stop reach in from the open back: the same line unload() uses.
+    // Several stops share the strip, with a line for each reach that differs.
+    if (stops.length) {
+      const far = left + Math.max(...stops.map((s) => s.reach)) * f;
+      P.rect(left, oy - ch, far - left, ch, 'rgba(142,187,210,0.22)');
+      for (const reach of new Set(stops.map((s) => s.reach))) P.line(left + reach * f, oy, left + reach * f, oy - ch, '#2f6f93', 2.5, [8, 6]);
+      P.text(stops.length > 1 ? 'UNLOADING' : (stops[0]?.sign ?? ''), left + (far - left) / 2, oy - ch - (job.roof ? 8 : 30), labelSize, '#2f6f93', 'center');
     }
   }
 
-  /** A blue tag on each piece for the stop, while it is still aboard. */
+  /**
+   * A tag on each piece for a stop, while it is still aboard: blue for a single stop, and with
+   * several stops a colour and the stop's number, 1 for the first the truck reaches.
+   */
   function stopTags(P: Painter): void {
-    if (!stop) return;
+    if (!stops.length) return;
     for (const b of shown()) {
       const m = meta(b);
-      if (!forStop(b) || m.dead || m.lost || m.redeemed) continue;
+      const i = stopIndexOf(m.kind);
+      if (i < 0 || m.dead || m.lost || m.redeemed) continue;
       const x = b.position.x;
       const y = b.position.y;
-      P.circle(x, y, 7 * f, '#8ebbd2', INK, 1.6 * f);
-      P.circle(x, y, 2.4 * f, INK);
+      if (stops.length === 1) {
+        P.circle(x, y, 7 * f, stopColor(0), INK, 1.6 * f);
+        P.circle(x, y, 2.4 * f, INK);
+        continue;
+      }
+      P.circle(x, y, 9 * f, stopColor(i), INK, 1.6 * f);
+      P.text(String(i + 1), x, y + 4.5 * f, 13 * f, INK, 'center');
     }
   }
 
@@ -3195,14 +3246,17 @@ export function createDelivery(
   }
 
   /**
-   * The stop on the way: a booth by the road with its sign, and the line the truck's front
-   * stops at.
+   * Each stop on the way: a booth by the road with its sign, in the stop's colour, and the
+   * line the truck's front stops at.
    */
-  function drawStop(P: Painter, tx: number, ty: number): void {
-    if (!stop) return;
+  function drawStops(P: Painter, tx: number, ty: number): void {
+    stops.forEach((stop, i) => drawStop(P, tx, ty, stop, stopColor(i)));
+  }
+  function drawStop(P: Painter, tx: number, ty: number, stop: Stop, color: string): void {
     const at = stop.at * f;
     const sx = tx + (at - travel) * zoom;
-    if (sx < view.x0 - 200 || sx > view.x1 + 200) return;
+    // The booth stands a truck's length behind the line, so it is on screen before the line is.
+    if (sx < view.x0 - 200 || sx > view.x1 + 200 + (cabFront + ox - left) * zoom) return;
     const sy = ty + (road.roadY(at) - pose.y) * zoom;
     const s = zoom * f;
     P.line(sx - 8 * s, sy + 1.5 * s, sx + 8 * s, sy + 1.5 * s, '#e8eee6', 3 * s);
@@ -3212,9 +3266,12 @@ export function createDelivery(
     P.rect(bx - 42 * s, by - 74 * s, 84 * s, 74 * s, '#fff0c6', 4 * s);
     P.strokeRect(bx - 42 * s, by - 74 * s, 84 * s, 74 * s, INK, 2.5 * s);
     P.rect(bx - 16 * s, by - 46 * s, 32 * s, 46 * s, '#626275');
-    P.poly([{ x: bx - 50 * s, y: by - 72 * s }, { x: bx, y: by - 100 * s }, { x: bx + 50 * s, y: by - 72 * s }], '#8ebbd2', INK, 2.5 * s);
-    // The sign stands on the roof, clear of the truck parked in front of the booth.
-    signPlate(P, bx, by - 102 * s, stop.sign, C.blue);
+    P.poly([{ x: bx - 50 * s, y: by - 72 * s }, { x: bx, y: by - 100 * s }, { x: bx + 50 * s, y: by - 72 * s }], color, INK, 2.5 * s);
+    // The sign stands on the roof, clear of the truck parked in front of the booth. On a phone
+    // the booth is at the screen's edge while the truck is unloaded, so the sign keeps inside it.
+    const half = (measure(stop.sign, labelSize) + 16) / 2 + 4;
+    const signX = bx < view.x0 + half && bx > view.x0 - 60 * s ? view.x0 + half : bx;
+    signPlate(P, signX, by - 102 * s, stop.sign, color);
   }
 
   function drawDestination(P: Painter, tx: number, ty: number): void {
@@ -3309,7 +3366,7 @@ export function createDelivery(
         signPlate(bg, sx, sy - 50, sign.label);
       }
       drawDestination(bg, tx, ty);
-      drawStop(bg, tx, ty);
+      drawStops(bg, tx, ty);
       drawLight(bg, tx, ty);
       const c = Math.cos(pose.angle) * zoom;
       const s = Math.sin(pose.angle) * zoom;

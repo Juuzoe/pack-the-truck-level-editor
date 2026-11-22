@@ -1771,7 +1771,12 @@ dialog .muted {
   background: var(--sun-hover);
 }
 
-/* The New levels button: the sun's yellow, since that is where the new deliveries are. */
+/* The arrows are put away on a set of one level. */
+button.icon[hidden] {
+  display: none;
+}
+
+/* The Levels button: the sun's yellow, since that is where the new deliveries are. */
 #levels-open {
   background: var(--sun);
   color: var(--ink);
@@ -1782,7 +1787,7 @@ dialog .muted {
   background: var(--sun-hover);
 }
 
-/* New levels: a paper card like the leaderboard, one sticker button per level. */
+/* Levels: a paper card like the leaderboard, with its tabs, and one sticker button per level. */
 .levels-menu {
   width: min(560px, calc(100vw - 16px));
   color-scheme: light;

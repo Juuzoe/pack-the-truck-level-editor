@@ -20,7 +20,7 @@ Every delivery has its own road, and the first is almost flat. Later ones mix lo
 
 ## New levels
 
-New levels in the header (and Try the ten new levels on the home screen) opens ten longer, harder deliveries, listed with this browser's best. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
+Levels in the header (and Try the ten new levels on the home screen) opens a list with two tabs, New levels and Normal levels, each level with this browser's best. New levels holds ten longer, harder deliveries. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
 
 - **A stop on the way.** The truck pulls in at a post office, a vet, a bomb range or a duck pond, and the workers unload the pieces for it (marked with a blue tag) that are within the blue strip by the open back. A piece out of reach rides on and scores nothing, and taking a piece from under a stack can bring the stack down. So the pieces for the stop have to ride where things fall out.
 - **More cargo than fits.** On Antique fair, Garage sale and The grand tour any load can set off. What stays at the warehouse scores nothing, antiques are worth twice their size, and the stars count against a par score rather than the whole load.
@@ -28,6 +28,12 @@ New levels in the header (and Try the ten new levels on the home screen) opens t
 - **Missions of their own:** hand everything over at the stop, break nothing, deliver at least so many pieces, or bring every animal home (`MissionKind` in `src/shared/levels.ts`).
 
 A result that left pieces behind or carried them past their stop reports them as `missed`, which the server accepts only on a delivery that has a stop or more cargo than fits.
+
+## Normal levels
+
+The second tab holds levels built around one idea and played through by hand until a thought-out load passes and a careless one fails. A delivery can have several stops (`stops` on a `Job`): the truck pulls in at each in turn, each stop unloads only its own pieces, and the pieces carry their stop's number and colour.
+
+**Three doorsteps** is the first: flour for the bakery, books for the school, then a heavy statue for the museum, all from one strip by the open back that is too narrow for them side by side. It is a last-in, first-out puzzle. The barrels fit laid down and stacked at the back, the books in a column beside them and the statue on the strip's inner line. Anything for a later stop, or for the depot, that rests on an earlier stop's pieces comes down when they leave. Everything by the open back creeps towards it, so the statue, worth the most and the last to go, belongs as far in as the strip allows; at the very back, where Auto-pack puts it, it falls out on the hill. Standing, it can also tip over on the bumps before the museum, and laid on its side it never did. In test runs on the phone and desktop layouts, with that strip and different loads behind it, all three stops were served five times out of five with the statue laid down, for two or three stars depending on the rest of the packing, and five times out of six with it standing.
 
 ## Animals and cargo
 
