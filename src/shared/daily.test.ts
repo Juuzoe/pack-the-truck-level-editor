@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDaily, isScoreResponse } from './api.ts';
 import { DAY_MS, currentStreak, dailyLevel, dayOf, extendStreak, formatStreak, parseStreak, runDay } from './daily.ts';
-import { JOBS, animalsOf } from './levels.ts';
+import { CLASSIC_COUNT, JOBS, animalsOf } from './levels.ts';
 
 void test('a day changes at midnight UTC', () => {
   const day = 20_400;
@@ -11,15 +11,20 @@ void test('a day changes at midnight UTC', () => {
   assert.equal(dayOf((day + 1) * DAY_MS), day + 1);
 });
 
-void test('every delivery comes up once in each round of days, and neighbouring days differ', () => {
+void test('every classic delivery comes up once in each round of days, and neighbouring days differ', () => {
   const start = 20_400;
-  const round = Array.from({ length: JOBS.length }, (_, i) => dailyLevel(start + i));
-  assert.deepEqual([...round].sort((a, b) => a - b), JOBS.map((_, i) => i));
-  for (let day = start; day < start + 3 * JOBS.length; day++) {
+  const round = Array.from({ length: CLASSIC_COUNT }, (_, i) => dailyLevel(start + i));
+  assert.deepEqual([...round].sort((a, b) => a - b), Array.from({ length: CLASSIC_COUNT }, (_, i) => i));
+  for (let day = start; day < start + 3 * CLASSIC_COUNT; day++) {
     assert.notEqual(dailyLevel(day), dailyLevel(day + 1), `day ${day}`);
-    assert.equal(dailyLevel(day), dailyLevel(day + JOBS.length));
+    assert.equal(dailyLevel(day), dailyLevel(day + CLASSIC_COUNT));
   }
-  assert.ok(dailyLevel(-5) >= 0 && dailyLevel(-5) < JOBS.length);
+  assert.ok(dailyLevel(-5) >= 0 && dailyLevel(-5) < CLASSIC_COUNT);
+});
+
+void test('the new levels left every day of the rotation as it was', () => {
+  // 22 November 2026 was the giraffe convoy before the new levels were added.
+  assert.equal(JOBS[dailyLevel(dayOf(Date.UTC(2026, 10, 22)))]?.name, 'Giraffe convoy');
 });
 
 void test('a run counts for the day it names, give or take a day of clock drift', () => {

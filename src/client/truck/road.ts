@@ -1,12 +1,13 @@
 
-/** Route length and landmarks, in prototype units (multiply by the layout scale `f`). */
+/** The classic route length, in prototype units (multiply by the layout scale `f`). */
 export const ROUTE = 3000;
 /** Each hill has a sustained uphill ramp, optional summit and downhill ramp.
  * Tuples: start, end, height, fraction spent climbing (and descending).
- * Ripples: start, end, height, count. Positive height means above the baseline. */
+ * Ripples: start, end, height, count. Positive height means above the baseline.
+ * `length` is where the depot is, for a road longer than the classic `ROUTE`. */
 type Hill = readonly [number, number, number, number];
 type Ripples = readonly [number, number, number, number];
-type RouteProfile = { name: string; description: string; hills: readonly Hill[]; ripples: readonly Ripples[]; slow: readonly number[] };
+type RouteProfile = { name: string; description: string; hills: readonly Hill[]; ripples: readonly Ripples[]; slow: readonly number[]; length?: number };
 export const ROUTES: readonly RouteProfile[] = [
   { name: 'Quiet lane', description: 'An almost flat first delivery with one very gentle rise.', hills: [[1200, 2100, 4, 0.5]], ripples: [], slow: [] },
   { name: 'Zoo meadows', description: 'Two low, wide rises leave room to manage the animals.', hills: [[650, 1450, 16, 0.5], [1800, 2650, 22, 0.5]], ripples: [], slow: [2100] },
@@ -31,8 +32,21 @@ export const ROUTES: readonly RouteProfile[] = [
   { name: 'Jungle track', description: 'A muddy climb, then a long run of bumps through the trees.', hills: [[600, 1500, 60, 0.45]], ripples: [[1700, 2700, 26, 5]], slow: [1600] },
   { name: 'Riverside lane', description: 'A gentle dip down to the river and a few ripples on the way out.', hills: [[700, 2300, -40, 0.5]], ripples: [[2400, 2850, 18, 3]], slow: [] },
   { name: 'Alley shortcut', description: 'Cobbles almost all the way, in two long stretches of small bumps.', hills: [], ripples: [[550, 1500, 20, 6], [1900, 2800, 24, 6]], slow: [1700] },
+  // The new levels' roads are longer. Each stop sits on a flat stretch.
+  { name: 'Post road', description: 'A hill and a few bumps to the post office, then a long climb and cobbles to the depot.', length: 4300, hills: [[600, 1500, 40, 0.5], [2700, 3500, 70, 0.45]], ripples: [[1650, 2000, 16, 4], [3600, 4050, 22, 4]], slow: [] },
+  { name: 'Old town', description: 'Cobbles through the old town, a dip under the bridge, then more cobbles by the fair.', length: 4200, hills: [[1900, 3000, -60, 0.5]], ripples: [[500, 1700, 18, 7], [3200, 4000, 22, 6]], slow: [1800, 3100] },
+  { name: 'Farm lane', description: 'A low hill to the light, a few bumps to the vet, then a long climb to the farm.', length: 4600, hills: [[500, 1350, 36, 0.5], [3000, 4300, 90, 0.42]], ripples: [[1800, 2250, 14, 4]], slow: [] },
+  { name: 'Desert highway', description: 'Long hot climbs and a deep valley: plenty of time for ice to melt and slide.', length: 4800, hills: [[500, 1800, 110, 0.45], [2000, 3200, -80, 0.5], [3300, 4500, 120, 0.45]], ripples: [], slow: [3250] },
+  { name: 'Range track', description: 'Bumps all the way to the range, then a rough track and a hill to the depot.', length: 4400, hills: [[1600, 2150, 30, 0.5], [3400, 4200, 80, 0.45]], ripples: [[600, 1500, 20, 6], [2800, 3300, 26, 5]], slow: [] },
+  { name: 'River path', description: 'Down to the river, bumps to the pond, then another dip and a few bumps home.', length: 4300, hills: [[500, 1300, -50, 0.5], [2700, 3600, -70, 0.5]], ripples: [[1450, 2050, 20, 5], [3700, 4100, 20, 3]], slow: [] },
+  { name: 'Night town', description: 'A big hill to the red light, cobbles through the old town, a deep valley, then more cobbles up to the museum.', length: 5000, hills: [[500, 1350, 90, 0.5], [2800, 3700, -90, 0.5]], ripples: [[1750, 2650, 24, 7], [3850, 4750, 28, 7]], slow: [2750] },
+  { name: 'Fairground road', description: 'Fairground bumps, a high hill, more bumps and a deep valley.', length: 5200, hills: [[1800, 2900, 100, 0.45], [3800, 4900, -90, 0.5]], ripples: [[500, 1400, 22, 6], [3000, 3700, 28, 5]], slow: [3000] },
+  { name: 'Gravel lane', description: 'Washboard gravel from one end to the other.', length: 4600, hills: [], ripples: [[500, 4300, 20, 24]], slow: [1600, 3000] },
+  { name: 'Grand tour', description: 'Every kind of road: a hill, a red light, bumps, a valley, the post office and a mountain.', length: 6000, hills: [[500, 1400, 70, 0.5], [2350, 2950, -60, 0.5], [4400, 5800, 150, 0.45]], ripples: [[1750, 2300, 20, 5], [3750, 4300, 28, 6]], slow: [3800] },
 ];
 export const routeAt = (level: number): RouteProfile => ROUTES[((level % ROUTES.length) + ROUTES.length) % ROUTES.length]!;
+/** Where the depot is on a level's road, in prototype units. */
+export const routeLength = (level: number): number => routeAt(level).length ?? ROUTE;
 
 export function routeHeight(level: number, x: number): number {
   const route = routeAt(level);

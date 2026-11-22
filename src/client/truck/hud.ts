@@ -194,7 +194,7 @@ export function setControls(controls: Control[]): Map<string, HTMLButtonElement>
   return buttons;
 }
 
-export type NavHandlers = { restart: () => void; prev: () => void; next: () => void; leaderboard: () => void };
+export type NavHandlers = { restart: () => void; prev: () => void; next: () => void; leaderboard: () => void; levels: () => void };
 
 /** Points the header buttons at the current delivery. */
 export function bindNav(handlers: NavHandlers): void {
@@ -202,6 +202,7 @@ export function bindNav(handlers: NavHandlers): void {
   el('prev').onclick = handlers.prev;
   el('next').onclick = handlers.next;
   el('board-open').onclick = handlers.leaderboard;
+  el('levels-open').onclick = handlers.levels;
 }
 
 export type InventoryItem = { id: string; name: string; note: string; icon: string; count: () => number; emptyLabel?: string };

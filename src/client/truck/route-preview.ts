@@ -14,14 +14,16 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 960 290'); svg.setAttribute('role', 'img');
   // The description is the paragraph above, so the map's name doesn't repeat it.
-  svg.setAttribute('aria-label', `Map of ${road.profile.name}, from the start to the delivery depot${job.light ? ', with a traffic light on the way' : ''}.`);
+  svg.setAttribute('aria-label', `Map of ${road.profile.name}, from the start to the delivery depot${[job.light ? 'a traffic light' : '', job.stop ? `a stop at ${job.stop.name}` : ''].filter(Boolean).map((s, i, all) => `${i === 0 ? ', with ' : i === all.length - 1 ? ' and ' : ', '}${s}`).join('')}${job.light || job.stop ? ' on the way' : ''}.`);
   const narrow = window.innerWidth < 600;
   // On a phone the map says it on its own and the briefing has no room to spare, so the road's
   // description is left to screen readers there.
   if (narrow) description.className = 'visually-hidden';
-  const x = (at: number) => narrow ? at < ROUTE / 2 ? 40 + at / (ROUTE / 2) * 400 : 440 - (at - ROUTE / 2) / (ROUTE / 2) * 400 : 65 + at / ROUTE * 800;
-  const y = (at: number) => (narrow ? at < ROUTE / 2 ? 120 : 285 : 193) + road.roadY(at * f) / f * (narrow ? 0.45 : 0.65);
-  const points = Array.from({ length: 241 }, (_, i) => { const at = i / 240 * ROUTE; return `${x(at)},${y(at)}`; }).join(' ');
+  // A longer road is drawn in the same space, so its hills come out a little steeper.
+  const L = road.profile.length ?? ROUTE;
+  const x = (at: number) => narrow ? at < L / 2 ? 40 + at / (L / 2) * 400 : 440 - (at - L / 2) / (L / 2) * 400 : 65 + at / L * 800;
+  const y = (at: number) => (narrow ? at < L / 2 ? 120 : 285 : 193) + road.roadY(at * f) / f * (narrow ? 0.45 : 0.65);
+  const points = Array.from({ length: 241 }, (_, i) => { const at = i / 240 * L; return `${x(at)},${y(at)}`; }).join(' ');
   svg.innerHTML = `<rect width="960" height="290" rx="16" fill="#b9e6f5"/>
     <path d="M0 245 Q200 125 380 238 Q620 120 960 232 V290 H0Z" fill="#8cbe92"/>
     <polyline points="${points}" fill="none" stroke="#fff2cf" stroke-width="16" stroke-linecap="round"/>
@@ -36,7 +38,7 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     <text x="870" y="239" text-anchor="middle" font-size="18" fill="#211d37">Finish</text>`;
   if (narrow) {
     svg.setAttribute('viewBox', '0 0 480 390');
-    const line = (row: number) => Array.from({ length: 121 }, (_, i) => { const at = (row + i / 120) * ROUTE / 2; return `${x(at)},${(row ? 285 : 120) + road.roadY(at * f) / f * 0.45}`; }).join(' ');
+    const line = (row: number) => Array.from({ length: 121 }, (_, i) => { const at = (row + i / 120) * L / 2; return `${x(at)},${(row ? 285 : 120) + road.roadY(at * f) / f * 0.45}`; }).join(' ');
     svg.innerHTML = `<rect width="480" height="390" rx="16" fill="#b9e6f5"/><path d="M0 145 Q130 60 270 145 Q400 95 480 150 V390 H0Z" fill="#9ac99c"/><polyline points="${line(0)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(0)}" fill="none" stroke="#5b5b71" stroke-width="8"/><polyline points="${line(1)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(1)}" fill="none" stroke="#5b5b71" stroke-width="8"/><path d="M440 135 V236 M430 225 L440 238 L450 225" fill="none" stroke="#5b5b71" stroke-width="4"/><rect x="20" y="86" width="30" height="25" rx="4" fill="#f2785c" stroke="#211d37" stroke-width="3"/><circle cx="25" cy="115" r="5" fill="#211d37"/><circle cx="46" cy="115" r="5" fill="#211d37"/><text x="36" y="160" text-anchor="middle" font-size="21" fill="#211d37">Start</text><path d="M5 228 L43 202 L83 228Z" fill="#e3755c" stroke="#211d37" stroke-width="3"/><rect x="11" y="229" width="66" height="57" fill="#fff0c6" stroke="#211d37" stroke-width="3"/><rect x="27" y="249" width="34" height="37" fill="#626275"/><text x="44" y="242" text-anchor="middle" font-size="11" fill="#211d37">DEPOT</text><text x="44" y="325" text-anchor="middle" font-size="21" fill="#211d37">Finish</text>`;
   }
   // Labels never overlap: a sign that would cover another, or the traffic light, is raised above it.
@@ -55,6 +57,16 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
     svg.append(mark);
     taken.push({ x0: lx - 10, x1: lx + 11, y0: 50 + offset, y1: 100 + offset });
     taken.push(narrow ? { x0: lx - 86, x1: lx + 14, y0: 24 + offset, y1: 46 + offset } : { x0: lx - 50, x1: lx + 50, y0: 24, y1: 46 });
+  }
+  // The stop on the way: a blue flag on the road, named under it.
+  if (job.stop) {
+    const sx = x(job.stop.at), sy = y(job.stop.at);
+    const name = job.stop.name.replace(/^the /, '');
+    const label = `${name[0]?.toUpperCase() ?? ''}${name.slice(1)}`;
+    const mark = document.createElementNS(svg.namespaceURI, 'g');
+    mark.innerHTML = `<line x1="${sx}" y1="${sy}" x2="${sx}" y2="${sy - 34}" stroke="#211d37" stroke-width="3"/><path d="M${sx} ${sy - 34} h22 l-6 7 6 7 h-22z" fill="#8ebbd2" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${sy + 30}" text-anchor="middle" font-size="${narrow ? 18 : 15}" fill="#211d37">${label}</text>`;
+    svg.append(mark);
+    taken.push({ x0: sx - 4, x1: sx + 26, y0: sy - 38, y1: sy });
   }
   // The phone view is drawn at about two thirds of its size: larger signs keep their words readable.
   const k = narrow ? 1.25 : 1;

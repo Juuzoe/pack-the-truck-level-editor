@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { balanceStore } from './store.ts';
 import { memoryStore } from '../web/memory.ts';
+import { BOARD_SEASON } from '../../shared/team-balance.ts';
 
 void test('different committed balances cannot read or replace each other’s scores or stats', async () => {
   const raw = memoryStore(), first = balanceStore(raw, 'first'), second = balanceStore(raw, 'second');
@@ -19,4 +20,10 @@ void test('different committed balances cannot read or replace each other’s sc
 });
 void test('the unchanged original balance keeps the existing scoreboard namespace', () => {
   const raw = memoryStore(); assert.equal(balanceStore(raw, 'standard'), raw);
+});
+void test('the boards stay in their frozen season, not in the current balance revision', async () => {
+  const raw = memoryStore();
+  await balanceStore(raw).zAdd('board', 'driver', 300);
+  assert.equal(await raw.zScore(`balance:${BOARD_SEASON}:board`, 'driver'), 300);
+  assert.match(BOARD_SEASON, /^[0-9a-f]{8}$/);
 });

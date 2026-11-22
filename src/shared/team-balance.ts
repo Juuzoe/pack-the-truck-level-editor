@@ -84,3 +84,11 @@ export function balanceFingerprint(value: unknown): string {
   return (hash >>> 0).toString(16);
 }
 export const BALANCE_REVISION = Object.keys(TEAM_BALANCE.items).length || Object.keys(TEAM_BALANCE.levels).length || Object.keys(TEAM_BALANCE.glue).length ? balanceFingerprint(TEAM_BALANCE) : 'standard';
+/**
+ * Where the leaderboards, stats, replays and personal bests are kept. Until 22 November 2026
+ * this was the balance revision, so every tuning commit started every board again; the boards
+ * are now frozen in the namespace they had then, and tuning a piece or a delivery keeps them.
+ * Change it on purpose to start every board afresh. The balance revision still makes a game
+ * built for older tuning reload before it saves a score.
+ */
+export const BOARD_SEASON = '3a25de0b';

@@ -1,9 +1,9 @@
 import { requestExpandedMode } from '@devvit/web/client';
 import { handleOf, type Daily } from '../shared/api';
 import { DAY_MS, currentStreak, dailyLevel, dayOf } from '../shared/daily';
-import { JOBS, describeJob, jobAt } from '../shared/levels';
+import { CLASSIC_COUNT, describeJob, jobAt } from '../shared/levels';
 import { fetchDaily } from './truck/api';
-import { localStreak } from './truck/storage';
+import { localStreak, requestOpeningLevel } from './truck/storage';
 
 function fill(id: string, text: string): void {
   const node = document.getElementById(id);
@@ -12,7 +12,8 @@ function fill(id: string, text: string): void {
   node.hidden = !text;
 }
 
-fill('delivery-count', String(JOBS.length));
+// The delivery of the day comes from the classic deliveries only.
+fill('delivery-count', String(CLASSIC_COUNT));
 
 /** The player's streak, and whether today's truck is already packed. */
 function showStreak(count: number, played: boolean): void {
@@ -67,6 +68,14 @@ showDay(dayOf(Date.now()));
 // In the Reddit post the game opens as the post's full-screen view. Anywhere else the button is
 // an ordinary link to the game page.
 document.getElementById('start')?.addEventListener('click', (e) => {
+  if (!('devvit' in globalThis)) return;
+  e.preventDefault();
+  requestExpandedMode(e, 'game');
+});
+
+// The new levels open the same game, which then starts on the first of them.
+document.getElementById('new-levels')?.addEventListener('click', (e) => {
+  requestOpeningLevel(CLASSIC_COUNT);
   if (!('devvit' in globalThis)) return;
   e.preventDefault();
   requestExpandedMode(e, 'game');

@@ -1,11 +1,13 @@
 import * as Phaser from 'phaser';
 import { dailyLevel, dayOf } from '../../shared/daily';
-import { levelIndex } from '../../shared/levels';
+import { levelIndex, stepLevel } from '../../shared/levels';
 import { bindMatter, type Vec } from './core';
 import { bedFor, createDelivery, moveLoad, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
 import * as hud from './hud';
 import { closeLeaderboard } from './leaderboard';
+import { openLevelsMenu } from './levels-menu';
 import { Painter } from './painter';
+import { takeOpeningLevel } from './storage';
 
 /** The play area in game units (the prototype's 1000×680 desktop or 600×810 phone layout) and the pixel ratio. */
 export type View = { W: number; H: number; dpr: number };
@@ -96,8 +98,9 @@ export class TruckScene extends Phaser.Scene {
   create(data: SceneData): void {
     this.built = { ...this.view };
     const { W, H, dpr } = this.built;
-    // The game opens on the delivery of the day, the one the home screen shows.
-    this.level = levelIndex(data.level ?? dailyLevel(dayOf(Date.now())));
+    // The game opens on the delivery of the day, the one the home screen shows, unless the home
+    // screen's New levels link asked for one.
+    this.level = levelIndex(data.level ?? takeOpeningLevel() ?? dailyLevel(dayOf(Date.now())));
     this.acc = 0;
     closeLeaderboard();
 
@@ -175,9 +178,11 @@ export class TruckScene extends Phaser.Scene {
     this.fit();
     hud.bindNav({
       restart: () => restart(this.level),
-      prev: () => restart(this.level - 1),
-      next: () => restart(this.level + 1),
+      // The arrows go round the set this level is in: the classic deliveries or the new levels.
+      prev: () => restart(stepLevel(this.level, -1)),
+      next: () => restart(stepLevel(this.level, 1)),
       leaderboard: () => this.delivery.showLeaderboard(),
+      levels: () => openLevelsMenu(this.level, (level) => restart(level)),
     });
 
     const canvas = this.game.canvas;

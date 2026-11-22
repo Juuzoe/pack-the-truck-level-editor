@@ -1,4 +1,4 @@
-import { BALANCE_REVISION } from '../../shared/team-balance.ts';
+import { BOARD_SEASON } from '../../shared/team-balance.ts';
 
 /** One member of a sorted set and its score. */
 export type Ranked = { member: string; score: number };
@@ -26,8 +26,11 @@ export type Store = {
   expire(key: string, seconds: number): Promise<void>;
 };
 
-/** All score-related data follows the committed rules. Account names keep their existing store. */
-export function balanceStore(store: Store, revision = BALANCE_REVISION): Store {
+/**
+ * All score-related data lives in the boards' season (see BOARD_SEASON), which no longer
+ * changes with the balance. Account names keep their existing store.
+ */
+export function balanceStore(store: Store, revision = BOARD_SEASON): Store {
   if (revision === 'standard') return store;
   const key = (name: string) => 'balance:' + revision + ':' + name;
   return {

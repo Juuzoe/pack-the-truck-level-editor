@@ -1,5 +1,5 @@
 import { createTeamControls, LEVEL_DRAFT_KEY } from './team-editor';
-import { BALANCE_REVISION, parseTeamBalance } from '../../shared/team-balance';
+import { BALANCE_REVISION, BOARD_SEASON, parseTeamBalance } from '../../shared/team-balance';
 import { getPreviewLevels, hasPreviewLevels, setPreviewLevels } from '../../shared/levels';
 const GEL_KEY = 'pack-the-truck:grip-gel:v1' + (BALANCE_REVISION === 'standard' ? '' : ':' + BALANCE_REVISION);
 try {
@@ -70,7 +70,8 @@ const fingerprint = (text: string): string => {
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 };
-export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig, levels: getPreviewLevels() })) : BALANCE_REVISION);
+/** Where this browser's bests are kept: a custom run's own place, or the boards' season. */
+export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig, levels: getPreviewLevels() })) : BOARD_SEASON);
 
 /** The animals in the catalogue, for the one checkbox that makes them all invulnerable. */
 const ANIMAL_IDS = [...ITEM_CATALOG].filter(([, d]) => ANIMALS.has(d.shape)).map(([id]) => id);

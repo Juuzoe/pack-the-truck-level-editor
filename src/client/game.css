@@ -1771,6 +1771,87 @@ dialog .muted {
   background: var(--sun-hover);
 }
 
+/* The New levels button: the sun's yellow, since that is where the new deliveries are. */
+#levels-open {
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+#levels-open:hover {
+  background: var(--sun-hover);
+}
+
+/* New levels: a paper card like the leaderboard, one sticker button per level. */
+.levels-menu {
+  width: min(560px, calc(100vw - 16px));
+  color-scheme: light;
+  overflow-y: auto;
+}
+
+.levels-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px 6px;
+  display: grid;
+  gap: 8px;
+}
+
+.levels-list button {
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 12px;
+  text-align: left;
+  background: #fff;
+  color: var(--ink);
+}
+
+.levels-list button:hover {
+  background: var(--paper-dim);
+}
+
+.levels-list button[aria-current='true'] {
+  background: var(--sun);
+}
+
+.levels-list .num {
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.levels-list .what {
+  display: grid;
+  min-width: 0;
+}
+
+.levels-list .what small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.levels-list .best {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.levels-actions {
+  display: flex;
+  padding: 6px 14px 14px;
+}
+
+.levels-actions button {
+  flex: 1;
+}
+
 @keyframes card-pop {
   0% {
     opacity: 0;

@@ -243,6 +243,25 @@ h1 span {
   color: var(--ink-soft);
 }
 
+/* The way into the new levels: a quiet second button under the day's one. */
+.docket-new {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.docket-new:focus-visible {
+  outline: 3px solid var(--focus-on-paper);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
 /* The player's streak, right above the button it asks them to press. */
 .docket-streak {
   margin-top: 8px;
@@ -349,7 +368,8 @@ h1 span {
 
   .pitch,
   .docket-meta,
-  .docket-board {
+  .docket-board,
+  .docket-new {
     display: none;
   }
 

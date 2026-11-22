@@ -16,6 +16,25 @@ export type CargoDef = {
   pet?: string;
   /** The optional bonus crate, worth BONUS_POINTS and not part of the required load. */
   bonus?: boolean;
+  /** Points for one piece on this delivery, in place of the value its size gives (an antique). */
+  worth?: number;
+};
+
+/**
+ * A stop on the way to the depot. The truck pulls in, and the pieces for the stop that are
+ * within reach of the open back are unloaded; one further in rides on and misses it.
+ */
+export type Stop = {
+  /** Where the truck stops, in route units. */
+  at: number;
+  /** The stop in a sentence: "the post office". */
+  name: string;
+  /** Its sign by the road and over the unloading strip, an in-world sign: "POST OFFICE". */
+  sign: string;
+  /** The kinds of piece unloaded here. Every piece of these kinds is for this stop. */
+  pieces: readonly string[];
+  /** How far into the bed the workers reach from the open back, in bed units. */
+  reach: number;
 };
 
 export type Job = {
@@ -34,6 +53,15 @@ export type Job = {
   mission?: Mission;
   /** Glue is supplied only on these deliveries. Testing settings scale this allowance. */
   glue?: number;
+  /** One stop on the way, before the depot. */
+  stop?: Stop;
+  /**
+   * Set on a delivery with more cargo than fits. The player chooses what to take, a piece left
+   * behind scores nothing, and the stars count against these points rather than the whole load.
+   */
+  par?: number;
+  /** A hot day: ice melts on the way, losing condition and dripping. */
+  heat?: boolean;
   cargo: CargoDef[];
 };
 
@@ -41,10 +69,14 @@ export type Job = {
 export type Passenger = { shape: string; label: string; scale: number; mass: number; count?: number };
 
 /**
- * Every piece of kind `piece` must arrive (none broken, none lost). The texts are full
- * sentences, except `chip`, a short status label.
+ * What a delivery asks for on top of the score. `all`, the default: every piece of kind
+ * `piece` arrives (none broken, none lost). `stop`: every piece for the stop is unloaded
+ * there. `intact`: nothing in the load breaks. `arrive`: at least `count` pieces of kind
+ * `piece` arrive, or of the whole load without a `piece`. `animals`: every animal arrives.
+ * The texts are full sentences, except `chip`, a short status label.
  */
-export type Mission = { piece: string; goal: string; chip: string; done: string; failed: string };
+export type MissionKind = 'all' | 'stop' | 'intact' | 'arrive' | 'animals';
+export type Mission = { kind?: MissionKind; piece?: string; count?: number; goal: string; chip: string; done: string; failed: string };
 
 const item = (id: string, shape: string, name: string, single: string, limit: number, scale: number, mass: number): CargoDef => ({
   id,
@@ -64,6 +96,11 @@ const plant = (n: number, s: number) => item('plant', 'plant', 'Potted plant', '
 const oil = (n: number, s: number) => item('oil', 'oil', 'Oil bottle', 'oil bottle', n, s, 0.06);
 const cake = (s: number) => item('cake', 'cake', 'Wedding cake', 'wedding cake', 1, s, 0.1);
 const aquarium = (s: number) => item('aquarium', 'aquarium', 'Aquarium', 'aquarium', 1, s, 0.35);
+// Pieces of the new levels: they look like their everyday kin, but have ids of their own so a
+// stop or a price can name them without touching the classic deliveries.
+const parcels = (n: number) => item('parcel', 'box', 'Parcels', 'parcel', n, 0.42, 0.04);
+const antiqueLamps = (n: number): CargoDef => ({ ...item('antique_lamp', 'lamp', n > 1 ? 'Antique lamps' : 'Antique lamp', 'antique lamp', n, 0.62, 0.05), worth: 800 });
+const orchids = (n: number): CargoDef => ({ ...item('orchid', 'plant', n > 1 ? 'Rare orchids' : 'Rare orchid', 'rare orchid', n, 0.55, 0.06), worth: 600 });
 
 const FURNITURE = {
   barrel: ['Barrels', 'barrel', 0.18],
@@ -284,6 +321,180 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     special: passenger('cat', 'Cat', 0.7, 0.06),
     cargo: [cartons(4, 0.52), mediums(2, 0.7), suitcases(1, 0.62), lamp(1, 0.65), furniture('armchair', 1, 0.7)],
   },
+  // The new levels, under New levels in the game. They are longer and harder, and each asks
+  // for a choice the classic deliveries don't: a stop on the way where pieces must be within
+  // reach of the open back, more cargo than fits, ice melting in the heat, or a goal of its own.
+  {
+    name: 'Post round',
+    w: 300,
+    h: 160,
+    stop: { at: 2550, name: 'the post office', sign: 'POST OFFICE', pieces: ['parcel'], reach: 95 },
+    mission: {
+      kind: 'stop',
+      goal: 'Mission: hand every parcel over at the post office on the way.',
+      chip: 'Mission: hand over 4 parcels',
+      done: 'Mission complete: every parcel was handed over at the post office.',
+      failed: 'Mission failed: not every parcel was handed over at the post office.',
+    },
+    cargo: [parcels(4), cartons(5, 0.52), mediums(3, 0.72), suitcases(2, 0.62), furniture('bench', 1, 0.7)],
+  },
+  {
+    name: 'Antique fair',
+    w: 250,
+    h: 150,
+    roof: true,
+    par: 3000,
+    mission: {
+      kind: 'intact',
+      goal: 'Mission: nothing may break. The antiques are worth the most and break the easiest.',
+      chip: 'Mission: break nothing',
+      done: 'Mission complete: nothing broke on the way.',
+      failed: 'Mission failed: something broke on the way.',
+    },
+    cargo: [antiqueLamps(2), orchids(2), furniture('wardrobe', 1, 0.75), furniture('armchair', 1, 0.7), mediums(3, 0.72), cartons(6, 0.5), furniture('rug', 2, 0.7)],
+  },
+  {
+    name: 'Vet visit',
+    w: 360,
+    h: 165,
+    light: true,
+    animals: [passenger('rabbit', 'Rabbit', 0.27, 0.035), passenger('cat', 'Cat', 0.7, 0.06), passenger('sheep', 'Sheep', 0.55, 0.7), passenger('tortoise', 'Tortoise', 0.38, 0.12)],
+    stop: { at: 2800, name: 'the vet', sign: 'VET', pieces: ['rabbit', 'cat'], reach: 120 },
+    mission: {
+      kind: 'stop',
+      goal: 'Mission: drop Pip the rabbit and Luna the cat at the vet. Wooly and Shelly ride on to the farm.',
+      chip: 'Mission: drop 2 animals at the vet',
+      done: 'Mission complete: Pip and Luna were dropped at the vet.',
+      failed: 'Mission failed: not every patient was dropped at the vet.',
+    },
+    cargo: [cartons(3, 0.52), suitcases(2, 0.62), furniture('basket', 1, 0.65), furniture('bench', 1, 0.7)],
+  },
+  {
+    name: 'Ice in a heatwave',
+    w: 300,
+    h: 150,
+    glue: 2,
+    heat: true,
+    mission: {
+      kind: 'arrive',
+      piece: 'ice',
+      count: 3,
+      goal: 'Mission: deliver at least three ice cubes. They melt in the heat and slide on anything.',
+      chip: 'Mission: keep 3 ice cubes',
+      done: 'Mission complete: enough ice arrived to cool the party.',
+      failed: 'Mission failed: too little ice arrived.',
+    },
+    cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 4, 0.6, 0.18), cartons(4, 0.5), mediums(2, 0.7), suitcases(2, 0.6), furniture('rug', 1, 0.7), furniture('basket', 1, 0.6)],
+  },
+  {
+    name: 'Bomb squad',
+    w: 320,
+    h: 160,
+    special: passenger('bomb', 'Impact bomb', 0.42, 0.3),
+    stop: { at: 2650, name: 'the range', sign: 'BOMB RANGE', pieces: ['bomb'], reach: 100 },
+    mission: {
+      kind: 'stop',
+      goal: 'Mission: hand the impact bomb to the bomb squad at the range. A hard knock sets it off.',
+      chip: 'Mission: hand over the bomb',
+      done: 'Mission complete: the bomb squad has the bomb.',
+      failed: 'Mission failed: the bomb never reached the bomb squad.',
+    },
+    cargo: [cartons(5, 0.52), furniture('barrel', 3, 0.7), suitcases(3, 0.62), furniture('longcrate', 1, 0.8), mediums(2, 0.7)],
+  },
+  {
+    name: 'Duck pond',
+    w: 300,
+    h: 140,
+    animals: [passenger('duck', 'Duck', 0.45, 0.12), passenger('duckling', 'Duckling', 0.42, 0.02, 4)],
+    stop: { at: 2550, name: 'the pond', sign: 'DUCK POND', pieces: ['duck', 'duckling'], reach: 140 },
+    mission: {
+      kind: 'stop',
+      goal: 'Mission: drop Daisy and all four ducklings at the pond. They follow her everywhere.',
+      chip: 'Mission: drop the duck family',
+      done: 'Mission complete: the whole duck family is at the pond.',
+      failed: 'Mission failed: not all of the duck family got off at the pond.',
+    },
+    cargo: [cartons(4, 0.52), mediums(2, 0.7), furniture('rug', 1, 0.7), furniture('basket', 1, 0.65), plant(1, 0.6)],
+  },
+  {
+    name: 'Museum night',
+    w: 330,
+    h: 190,
+    light: true,
+    mission: {
+      kind: 'intact',
+      goal: 'Mission: nothing may break. The statue is heavy, glass breaks on the first knock, and the wind catches anything tall.',
+      chip: 'Mission: break nothing',
+      done: 'Mission complete: the whole exhibition arrived in one piece.',
+      failed: 'Mission failed: part of the exhibition broke.',
+    },
+    cargo: [item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.58, 60), item('glass', 'glass', 'Glass panels', 'glass panel', 2, 0.75, 0.09), aquarium(0.72), cartons(6, 0.52), mediums(3, 0.7), furniture('rug', 2, 0.7)],
+  },
+  {
+    name: 'Circus convoy',
+    w: 420,
+    h: 190,
+    light: true,
+    animals: [
+      passenger('gorilla', 'Gorilla', 0.75, 1.8),
+      passenger('goose', 'Goose', 0.55, 0.12),
+      passenger('penguin', 'Penguin', 0.35, 0.15),
+      passenger('crocodile', 'Crocodile', 0.85, 3),
+      passenger('sheep', 'Sheep', 0.55, 0.7),
+    ],
+    mission: {
+      kind: 'animals',
+      goal: 'Mission: every circus animal must arrive. Bruno drums on the bumps, and Gus flaps when scared.',
+      chip: 'Mission: keep all 5 animals',
+      done: 'Mission complete: the whole circus arrived.',
+      failed: 'Mission failed: an animal fell out on the way.',
+    },
+    cargo: [furniture('barrel', 2, 0.7), furniture('longcrate', 1, 0.8), cartons(3, 0.52), suitcases(1, 0.62)],
+  },
+  {
+    name: 'Garage sale',
+    w: 340,
+    h: 150,
+    glue: 2,
+    par: 3800,
+    mission: {
+      kind: 'arrive',
+      count: 10,
+      goal: 'Mission: not everything fits, but bring at least ten pieces to the depot.',
+      chip: 'Mission: deliver 10 pieces',
+      done: 'Mission complete: ten pieces or more arrived.',
+      failed: 'Mission failed: fewer than ten pieces arrived.',
+    },
+    cargo: [antiqueLamps(1), orchids(1), furniture('bicycle', 2, 0.6), furniture('bench', 2, 0.65), furniture('armchair', 1, 0.65), furniture('barrel', 3, 0.62), cartons(6, 0.5), mediums(3, 0.7), oil(2, 0.6), furniture('ladder', 1, 0.7)],
+  },
+  {
+    name: 'The grand tour',
+    w: 400,
+    h: 175,
+    light: true,
+    par: 3600,
+    animals: [passenger('sloth', 'Sloth', 0.5, 0.4), passenger('goose', 'Goose', 0.55, 0.12)],
+    stop: { at: 3550, name: 'the post office', sign: 'POST OFFICE', pieces: ['parcel'], reach: 100 },
+    mission: {
+      kind: 'animals',
+      goal: 'Mission: Mo the sloth and Gus the goose must both arrive. Mo throws cargo out when woken.',
+      chip: 'Mission: keep Mo and Gus',
+      done: 'Mission complete: Mo and Gus finished the grand tour.',
+      failed: 'Mission failed: Mo or Gus fell out on the way.',
+    },
+    cargo: [parcels(4), antiqueLamps(1), cartons(8, 0.5), mediums(5, 0.72), suitcases(2, 0.62), furniture('wardrobe', 1, 0.8), furniture('armchair', 1, 0.7), furniture('bicycle', 1, 0.65), furniture('rug', 2, 0.75), furniture('barrel', 2, 0.65), plant(1, 0.6)],
+  },
+];
+
+/**
+ * The classic deliveries: the daily rotation and the first set in the game. Every level after
+ * them is a new level.
+ */
+export const CLASSIC_COUNT = 23;
+export type LevelSet = { id: 'classic' | 'new'; first: number; count: number };
+export const LEVEL_SETS: readonly LevelSet[] = [
+  { id: 'classic', first: 0, count: CLASSIC_COUNT },
+  { id: 'new', first: CLASSIC_COUNT, count: ORIGINAL_JOBS.length - CLASSIC_COUNT },
 ];
 
 
@@ -314,10 +525,13 @@ export function applyLevelBalance(base: Job, patch: LevelBalance | undefined, in
     if ((p.count ?? 1) > 0) job.special = p; else delete job.special;
   }
   if (base.animals) job.animals = base.animals.map(passenger).filter(p => (p.count ?? 1) > 0);
-  if (base.mission && pieces[base.mission.piece]) {
-    const goal = pieces[base.mission.piece]!;
+  // Only an every-piece-of-a-kind mission names its pieces in the sentences, which then follow
+  // a changed quantity.
+  const missionPiece = base.mission && (base.mission.kind ?? 'all') === 'all' ? base.mission.piece : undefined;
+  if (base.mission && missionPiece && pieces[missionPiece]) {
+    const goal = pieces[missionPiece]!;
     if (goal.limit < 1) throw new Error('Keep at least one mission piece in this delivery.');
-    const piece = [...job.cargo, ...passengersOf(job)].find(d => d.id === base.mission!.piece);
+    const piece = [...job.cargo, ...passengersOf(job)].find(d => d.id === missionPiece);
     if (piece && goal.limit !== [...base.cargo, ...passengersOf(base)].find(d => d.id === piece.id)?.limit) {
       job.mission = { ...base.mission, goal: 'Mission: deliver every ' + piece.single + ' in one piece.', chip: 'Mission: keep all ' + goal.limit + ' mission pieces', done: 'Mission complete: every mission piece arrived.', failed: 'Mission failed: a mission piece was lost or broken.' };
     }
@@ -334,6 +548,19 @@ export const JOBS: readonly Job[] = ORIGINAL_JOBS.map((job, index) => applyLevel
 export function levelIndex(index: number): number {
   const n = JOBS.length;
   return ((index % n) + n) % n;
+}
+
+/** The set a level belongs to: the classic deliveries or the new levels. */
+export const setOf = (level: number): LevelSet => {
+  const at = levelIndex(level);
+  return LEVEL_SETS.find((s) => at >= s.first && at < s.first + s.count) ?? LEVEL_SETS[0]!;
+};
+
+/** The level `by` steps on from `level` in its own set, so the last new level leads to the first. */
+export function stepLevel(level: number, by: number): number {
+  const set = setOf(level);
+  const i = levelIndex(level) - set.first + by;
+  return set.first + (((i % set.count) + set.count) % set.count);
 }
 
 export function jobAt(index: number): Job {
@@ -415,5 +642,6 @@ export function describeJob(job: Job): string {
       : one
         ? `${cargo} pieces and ${article} ${one}`
         : `${cargo} pieces`;
-  return `${load}, ${(job.w / 50).toFixed(1)} m bed`;
+  // "20 pieces to choose from, a stop on the way, 6.8 m bed"
+  return `${load}${job.par ? ' to choose from' : ''}${job.stop ? ', a stop on the way' : ''}${job.heat ? ', a hot day' : ''}, ${(job.w / 50).toFixed(1)} m bed`;
 }

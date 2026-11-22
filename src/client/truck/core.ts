@@ -139,6 +139,15 @@ export type Meta = {
   trip?: Trip;
   /** A bit of a broken piece: physical for a moment, never counted as cargo. */
   debris?: boolean;
+  /**
+   * Unloaded at a stop on the way: the step it was taken and where from. It leaves the physics
+   * and counts as delivered; `lost` is set too, so nothing else moves it, but it was not lost.
+   */
+  dropped?: { at: number; x: number; y: number };
+  /** A piece for a stop that was out of reach there: it rides on and scores nothing. */
+  missed?: boolean;
+  /** Ice that has started to drip on a hot day. */
+  dripping?: boolean;
 };
 
 export type Trip = {

@@ -1,4 +1,4 @@
-import { JOBS } from './levels.ts';
+import { CLASSIC_COUNT } from './levels.ts';
 
 /**
  * The delivery of the day. A day is a whole UTC day counted from 1 January 1970, so every
@@ -10,7 +10,8 @@ export const dayOf = (ms: number): number => Math.floor(ms / DAY_MS);
 
 /**
  * The order the deliveries come round in: a fixed shuffle, so neighbouring days get different
- * trucks and every delivery comes up once in each round of `JOBS.length` days.
+ * trucks and every classic delivery comes up once in each round of `CLASSIC_COUNT` days. The
+ * new levels stay out of it, so adding them left every day's truck as it was.
  */
 function shuffled(n: number): number[] {
   const list = Array.from({ length: n }, (_, i) => i);
@@ -31,7 +32,7 @@ function shuffled(n: number): number[] {
   return list;
 }
 
-const ORDER = shuffled(JOBS.length);
+const ORDER = shuffled(CLASSIC_COUNT);
 
 /** The level index of the delivery of the day. */
 export function dailyLevel(day: number): number {

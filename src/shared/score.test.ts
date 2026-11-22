@@ -2,7 +2,7 @@ import { itemBasePoints } from './items.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isLeaderboard } from './api.ts';
-import { JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, totalPieces } from './levels.ts';
+import { CLASSIC_COUNT, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { maxPoints, parseResult, piecePoints, pointsFromRankScore, rankScore } from './score.ts';
 
@@ -12,6 +12,16 @@ void test('level indexes wrap in both directions', () => {
   assert.equal(levelIndex(0), 0);
   assert.equal(levelIndex(JOBS.length), 0);
   assert.equal(levelIndex(-1), JOBS.length - 1);
+});
+
+void test('the arrows go round the classic deliveries and the new levels separately', () => {
+  assert.equal(stepLevel(CLASSIC_COUNT - 1, 1), 0);
+  assert.equal(stepLevel(0, -1), CLASSIC_COUNT - 1);
+  assert.equal(stepLevel(JOBS.length - 1, 1), CLASSIC_COUNT);
+  assert.equal(stepLevel(CLASSIC_COUNT, -1), JOBS.length - 1);
+  assert.equal(setOf(CLASSIC_COUNT).id, 'new');
+  assert.equal(setOf(CLASSIC_COUNT - 1).id, 'classic');
+  assert.equal(JOBS.length - CLASSIC_COUNT, 10);
 });
 
 void test('piece totals include the passenger', () => {
@@ -32,13 +42,29 @@ void test('the original twelve levels keep their place', () => {
 void test('special missions name a piece the job really carries', () => {
   const missions = ORIGINAL_JOBS.filter((j) => j.mission);
   assert.deepEqual(
-    missions.map((j) => j.name),
+    missions.slice(0, 3).map((j) => j.name),
     ['Wedding cake', 'Duck family', 'Fragile aquarium']
   );
   for (const job of missions) {
     const ids = [...job.cargo, ...passengersOf(job)].map((d) => d.id);
-    assert.ok(ids.includes(job.mission?.piece ?? ''), job.name);
+    const kind = job.mission?.kind ?? 'all';
+    // A mission about one kind of piece names one the job carries; a stop mission needs a stop.
+    if (kind === 'all' || job.mission?.piece) assert.ok(ids.includes(job.mission?.piece ?? ''), job.name);
+    if (kind === 'stop') assert.ok(job.stop && job.stop.pieces.every((id) => ids.includes(id)), job.name);
+    if (kind === 'arrive') assert.ok((job.mission?.count ?? 0) >= 1, job.name);
   }
+  // Every new level asks for something of its own.
+  assert.ok(ORIGINAL_JOBS.slice(CLASSIC_COUNT).every((job) => job.mission));
+});
+
+void test('pieces left behind or carried past a stop count only where a delivery has them', () => {
+  const choose = ORIGINAL_JOBS.findIndex((job) => job.par && !job.stop);
+  const plain = 0;
+  const job = JOBS[choose]!;
+  const total = totalPieces(job);
+  assert.equal(parseResult({ level: choose, delivered: 5, broken: 0, lost: 0, points: 0, bonus: 0, missed: total - 5 }).ok, true);
+  assert.equal(parseResult({ level: choose, delivered: 5, broken: 0, lost: 0, points: 0, bonus: 0 }).ok, false);
+  assert.equal(parseResult({ level: plain, delivered: totalPieces(JOBS[plain]!) - 1, broken: 0, lost: 0, points: 0, bonus: 0, missed: 1 }).ok, false);
 });
 
 void test('a family of animals counts every member', () => {

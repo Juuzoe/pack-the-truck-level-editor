@@ -18,7 +18,10 @@ const FOOTPRINT: Record<string, number> = {
 export const ITEM_CATALOG = new Map<string, CargoDef>();
 for (const job of ORIGINAL_JOBS) {
   for (const d of piecesOf(job)) {
-    if (!ITEM_CATALOG.has(d.id)) ITEM_CATALOG.set(d.id, d);
+    if (ITEM_CATALOG.has(d.id)) continue;
+    // A price belongs to the delivery that sets it; the catalogue keeps the size-based value.
+    const { worth: _worth, ...plain } = d;
+    ITEM_CATALOG.set(d.id, plain);
   }
 }
 // Keep every automatic bonus available even if a delivery's required cargo changes.
@@ -67,6 +70,8 @@ export function defaultItemSettings(id: string): ItemSettings { return { ...orig
 export function itemBasePoints(d: CargoDef, settings = defaultItemSettings(d.id)): number {
   if (d.shape === 'glue') return 0;
   if (d.bonus) return Math.round(settings.score * settings.size ** 2);
+  // A priced piece (an antique) is worth its price, whatever its size.
+  if (d.worth !== undefined) return d.worth;
   const standard = ITEM_CATALOG.get(d.id);
   return Math.round(settings.score * (d.scale / (standard?.scale ?? d.scale)) ** 2 * settings.size ** 2);
 }

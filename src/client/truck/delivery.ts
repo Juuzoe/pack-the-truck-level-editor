@@ -19,13 +19,14 @@ import type { Daily, Leaderboard } from '../../shared/api';
 import { currentStreak, dailyLevel, dayOf } from '../../shared/daily';
 import { cleanName } from '../../shared/player';
 import {
-  JOBS,
   called,
   calledCap,
   describeJob,
   jobAt,
   passengersOf,
   piecesOf,
+  setOf,
+  stepLevel,
   totalPieces,
   type CargoDef,
 } from '../../shared/levels';
@@ -82,7 +83,7 @@ import {
 } from './leaderboard';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
-import { ROUTE, createRoad, speedAt } from './road';
+import { createRoad, routeLength, speedAt } from './road';
 import {
   drawBody,
   drawCargo,
@@ -92,7 +93,7 @@ import {
   makeShape,
   shapeIcon,
 } from './shapes';
-import { playFall, playGrumble } from './sound';
+import { playChime, playFall, playGrumble } from './sound';
 import {
   currentWebPlayer,
   localBest,
@@ -105,8 +106,11 @@ import {
 
 export type Phase = 'plan' | 'run' | 'tally' | 'result';
 export type Placement = { id: string; p: Vec; a: number; grip?: boolean };
-/** A recorded ride to play back. `who` is the player's name as shown (u/name on Reddit), or null for your own ride. */
-export type Watch = { replay: Replay; who: string | null; back?: Placement[] };
+/**
+ * A recorded ride to play back. `who` is the player's name as shown (u/name on Reddit), or null
+ * for your own ride. `clip` plays only the steps from `from` to `to`, in slow motion: the crash.
+ */
+export type Watch = { replay: Replay; who: string | null; back?: Placement[]; clip?: { from: number; to: number } };
 
 /** A rectangle in game units, by its edges. */
 export type Bounds = { x0: number; y0: number; x1: number; y1: number };
@@ -174,6 +178,14 @@ const STEP_MS = 1000 / 60;
 /** Where the traffic light's stop line is, in route units. */
 const LIGHT_AT = 1600;
 const LIGHT_CODES = { green: 0, amber: 1, red: 2 } as const;
+/** How long the truck stands at a stop while its pieces are unloaded, in steps. */
+const STOP_WAIT = 110;
+/** How long an unloaded piece takes to be carried off the back, in steps. */
+const HANDOVER = 45;
+/** A crash plays back at this fraction of its speed. */
+const CLIP_SPEED = 0.35;
+/** How much an ice cube melts per step on a hot day, in health out of 100, under cover. */
+const MELT = 0.028;
 /** How long the animals dance before the result card covers the truck. */
 const DANCE_MS = 2000;
 const INK = C.ink;
@@ -273,13 +285,15 @@ type Spill = { x: number; r: number; max: number; kind: SpillKind };
 type Fish = { x: number; y: number; phase: number; color: string };
 /** One passenger's verdict on the ride, out of five stars. */
 type Review = { who: string; stars: number; quote: string };
-type Drop = { x: number; y: number; vx: number; vy: number; life: number };
+type Drop = { x: number; y: number; vx: number; vy: number; life: number; color?: string };
 type Light = {
   state: keyof typeof LIGHT_CODES;
   since: number;
   stoppedAt: number | null;
   done: boolean;
 };
+/** The truck at a stop: before it, braking for it, standing while it is unloaded, then gone. */
+type StopState = { state: 'ahead' | 'braking' | 'unloading' | 'gone'; since: number };
 /** A little cloud of dust where something lands hard. */
 type Puff = {
   x: number;
@@ -374,6 +388,21 @@ export function createDelivery(
   const light: Light | null = job.light
     ? { state: 'green', since: 0, stoppedAt: null, done: false }
     : null;
+  const stop = job.stop ?? null;
+  const stopAt: StopState | null = stop ? { state: 'ahead', since: 0 } : null;
+  /** Whether a piece is for the stop on the way. */
+  const forStop = (b: Body) => !!stop && stop.pieces.includes(meta(b).kind ?? '');
+  /** Pieces unloaded at the stop, in the order they were taken. */
+  const unloaded: Body[] = [];
+  /** Where the depot is, in layout units. */
+  const routeEnd = routeLength(level) * f;
+  /** The set this level is in: the classic deliveries or the new levels. */
+  const set = setOf(level);
+  const newLevel = set.id === 'new';
+  /** On a delivery with more cargo than fits, any load can set off; what stays behind scores nothing. */
+  const choosing = !!job.par;
+  /** Required pieces on board as the drive began. */
+  let loadedAtStart = 0;
   /** The cab's front bumper, relative to the truck's centre. */
   const cabFront = right + 110 * f - ox;
   /**
@@ -436,8 +465,9 @@ export function createDelivery(
     meta(b).animal
       ? 100 - rideOf(b).cut
       : clamp(((meta(b).health ?? 100) / settingsFor(b).maxHealth) * 100, 0, 100);
+  // A piece carried past its stop arrived at the wrong place, so it scores nothing.
   const pointsFor = (b: Body) =>
-    piecePoints(condition(b), meta(b).basePoints ?? 100);
+    meta(b).missed ? 0 : piecePoints(condition(b), meta(b).basePoints ?? 100);
   const requiredMaximum = pieceDefs
     .filter((d) => !d.bonus)
     .reduce(
@@ -510,6 +540,11 @@ export function createDelivery(
   function scoreLabel(P: Painter, b: Body, pop: number): void {
     const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
     const size = (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f;
+    if (meta(b).missed && stop) {
+      P.text('+0', x, y, size, '#f16b62', 'center', INK);
+      P.text(`Missed ${stop.name}`, x, y + 24 * f, 15 * f, '#f16b62', 'center', INK);
+      return;
+    }
     if (meta(b).animal) {
       const ride = rideOf(b);
       const small = 16 * f;
@@ -533,13 +568,18 @@ export function createDelivery(
     P.text('+' + pointsFor(b), x, y, size, scoreColor(b), 'center', INK);
     P.text(Math.round(condition(b)) + '% condition', x, y + 24 * f, 15 * f, scoreColor(b), 'center', INK);
   }
+  /** Points already earned at the stop on the way: the count at the depot starts from them. */
+  const unloadedPoints = () => unloaded.reduce((sum, b) => sum + pointsFor(b), 0);
+  /** What the count is out of: the whole load, or what the player took where not everything fits. */
+  const countOf = () => (choosing ? loadedAtStart : total);
+  /** Required pieces that reached where they were going: the depot, or their stop. */
+  const deliveredOf = (arrived: Body[]) => arrived.filter((b) => required(b) && !meta(b).missed).length + unloaded.filter(required).length;
   function completeScoring(): void {
     if (!scoring || st.phase !== 'tally') return;
     for (const b of scoring.items) meta(b).redeemed = true;
     // Skipping still shows the full count, not where the animation had got to.
-    const all = scoring.items.reduce((sum, b) => sum + pointsFor(b), 0);
-    const pieces = scoring.items.filter(required).length;
-    hud.status('Score ' + all, `Arrived ${pieces} of ${total}`, ...(customRun ? ['Custom settings'] : []));
+    const all = scoring.items.reduce((sum, b) => sum + pointsFor(b), 0) + unloadedPoints();
+    hud.status('Score ' + all, `Arrived ${deliveredOf(scoring.items)} of ${countOf()}`, ...(customRun ? ['Custom settings'] : []));
     finish(scoring.items);
   }
   /**
@@ -564,7 +604,7 @@ export function createDelivery(
       beats,
       start: now,
       index: 0,
-      total: 0,
+      total: unloadedPoints(),
       itemStart: now + Math.max(dance, reducedMotion() ? 0 : 1200),
       awarded: false,
       shown: [],
@@ -572,8 +612,8 @@ export function createDelivery(
     };
     hud.setPacking(false);
     hud.setControls([{ key: 'skip', label: 'Skip scoring', onClick: completeScoring }]);
-    hud.status('Score 0', countedChip(0, items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
-    hud.say('The truck has arrived, and the cargo is being counted.');
+    hud.status('Score ' + scoring.total, countedChip(0, items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
+    hud.say(unloaded.length ? `The truck has arrived. ${unloadedPoints()} points were earned at ${stop?.name ?? 'the stop'}, and the rest of the cargo is being counted.` : 'The truck has arrived, and the cargo is being counted.');
   }
   function drawScoring(P: Painter): void {
     if (!scoring || st.phase !== 'tally') return;
@@ -605,7 +645,9 @@ export function createDelivery(
       if (ride && ride.cut > 0) {
         hud.say(`${ed.calledCap(b)}: “${ride.quote}” ${meta(b).basePoints ?? 100} points, less ${ride.cut}%, makes ${pointsFor(b)}.`);
       }
-      if (!beat.small) {
+      if (meta(b).missed && stop) {
+        hud.say(`${ed.calledCap(b)} missed ${stop.name}, so it earns nothing here.`);
+      } else if (!beat.small) {
         if (!ride || ride.cut === 0) hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
       } else {
         scoring.smallTotal += pointsFor(b);
@@ -656,6 +698,13 @@ export function createDelivery(
       bonusDef ? `The ${bonusDef.name.toLowerCase()}` : 'The bonus'
     );
   };
+  /** What this delivery asks, in one sentence: the first thing a player reads on it. */
+  const briefing = (): string =>
+    stop
+      ? `Load the truck with the pieces for ${stop.name} in the blue strip by the open back, then start the delivery.`
+      : choosing
+        ? 'Not everything fits, so choose what to take, then start the delivery.'
+        : 'Load everything inside the dashed lines, then start the delivery.';
   const replayGrip = () => ({
     pieces: ed.bodies.flatMap((b, i) => (meta(b).gripCoated ? [i] : [])),
     floor: floorGel.map((x) => (x - left) / f),
@@ -669,6 +718,7 @@ export function createDelivery(
       shape: d.shape,
       limit: d.limit,
       note: [
+        stop?.pieces.includes(d.id) ? `For ${stop.name}` : '',
         noteFor(d),
         'Worth ' + itemBasePoints(d, itemSettings(d.id)) + ' points',
       ]
@@ -715,7 +765,7 @@ export function createDelivery(
     }));
 
   hud.reset();
-  hud.level(level, JOBS.length, job.name, describeJob(job));
+  hud.level(level - set.first, set.count, job.name, newLevel ? `New level. ${describeJob(job)}` : describeJob(job));
   hud.hint(hints.join(' '));
 
   const ed = new Editor({
@@ -785,6 +835,8 @@ export function createDelivery(
 
   const required = (b: Body) => !ed.isOptional(b);
   const missionChip = job.mission ? [job.mission.chip] : [];
+  /** How many required pieces are for the stop on the way. */
+  const stopTotal = stop ? pieceDefs.filter((d) => !d.bonus && stop.pieces.includes(d.id)).reduce((n, d) => n + d.limit, 0) : 0;
 
   /**
    * Messages from one physics step, announced together in after() so none is lost. The
@@ -845,6 +897,8 @@ export function createDelivery(
 
   function moodOf(b: Body): number {
     const m = meta(b);
+    // Unloaded at the stop: being carried off the back (8), then gone (9).
+    if (m.dropped) return age - m.dropped.at < HANDOVER ? 8 : 9;
     if (m.runner) return m.runner.landed ? 2 : 1;
     if (m.brain?.state === 'windup') return 5;
     if (m.brain?.state === 'push') return 6;
@@ -897,26 +951,35 @@ export function createDelivery(
       const d = pieceDefs.find((x) => x.id === meta(g).kind);
       return d ? calledCap(d) : 'A piece';
     };
+    // A crash replay starts in the middle: what happened before it is not news.
+    const news = age > (watch.clip?.from ?? 0) + 1;
     ghosts.forEach((g, j) => {
       const m = meta(g);
       const code = a[baseA + j * 4 + 3] ?? 0;
       const wasDead = !!m.dead;
       const wasLost = !!m.lost;
+      const wasDropped = !!m.dropped;
       m.dead = code === 0;
       // The replay tells what happens, as the ride did.
       if (m.dead) {
-        if (!wasDead && age > 1) told.push(`${nameOf(g)} broke.`);
+        if (!wasDead && news) told.push(`${nameOf(g)} broke.`);
         return;
       }
-      const lostNow = Math.floor((code - 1) / 10) === 1 || Math.floor((code - 1) / 10) === 2;
-      if (lostNow && !wasLost && age > 1) told.push(`${nameOf(g)} fell out the back.`);
+      const mood = Math.floor((code - 1) / 10);
+      if (mood >= 8) {
+        if (!wasDropped && news) told.push(`${nameOf(g)} was unloaded at ${stop?.name ?? 'the stop'}.`);
+        m.dropped ??= { at: age, x: 0, y: 0 };
+        m.redeemed = mood === 9;
+      }
+      const lostNow = mood === 1 || mood === 2;
+      if (lostNow && !wasLost && news) told.push(`${nameOf(g)} fell out the back.`);
       const blend = (b[baseB + j * 4 + 3] ?? 0) === 0 ? 0 : t;
       const val = (k: number) => lerp(a[baseA + j * 4 + k] ?? 0, b[baseB + j * 4 + k] ?? 0, blend);
       M.Body.setPosition(g, { x: left + (val(0) / 10) * f, y: oy + (val(1) / 10) * f });
       M.Body.setAngle(g, val(2) / 1000);
-      m.mood = Math.floor((code - 1) / 10);
+      m.mood = mood;
       m.fear = ((code - 1) % 10) / 9;
-      m.lost = m.mood === 1 || m.mood === 2;
+      m.lost = mood === 1 || mood === 2 || mood >= 8;
       m.animalTime = age;
     });
     if (told.length) hud.say(told.join(' '));
@@ -927,17 +990,19 @@ export function createDelivery(
     st.sim = false;
     st.phase = 'result';
     hud.setControls([]);
+    const clip = watch?.clip;
     // The last recorded frame can stop just short of the line: the ride is over, so say so.
-    hud.status('Replay', 'Route 100%', ...missionChip);
+    if (!clip) hud.status('Replay', 'Route 100%', ...missionChip);
     const now = performance.now();
-    const dancers = ghosts.filter((g) => meta(g).animal && !meta(g).dead && !meta(g).lost);
+    // A crash replay stops in the middle of the road, where nobody dances.
+    const dancers = clip ? [] : ghosts.filter((g) => meta(g).animal && !meta(g).dead && !meta(g).lost);
     dancers.forEach((g, i) => (meta(g).dancing = now + i * 140));
-    const who = watch?.who ? `${watch.who}'s ride` : 'Your ride';
+    const who = clip ? 'The crash replay' : watch?.who ? `${watch.who}'s ride` : 'Your ride';
     hud.say(`${who} is over.`);
     window.setTimeout(
       () => {
         if (disposed || !watch) return;
-        hud.showMessageCard(`${who} is over`, 'Watch it again, or go back to packing your own truck.', [
+        hud.showMessageCard(`${who} is over`, clip ? 'Watch it again, or go back to packing and try to keep the load on board this time.' : 'Watch it again, or go back to packing your own truck.', [
           { key: 'again', label: 'Watch again', primary: true, onClick: () => env.restart(level, undefined, watch) },
           { key: 'back', label: 'Back to packing', onClick: () => env.restart(level, watch.back) },
           { key: 'board', label: 'Leaderboard', onClick: showBoard },
@@ -1018,9 +1083,11 @@ export function createDelivery(
       return;
     }
     if (st.phase === 'tally' || st.phase === 'result') return;
-    const route = Math.min(100, Math.round((travel / (ROUTE * f)) * 100));
+    const route = Math.min(100, Math.round((travel / routeEnd) * 100));
     const paused = st.phase === 'run' && !st.sim;
-    const counts = watching ? [] : [`Lost ${lost}`, `Broken ${broken}`];
+    // Once the truck has pulled in at the stop, how much of its load was handed over.
+    const handed = stopAt && stopAt.state !== 'ahead' && stopAt.state !== 'braking' && !watching ? [`Unloaded ${unloaded.filter(required).length} of ${stopTotal}`] : [];
+    const counts = watching ? [] : [`Lost ${lost}`, `Broken ${broken}`, ...handed];
     hud.status(...(watching ? ['Replay'] : []), `Route ${route}%`, ...counts, ...(paused ? ['Paused'] : []), ...missionChip);
   }
 
@@ -1133,7 +1200,9 @@ export function createDelivery(
         optional: pieceDefs.filter((d) => d.bonus && d.shape !== 'glue' && !(fill && inTruck.has(d.id))),
         walls,
         bed,
-        ...(job.mission ? { precious: job.mission.piece } : {}),
+        ...(job.mission?.piece ? { precious: job.mission.piece } : {}),
+        ...(stop ? { stop: { pieces: stop.pieces, reach: stop.reach } } : {}),
+        ...(choosing ? { choose: true } : {}),
       };
     };
     /** Puts a saved load back exactly, glue included, with the animals standing still. */
@@ -1158,8 +1227,15 @@ export function createDelivery(
      * most: on board (one that falls off goes back to the cargo list) and under the load
      * limit. Then the ones fully settled.
      */
+    // A piece for the stop only counts as packed within the workers' reach there.
+    const reachable = (b: Body) => !stop || !forStop(b) || b.bounds.min.x <= left + stop.reach * f;
     const rate = () => {
-      const settled = ed.bodies.filter((b) => required(b) && settledIn(b)).length;
+      // Where not everything fits, a layout is as good as the points it carries.
+      if (choosing) {
+        const value = ed.bodies.filter((b) => required(b) && settledIn(b) && reachable(b)).reduce((sum, b) => sum + (meta(b).basePoints ?? 100), 0);
+        return { value, done: false };
+      }
+      const settled = ed.bodies.filter((b) => required(b) && settledIn(b) && reachable(b)).length;
       const aboard = ed.bodies.filter((b) => required(b) && !fellOff(b) && b.bounds.min.y >= oy - ch - 3 * f).length;
       return { value: aboard * 100 + settled, done: settled === total };
     };
@@ -1218,7 +1294,8 @@ export function createDelivery(
     }
     planControls();
     let best = search(fill);
-    if (fill && !fits(best)) {
+    // Where not everything fits, the pieces the player chose stay, and Auto-pack only adds to them.
+    if (fill && !fits(best) && !choosing) {
       fill = false;
       floorGel.length = 0;
       gelUsed = 0;
@@ -1238,26 +1315,37 @@ export function createDelivery(
     }
     // An optional bonus that didn't settle inside the bed (perched above the load limit, say)
     // would stop the delivery from starting: it goes back to the cargo list instead.
-    const loose = ed.bodies.filter((b) => !required(b) && !settledIn(b));
+    // Where not everything fits, so does any piece that didn't settle: it stays at the warehouse.
+    const loose = ed.bodies.filter((b) => (!required(b) || choosing) && !settledIn(b));
     for (const b of loose) ed.returnItem(b);
     if (loose.length) for (let i = 0; i < 30; i++) world.step(STEP_MS);
     update();
     const allIn = loadedRequired() === total && ed.bodies.filter(required).filter(settledIn).length === total;
-    hud.say(
-      !allIn
-        ? "Auto-pack couldn't fit everything. Rotate pieces into the gaps."
-        : repacked
-          ? "The rest didn't fit around your pieces, so Auto-pack repacked the whole truck. Check the stack, then start the delivery."
-          : tryFill
-            ? 'Auto-pack added the rest around your pieces. Check the stack, then start the delivery.'
-            : 'Everything is in. Check the stack, then start the delivery.'
-    );
+    const outOfReach = ed.bodies.some((b) => required(b) && !reachable(b));
+    const said =
+      outOfReach && stop
+        ? `Auto-pack couldn't fit every piece for ${stop.name} in the blue strip. Move them there before you drive.`
+        : choosing
+          ? `Auto-pack loaded ${inWords(loadedRequired())} of the ${total} pieces, those worth the most for their room. The rest stay at the warehouse. Check the stack, then start the delivery.`
+          : !allIn
+            ? "Auto-pack couldn't fit everything. Rotate pieces into the gaps."
+            : repacked
+              ? "The rest didn't fit around your pieces, so Auto-pack repacked the whole truck. Check the stack, then start the delivery."
+              : tryFill
+                ? 'Auto-pack added the rest around your pieces. Check the stack, then start the delivery.'
+                : 'Everything is in. Check the stack, then start the delivery.';
+    hud.say(said);
   }
 
   function start(): void {
     if (st.phase !== 'plan' || watching) return;
     const missing = total - loadedRequired();
-    if (missing > 0) {
+    // Where not everything fits, any load can set off, but not an empty truck.
+    if (choosing && loadedRequired() === 0) {
+      hud.say('The truck is empty. Load at least one piece before you drive.');
+      return;
+    }
+    if (missing > 0 && !choosing) {
       hud.say(missing === 1 ? 'One piece is still to load. Place it or use Auto-pack.' : `${missing} pieces are still to load. Place them or use Auto-pack.`);
       return;
     }
@@ -1314,6 +1402,7 @@ export function createDelivery(
       b.restitution = clamp(lerp(0.28, 0.03, m.heft ?? 0.5) + settingsFor(b).bounce - 0.06, 0, 1);
     }
     recordIds = ed.bodies.map((b) => meta(b).kind ?? '');
+    loadedAtStart = ed.bodies.filter(required).length;
     beginDrive();
     trip.wantBefore = true;
     hud.say('The truck is on the road. Watch the bumps.');
@@ -1406,7 +1495,7 @@ export function createDelivery(
    */
   function reviews(): Review[] {
     const out: Review[] = [];
-    const lostOf = (id: string) => ed.bodies.filter((b) => meta(b).kind === id && meta(b).lost).length;
+    const lostOf = (id: string) => ed.bodies.filter((b) => meta(b).kind === id && meta(b).lost && !meta(b).dropped).length;
     for (const d of passengers) {
       if (d.shape === 'bomb') continue;
       const bodies = ed.bodies.filter((b) => meta(b).kind === d.id);
@@ -1420,7 +1509,11 @@ export function createDelivery(
       const who = group ? `The ${d.name.toLowerCase()}` : calledCap(d);
       const say = (stars: number, quote: string) => out.push({ who, stars, quote });
       const heavy = heftOf(d.mass) > 0.4;
-      if (d.id === 'duck' && gone > 0) say(1, 'I fell out and had to waddle after the truck, with my ducklings watching. Quack.');
+      const handedOver = bodies.length > 0 && bodies.every((b) => meta(b).dropped);
+      const rodePast = bodies.some((b) => meta(b).missed);
+      if (handedOver && stop) say(5, `Dropped off right at ${stop.name}, as promised.`);
+      else if (rodePast && stop && gone === 0) say(1, `I was meant to get off at ${stop.name}, and nobody could reach me.`);
+      else if (d.id === 'duck' && gone > 0) say(1, 'I fell out and had to waddle after the truck, with my ducklings watching. Quack.');
       else if (d.id === 'duck' && lostOf('duckling') > 0) say(1, 'I counted my ducklings at the door and came up short. Quack.');
       else if (group && gone > 0) {
         const count = ['One', 'Two', 'Three', 'Four', 'Five'][gone - 1] ?? String(gone);
@@ -1446,6 +1539,19 @@ export function createDelivery(
     const row = losses.get(id) ?? { id, lost: 0, broken: 0 };
     row[kind]++;
     losses.set(id, row);
+    noteCrash(b);
+  }
+
+  /**
+   * The worst moment of the ride, for the crash replay: the stretch of two seconds in which the
+   * most was lost or broken, an animal counting double.
+   */
+  let crash: { at: number; value: number } | null = null;
+  let burst: { at: number; value: number } | null = null;
+  function noteCrash(b: Body): void {
+    const value = (meta(b).basePoints ?? 100) * (meta(b).animal ? 2 : 1);
+    burst = burst && age - burst.at < 120 ? { at: burst.at, value: burst.value + value } : { at: age, value };
+    if (!crash || burst.value > crash.value) crash = { ...burst };
   }
 
   function finish(arrived: Body[]): void {
@@ -1463,47 +1569,73 @@ export function createDelivery(
     const crate = arrived.find((b) => !required(b));
     const bonus = crate ? pointsFor(crate) : 0;
     const points =
-      pieces.reduce((s, b) => s + pointsFor(b), 0) + bonus;
-    const result: DeliveryResult = { level, delivered: pieces.length, broken, lost, points, bonus, losses: [...losses.values()] };
+      pieces.reduce((s, b) => s + pointsFor(b), 0) + unloadedPoints() + bonus;
+    // Delivered means where it was going: the depot, or the stop on the way. A piece carried
+    // past its stop, or left at the warehouse, is missed.
+    const delivered = [...pieces.filter((b) => !meta(b).missed), ...unloaded.filter(required)];
+    const pastStop = pieces.filter((b) => meta(b).missed).length;
+    const stayed = total - loadedAtStart;
+    const missed = pastStop + stayed;
+    const result: DeliveryResult = { level, delivered: delivered.length, broken, lost, points, bonus, losses: [...losses.values()], ...(missed ? { missed } : {}) };
     const previous = localBest(level);
-    const improved = recordLocalBest(level, { points, delivered: pieces.length });
+    const improved = recordLocalBest(level, { points, delivered: delivered.length });
     // Any finished run of the delivery of the day keeps the streak going, whatever arrived.
     if (daily !== null && !customRun) recordLocalDaily(daily);
 
-    const perfect = pieces.length === total;
-    const title = perfect ? `All ${total} pieces arrived` : `${pieces.length} of ${total} pieces arrived`;
+    const perfect = delivered.length === countOf();
+    const title = choosing
+      ? perfect ? `All ${countOf()} pieces you took arrived` : `${delivered.length} of the ${countOf()} pieces you took arrived`
+      : perfect ? `All ${total} pieces arrived` : `${delivered.length} of ${total} pieces arrived`;
     const parts = [
       lost ? `${inWords(lost)} ${lost === 1 ? 'piece' : 'pieces'} fell out` : '',
       broken ? (lost ? `${inWords(broken)} broke` : `${inWords(broken)} ${broken === 1 ? 'piece' : 'pieces'} broke`) : '',
+      pastStop && stop ? `${inWords(pastStop)} missed ${stop.name}` : '',
     ]
       .filter(Boolean)
-      .join(' and ');
+      .reduce((said, part, i, all) => (i === 0 ? part : `${said}${i === all.length - 1 ? ' and ' : ', '}${part}`), '');
+    const stayedLine = stayed ? ` You left ${inWords(stayed)} ${stayed === 1 ? 'piece' : 'pieces'} at the warehouse.` : '';
     const bonusLine = crate
       ? ` ${ed.calledCap(crate)} made it, worth ${bonus} points.`
       : recordIds.some(id => pieceDefs.some(d => d.id === id && d.bonus))
         ? " The bonus didn't make it."
         : '';
-    const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + bonusLine;
+    const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + stayedLine + bonusLine;
     // One short tip for what went wrong. The fragile advice only where the job carries something fragile.
     const hasFragile = job.cargo.some((d) => itemSettings(d.id).fragile);
     const tip = perfect
       ? ''
-      : lost
-        ? ' Keep stacks low.'
-        : hasFragile && passengers.some((p) => p.shape !== 'bomb')
-          ? ` Keep fragile pieces away from ${passengers.length > 1 ? 'the animals' : 'the animal'}.`
-          : hasFragile
-            ? ' Put nothing on fragile pieces.'
-            : ' Put heavy pieces by the cab.';
-    // A special mission is all or nothing: every piece of its kind must arrive.
+      : pastStop && stop
+        ? ` Put the pieces for ${stop.name} in the blue strip by the open back.`
+        : lost
+          ? ' Keep stacks low.'
+          : hasFragile && passengers.some((p) => p.shape !== 'bomb')
+            ? ` Keep fragile pieces away from ${passengers.length > 1 ? 'the animals' : 'the animal'}.`
+            : hasFragile
+              ? ' Put nothing on fragile pieces.'
+              : ' Put heavy pieces by the cab.';
+    // A special mission is all or nothing.
     const mission = job.mission;
-    const missionDef = mission ? pieceDefs.find((d) => d.id === mission.piece) : undefined;
-    const missionDone = !!missionDef && pieces.filter((b) => meta(b).kind === missionDef.id).length === missionDef.limit;
+    const kind = mission?.kind ?? 'all';
+    const ofKind = (id: string) => delivered.filter((b) => meta(b).kind === id).length;
+    const missionDef = mission?.piece ? pieceDefs.find((d) => d.id === mission.piece) : undefined;
+    const missionDone = !mission
+      ? false
+      : kind === 'all'
+        ? !!missionDef && ofKind(missionDef.id) === missionDef.limit
+        : kind === 'stop'
+          ? unloaded.filter(required).length === stopTotal
+          : kind === 'intact'
+            ? broken === 0
+            : kind === 'arrive'
+              ? (mission.piece ? ofKind(mission.piece) : delivered.length) >= (mission.count ?? 1)
+              : passengers.filter((p) => p.shape !== 'bomb').every((p) => ofKind(p.id) === p.limit);
     const missionView = mission ? { done: missionDone, text: missionDone ? mission.done : mission.failed } : undefined;
     hud.say(`${title}. ${missionView ? `${missionView.text} ` : ''}${detail}`);
-    // Stars rate the required load only, so three are possible without the bonus crate.
+    // Stars rate the required load only, so three are possible without the bonus crate. Where
+    // not everything fits, they rate it against what a well-chosen load scores.
     // A failed mission caps them at one.
-    const share = (points - bonus) / Math.max(1, requiredMaximum);
+    const starScale = job.par ?? requiredMaximum;
+    const share = (points - bonus) / Math.max(1, starScale);
     const STAR_AT = [0.35, 0.65, 0.9];
     const earned = STAR_AT.filter((at) => share >= at).length;
     // A completed mission is worth at least one star; a failed one at most one.
@@ -1512,7 +1644,7 @@ export function createDelivery(
     // Say how far off the next star is, counted without the bonus as the stars are.
     // What was lost and broken is listed under the photos.
     const next = STAR_AT[earned];
-    const gap = next === undefined ? 0 : Math.max(1, Math.ceil(next * requiredMaximum) - (points - bonus));
+    const gap = next === undefined ? 0 : Math.max(1, Math.ceil(next * starScale) - (points - bonus));
     const starLine =
       next !== undefined && stars === earned
         ? ` ${['One star', 'A second star', 'A third star'][earned]} is ${gap} ${gap === 1 ? 'point' : 'points'} away.`
@@ -1526,8 +1658,9 @@ export function createDelivery(
         stars,
         ...(missionView ? { mission: missionView } : {}),
         reviews: reviews(),
-        score: { points, max: maximum },
-        points: `${points} of ${maximum}`,
+        // Where not everything fits, the whole load can't be had: the score is out of the par.
+        score: { points, max: job.par ?? maximum },
+        points: `${points} of ${job.par ?? maximum}`,
         best: String(Math.max(points, previous?.points ?? 0)),
         note: improved && previous ? 'That’s a new personal best.' : '',
         stats: localLines,
@@ -1577,7 +1710,7 @@ export function createDelivery(
     const groups = new Map<string, { how: string; b: Body; n: number }>();
     for (const b of ed.bodies) {
       const m = meta(b);
-      if (m.animal || (!m.lost && !m.dead)) continue;
+      if (m.animal || m.dropped || (!m.lost && !m.dead)) continue;
       const how = m.bomb && m.dead ? 'went off' : m.dead ? (m.lost ? 'smashed on the road' : 'broke') : 'fell out';
       const key = `${how}:${m.kind ?? ''}`;
       const group = groups.get(key);
@@ -1597,22 +1730,26 @@ export function createDelivery(
     if (disposed || watching || st.phase !== 'result') return;
     // Each lost animal stands to the side, cross, under a rain cloud.
     const animals = ed.bodies
-      .filter((b) => meta(b).animal && meta(b).lost)
+      .filter((b) => meta(b).animal && meta(b).lost && !meta(b).dropped)
       .map((b) => ({ name: ed.calledCap(b), art: lostPortrait(meta(b).shape ?? '') }));
     hud.showTrip({ before: trip.before, after: trip.after, animals, losses: lossLines() });
   }
 
   /**
    * A red Leaderboard and a yellow Try again, which takes the focus, share the top row; a blue
-   * Next delivery runs across the bottom. After the last delivery the next one is the first
-   * again, and the button says so. Today's delivery is on the home screen.
+   * Next delivery runs across the bottom. After the last delivery of a set the next one is the
+   * set's first again, and the button says so. Today's delivery is on the home screen. After a
+   * crash, Watch the crash plays its worst few seconds again in slow motion.
    */
   function resultActions(): hud.Control[] {
-    const last = level === JOBS.length - 1;
+    const last = level === set.first + set.count - 1;
+    const replay = myReplay;
+    const clip = crash && replay ? { from: Math.max(0, crash.at - 110), to: crash.at + 70 } : null;
     return [
       { key: 'board', label: 'Leaderboard', onClick: showBoard },
       { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
-      { key: 'next', label: last ? 'Back to delivery 1' : 'Next delivery', onClick: () => env.restart(level + 1) },
+      ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
+      { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : 'Back to delivery 1') : newLevel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)) },
     ];
   }
 
@@ -2236,6 +2373,8 @@ export function createDelivery(
     // shove tipped tall stacks straight out of the open back before the first bump.
     const t = Math.min(1, age / 150);
     const cruise = speedAt(travel / f, level) * f * t * t * (3 - 2 * t);
+    const atStop = stopSpeed(cruise);
+    if (atStop !== null) return atStop;
     if (!light) return cruise;
     const toLine = LIGHT_AT * f - (travel + cabFront);
     const set = (s: Light['state']) => {
@@ -2266,6 +2405,131 @@ export function createDelivery(
     if (light.state === 'amber') return Math.max(0, speed - 0.02 * f);
     if (light.done) return Math.min(cruise, speed + 0.075 * f);
     return cruise;
+  }
+
+  /**
+   * The truck's speed around the stop on the way, or null away from it. It brakes in good time,
+   * as a driver pulling in does (not hard, as for the red light), stands while the pieces for
+   * the stop are unloaded, then pulls away gently.
+   */
+  function stopSpeed(cruise: number): number | null {
+    if (!stop || !stopAt) return null;
+    const toLine = stop.at * f - (travel + cabFront);
+    if (stopAt.state === 'ahead') {
+      if (toLine > 260 * f) return null;
+      stopAt.state = 'braking';
+      stopAt.since = age;
+      announce(`The truck is pulling in at ${stop.name}.`);
+    }
+    if (stopAt.state === 'braking') {
+      if (speed <= 0.05 * f) {
+        stopAt.state = 'unloading';
+        stopAt.since = age;
+        unload();
+        return 0;
+      }
+      const need = (speed * speed) / (2 * Math.max(3 * f, toLine));
+      return Math.max(0, speed - clamp(need, 0.02 * f, 0.09 * f));
+    }
+    if (stopAt.state === 'unloading') {
+      if (age - stopAt.since < STOP_WAIT) return 0;
+      stopAt.state = 'gone';
+      stopAt.since = age;
+      announce('The truck sets off for the depot.');
+    }
+    return speed < cruise - 0.01 * f ? Math.min(cruise, speed + 0.03 * f) : null;
+  }
+
+  /**
+   * At the stop: each piece for it that the workers can reach from the open back is carried
+   * off and counts as delivered there. One further in rides on, missing the stop. Taking a
+   * piece out from under others can bring the stack above it down.
+   */
+  function unload(): void {
+    if (!stop) return;
+    const reach = left + stop.reach * f;
+    const handed: Body[] = [];
+    const missedNow: Body[] = [];
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (m.dead || m.lost || !forStop(b)) continue;
+      if (b.bounds.min.x <= reach) handed.push(b);
+      else missedNow.push(b);
+    }
+    for (const b of handed) {
+      const m = meta(b);
+      world.remove(b);
+      m.dropped = { at: age, x: b.position.x, y: b.position.y };
+      m.lost = true;
+      unloaded.push(b);
+    }
+    for (const b of missedNow) meta(b).missed = true;
+    // "Pip the rabbit and three parcels": animals by name, other pieces counted by kind.
+    const names = (list: Body[]) => {
+      const said: string[] = [];
+      const kinds = new Map<string, Body[]>();
+      for (const b of list) {
+        if (meta(b).animal && ed.called(b) !== `the ${meta(b).kind ?? ''}`) said.push(ed.called(b));
+        else kinds.set(meta(b).kind ?? '', [...(kinds.get(meta(b).kind ?? '') ?? []), b]);
+      }
+      for (const group of kinds.values()) {
+        const first = group[0];
+        if (first) said.push(group.length === 1 ? ed.called(first) : `${inWords(group.length)} ${ed.pluralName(first)}`);
+      }
+      return said.length < 2 ? (said[0] ?? '') : `${said.slice(0, -1).join(', ')} and ${said.at(-1) ?? ''}`;
+    };
+    const parts = [
+      handed.length ? `${cap(names(handed))} ${handed.length === 1 ? 'is' : 'are'} unloaded at ${stop.name}.` : `Nothing could be unloaded at ${stop.name}.`,
+      missedNow.length ? `${cap(names(missedNow))} ${missedNow.length === 1 ? 'is' : 'are'} out of reach and ${missedNow.length === 1 ? 'rides' : 'ride'} on.` : '',
+    ];
+    announce(parts.filter(Boolean).join(' '));
+    if (handed.length) playChime();
+  }
+
+  /** Each unloaded piece is carried off the back and down to the stop, then gone. */
+  function carryOff(): void {
+    for (const b of unloaded) {
+      const m = meta(b);
+      const d = m.dropped;
+      if (!d || m.redeemed) continue;
+      const t = clamp((age - d.at) / HANDOVER, 0, 1);
+      if (t >= 1) {
+        m.redeemed = true;
+        continue;
+      }
+      // Out over the open back, then down beside the truck.
+      const ease = t * t * (3 - 2 * t);
+      M.Body.setPosition(b, { x: lerp(d.x, left - 45 * f, ease), y: lerp(d.y, oy + 30 * f, ease * ease) - Math.sin(t * Math.PI) * 20 * f });
+    }
+  }
+
+  /**
+   * On a hot day ice melts as the truck goes, twice as fast with nothing over it, and drips.
+   * A cube that melts away counts as broken.
+   */
+  function melt(): void {
+    if (!job.heat) return;
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (m.shape !== 'ice' || m.dead || m.lost) continue;
+      const covered = job.roof || ed.bodies.some((o) => o !== b && !meta(o).dead && !meta(o).lost && o.bounds.max.y <= b.bounds.min.y + 6 * f && o.bounds.min.x < b.bounds.max.x - 4 * f && o.bounds.max.x > b.bounds.min.x + 4 * f);
+      m.health = (m.health ?? 100) - MELT * (covered ? 1 : 2) * (settingsFor(b).maxHealth / 100);
+      if (age % 24 === 0) drops.push({ x: b.position.x + ((age / 24) % 3 - 1) * 8 * f, y: b.bounds.max.y - 2 * f, vx: 0, vy: 0.6 * f, life: 26, color: '#5fb8e0' });
+      // A small puddle under each melting cube, while the replay has room for one.
+      if (!m.dripping && condition(b) < 80 && spills.length < 9) {
+        m.dripping = true;
+        spills.push({ x: clamp(b.position.x, left + 10 * f, right - 10 * f), r: 4 * f, max: 32 * f, kind: 'water' });
+      }
+      if ((m.health ?? 0) > 0) continue;
+      m.health = 0;
+      m.dead = true;
+      if (required(b)) {
+        broken++;
+        tally(b, 'broken');
+      }
+      world.remove(b);
+      event(b, 'melted', `${ed.calledCap(b)} melted away.`, '{n} {name} melted away.');
+    }
   }
 
   /**
@@ -2516,9 +2780,11 @@ export function createDelivery(
     remember();
     if (watching) {
       if (st.phase !== 'run') return;
-      age++;
+      // A crash plays in slow motion, and only its own few seconds.
+      const clip = watch?.clip;
+      age += clip ? CLIP_SPEED : 1;
       zoom = lerp(1, 0.64, clamp(age / 90, 0, 1));
-      if (!applyFrame()) endWatch();
+      if (!applyFrame() || (clip && age > clip.to)) endWatch();
       return;
     }
     for (const b of ed.bodies) {
@@ -2613,6 +2879,8 @@ export function createDelivery(
       if (!m.animal) M.Body.setAngularVelocity(b, clamp(b.angularVelocity - alpha * 0.6, -0.2, 0.2));
     }
     for (const b of ed.bodies) moveRunner(b);
+    carryOff();
+    melt();
     movePuffs();
     moveBits();
     moveRoadBits();
@@ -2700,7 +2968,7 @@ export function createDelivery(
       said.length = 0;
       update();
     } else if (st.tick % 30 === 0) update();
-    if (st.phase === 'run' && travel >= ROUTE * f && !delivered) {
+    if (st.phase === 'run' && travel >= routeEnd && !delivered) {
       delivered = true;
       const arrived = ed.bodies.filter((b) => {
         const m = meta(b);
@@ -2762,7 +3030,7 @@ export function createDelivery(
         SPILLS[s.kind].shine
       );
     }
-    for (const d of drops) P.circle(d.x, d.y, 2.2 * f, '#2a2312');
+    for (const d of drops) P.circle(d.x, d.y, 2.2 * f, d.color ?? '#2a2312');
     for (const fish of fishes) {
       // A fish out of water: it flips from side to side.
       const flop = Math.sin(st.tick / 6 + fish.phase);
@@ -2811,6 +3079,7 @@ export function createDelivery(
       }
       if (lag) P.restore();
     }
+    stopTags(P);
     drawBits(P);
     drawRoadBits(P);
     const sel = ed.selected;
@@ -2867,6 +3136,26 @@ export function createDelivery(
       P.line(left, limit, right, limit, '#2b4a5e', 2, [8, 6]);
       P.text('LOAD LIMIT', right, limit - 8, labelSize, '#2b4a5e', 'right');
     }
+    // How far the workers at the stop reach in from the open back: the same line unload() uses.
+    if (stop) {
+      const reach = left + stop.reach * f;
+      P.rect(left, oy - ch, reach - left, ch, 'rgba(142,187,210,0.22)');
+      P.line(reach, oy, reach, oy - ch, '#2f6f93', 2.5, [8, 6]);
+      P.text(stop.sign, left + (reach - left) / 2, oy - ch - (job.roof ? 8 : 30), labelSize, '#2f6f93', 'center');
+    }
+  }
+
+  /** A blue tag on each piece for the stop, while it is still aboard. */
+  function stopTags(P: Painter): void {
+    if (!stop) return;
+    for (const b of shown()) {
+      const m = meta(b);
+      if (!forStop(b) || m.dead || m.lost || m.redeemed) continue;
+      const x = b.position.x;
+      const y = b.position.y;
+      P.circle(x, y, 7 * f, '#8ebbd2', INK, 1.6 * f);
+      P.circle(x, y, 2.4 * f, INK);
+    }
   }
 
   /**
@@ -2905,8 +3194,31 @@ export function createDelivery(
     lamps.forEach(([k, col], i) => P.circle(sx, sy - 165 * s + i * 19 * s, 7 * s, light.state === k ? col : '#3a4446'));
   }
 
+  /**
+   * The stop on the way: a booth by the road with its sign, and the line the truck's front
+   * stops at.
+   */
+  function drawStop(P: Painter, tx: number, ty: number): void {
+    if (!stop) return;
+    const at = stop.at * f;
+    const sx = tx + (at - travel) * zoom;
+    if (sx < view.x0 - 200 || sx > view.x1 + 200) return;
+    const sy = ty + (road.roadY(at) - pose.y) * zoom;
+    const s = zoom * f;
+    P.line(sx - 8 * s, sy + 1.5 * s, sx + 8 * s, sy + 1.5 * s, '#e8eee6', 3 * s);
+    // The booth stands behind the stop line, where the unloaded pieces are carried.
+    const bx = sx - cabFront * zoom + (left - ox) * zoom - 70 * s;
+    const by = ty + (road.roadY(at - cabFront + (left - ox) - 70 * f) - pose.y) * zoom;
+    P.rect(bx - 42 * s, by - 74 * s, 84 * s, 74 * s, '#fff0c6', 4 * s);
+    P.strokeRect(bx - 42 * s, by - 74 * s, 84 * s, 74 * s, INK, 2.5 * s);
+    P.rect(bx - 16 * s, by - 46 * s, 32 * s, 46 * s, '#626275');
+    P.poly([{ x: bx - 50 * s, y: by - 72 * s }, { x: bx, y: by - 100 * s }, { x: bx + 50 * s, y: by - 72 * s }], '#8ebbd2', INK, 2.5 * s);
+    // The sign stands on the roof, clear of the truck parked in front of the booth.
+    signPlate(P, bx, by - 102 * s, stop.sign, C.blue);
+  }
+
   function drawDestination(P: Painter, tx: number, ty: number): void {
-    const at = (ROUTE + 110) * f;
+    const at = routeEnd + 110 * f;
     const x = tx + (at - travel) * zoom,
       y = ty + (road.roadY(at) - pose.y) * zoom;
     const size = zoom * f;
@@ -2997,6 +3309,7 @@ export function createDelivery(
         signPlate(bg, sx, sy - 50, sign.label);
       }
       drawDestination(bg, tx, ty);
+      drawStop(bg, tx, ty);
       drawLight(bg, tx, ty);
       const c = Math.cos(pose.angle) * zoom;
       const s = Math.sin(pose.angle) * zoom;
@@ -3018,7 +3331,7 @@ export function createDelivery(
         );
         fg.text('Paused', W / 2, H * 0.4, labelSize * 2.4, '#ffffff', 'center');
       }
-      if (watching) signPlate(fg, view.x0 + 60, view.y0 + 46, 'Replay', C.red);
+      if (watching) signPlate(fg, view.x0 + (watch?.clip ? 100 : 60), view.y0 + 46, watch?.clip ? 'Crash replay' : 'Replay', C.red);
     }
     bg.end();
     truck.end();
@@ -3044,8 +3357,9 @@ export function createDelivery(
     // The cargo list would show this player's own pieces, which aren't in the replay.
     hud.showInventory(false);
     beginDrive();
+    if (watch?.clip) age = Math.max(0, watch.clip.from);
     hud.say(
-      watch?.who ? `Watching the ride of ${watch.who}.` : 'Watching your ride.'
+      watch?.clip ? 'Watching the crash in slow motion.' : watch?.who ? `Watching the ride of ${watch.who}.` : 'Watching your ride.'
     );
   } else {
     // Restored first, so the Glue button counts the coatings that came back with the load.
@@ -3059,8 +3373,9 @@ export function createDelivery(
     } else if (savedLoad) {
       hud.say('Your last load is back. Adjust it or start the delivery again.');
     } else {
-      hud.say('Pick a piece, then tap inside the truck to place it.');
-      showRoute();
+      // One sentence, and the first piece can go in straight away: the route map waits behind
+      // View route rather than opening over the truck.
+      hud.say(briefing());
     }
   }
   update();

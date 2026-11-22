@@ -179,6 +179,15 @@ export function playFall(shape: string, heft: number): void {
   tone({ type: 'sine', at: yelp + 0.02, dur: 0.85, from: top, to: top * 0.3, vib: 7, depth: top * 0.03, gain: 0.3 });
 }
 
+/** A bright two-note chime: pieces handed over at a stop on the way. */
+export function playChime(): void {
+  if (!enabled) return;
+  unlockAudio();
+  if (!ctx) return;
+  tone({ type: 'sine', at: 0, dur: 0.18, from: 880, gain: 0.35 });
+  tone({ type: 'sine', at: 0.16, dur: 0.32, from: 1320, gain: 0.3 });
+}
+
 /** A short, low grumble: the sloth has been woken up. */
 export function playGrumble(): void {
   if (!enabled) return;

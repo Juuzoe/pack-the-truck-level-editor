@@ -99,6 +99,9 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   } else if (first) {
     hints.unshift(`${calledCap(first)} stays put while you pack and starts moving once you drive. Leave it some room.`);
   }
+  if (job.heat) hints.unshift('It is a hot day. Ice melts on the way, twice as fast with nothing over it.');
+  if (job.par) hints.unshift('Not everything fits. Whatever stays at the warehouse scores nothing, so take what is worth the most and will arrive whole.');
+  if (job.stop) hints.unshift(`The truck stops at ${job.stop.name} on the way. Only pieces in the blue strip by the open back can be unloaded there, and a piece out of reach scores nothing.`);
   // A special mission comes before everything else.
   if (job.mission) hints.unshift(job.mission.goal);
 

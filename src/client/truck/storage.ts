@@ -60,6 +60,32 @@ export function playedBefore(): boolean {
 }
 
 /**
+ * A level the game should open on next time instead of the delivery of the day: the home
+ * screen's New levels link sets it, and the game takes it once.
+ */
+const OPEN_KEY = 'pack-the-truck:open-level:v1';
+
+export function requestOpeningLevel(level: number): void {
+  try {
+    localStorage.setItem(OPEN_KEY, String(level));
+  } catch {
+    // Without storage the game opens on today's delivery, as before.
+  }
+}
+
+export function takeOpeningLevel(): number | null {
+  try {
+    const raw = localStorage.getItem(OPEN_KEY);
+    if (raw === null) return null;
+    localStorage.removeItem(OPEN_KEY);
+    const level = Number(raw);
+    return Number.isInteger(level) && level >= 0 ? level : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * How far the first-run tips got: the tip to show next, or "done" once they are finished or
  * skipped. Kept in memory too, for browsers that block storage.
  */
