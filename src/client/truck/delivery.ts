@@ -46,7 +46,7 @@ import {
   heftOf,
   updateCargoBrains,
 } from './animals';
-import { KEPT_SAVED, fetchReplay, keepForLater, postComment, sendKept, submitScore, type KeptSaved, type Saved } from './api';
+import { KEPT_SAVED, fetchReplay, inRedditPost, keepForLater, postComment, sendKept, submitScore, type KeptSaved, type Saved } from './api';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import {
@@ -539,12 +539,13 @@ export function createDelivery(
     // Skipping still shows the full count, not where the animation had got to.
     const all = scoring.items.reduce((sum, b) => sum + pointsFor(b), 0);
     const pieces = scoring.items.filter(required).length;
-    hud.status('Score ' + all, countedChip(pieces, pieces), ...(customRun ? ['Custom settings'] : []));
+    hud.status('Score ' + all, `Arrived ${pieces} of ${total}`, ...(customRun ? ['Custom settings'] : []));
     finish(scoring.items);
   }
   /**
-   * "Counted 4 of 9 pieces": the required pieces that arrived, the same number the result
-   * card gives. A bonus earns its points without changing it.
+   * "Counted 4 of 9 pieces" while the score counts up: the required pieces that arrived. A bonus
+   * earns its points without changing it. Once the count is done the chip says "Arrived 9 of 15",
+   * the same numbers as the result card's title.
    */
   const countedChip = (done: number, of: number) => `Counted ${done} of ${of} ${of === 1 ? 'piece' : 'pieces'}`;
   function beginScoring(items: Body[]): void {
@@ -772,11 +773,14 @@ export function createDelivery(
   type Trip = { box: Bounds | null; wantBefore: boolean; wantAfter: boolean; before: string | null; after: string | null };
   const trip: Trip = { box: null, wantBefore: false, wantAfter: false, before: null, after: null };
 
+  /** Set when the run ends: whether it earned a star and kept its mission, worth confetti. */
+  let wentWell = false;
+
   function tellCoach(): void {
     spot = st.phase === 'plan' && !watching && coachWantsOutline() ? ed.freeSpot() : null;
     // A piece still in hand (from the keyboard, until Enter drops it) is not placed yet.
     const placed = ed.bodies.filter((b) => b !== ed.held).length;
-    coachUpdate({ phase: st.phase, watching, placed, loaded: loadedRequired(), total, piece: ed.chosenName() });
+    coachUpdate({ phase: st.phase, watching, placed, loaded: loadedRequired(), total, piece: ed.chosenName(), wentWell });
   }
 
   const required = (b: Body) => !ed.isOptional(b);
@@ -973,6 +977,10 @@ export function createDelivery(
   // ---------------------------------------------------------------- controls
 
   let controls = new Map<string, HTMLButtonElement>();
+  // Items and levels is the team's tuning tool, with a field for a GitLab token, so the Reddit
+  // post leaves it out. It stays while custom settings are in use there, so a player who has
+  // them can always get back to the standard ones.
+  const showSettings = !inRedditPost() || customRun;
   function planControls(): void {
     hud.setPacking(true);
     ed.refreshInventory();
@@ -980,7 +988,7 @@ export function createDelivery(
       { key: 'start', label: 'Start delivery', primary: true, onClick: start },
       { key: 'pack', label: 'Auto-pack', onClick: pack },
       { key: 'route', label: 'View route', onClick: showRoute },
-      { key: 'settings', label: 'Items and levels', onClick: () => openItemSettings(next => env.restart(next ?? level), level) },
+      ...(showSettings ? [{ key: 'settings', label: 'Items and levels', onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
       { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },
@@ -1500,6 +1508,7 @@ export function createDelivery(
     const earned = STAR_AT.filter((at) => share >= at).length;
     // A completed mission is worth at least one star; a failed one at most one.
     const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
+    wentWell = stars > 0 && (!mission || missionDone);
     // Say how far off the next star is, counted without the bonus as the stars are.
     // What was lost and broken is listed under the photos.
     const next = STAR_AT[earned];

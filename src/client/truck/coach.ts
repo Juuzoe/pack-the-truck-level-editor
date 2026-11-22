@@ -21,6 +21,8 @@ export type CoachView = {
   total: number;
   /** The piece picked in the cargo list: "a small carton" or "Toby the giraffe". */
   piece: string;
+  /** On the result card: whether the run earned a star and kept its mission. */
+  wentWell: boolean;
 };
 
 /** A box on the page, in CSS pixels. */
@@ -124,7 +126,10 @@ const STEPS: Step[] = [
     anchor: () => byId('result'),
     side: 'top',
     inside: true,
-    say: () => 'That’s your first delivery done! A new truck comes every day, so come back tomorrow.',
+    say: (v) =>
+      v.wentWell
+        ? 'That’s your first delivery done! A new truck comes every day, so come back tomorrow.'
+        : 'That’s your first delivery done. Try again to bring more home, or come back tomorrow for a new truck.',
     shows: (v) => v.phase === 'result',
     over: (v) => finishShown && v.phase !== 'result',
   },
@@ -312,7 +317,8 @@ function refresh(): void {
     finishShown = true;
     // The tips count as seen from here, even if the player leaves without pressing Got it.
     saveCoachStep(null);
-    celebrate();
+    // Confetti for a run that went well, not for a failed mission or a card with no stars.
+    if (v.wentWell) celebrate();
   }
   show(s, at, v);
 }

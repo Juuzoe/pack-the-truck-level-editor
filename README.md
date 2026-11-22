@@ -38,7 +38,7 @@ The web API limits each client address (hashed, never stored in plain form) to 3
 for i in $(seq 1 32); do curl -s -o /dev/null -w "%{http_code} " -X POST localhost:5199/api/score -d '{}'; done
 ```
 
-Items and levels is the team tuning tool available during packing. It edits item physics and delivery cargo, tests drafts locally, and publishes shared defaults through GitLab. Custom test runs stay off the leaderboards. See Shared team editor below for setup.
+Items and levels is the team tuning tool available during packing. It edits item physics and delivery cargo, tests drafts locally, and publishes shared defaults through GitLab. Custom test runs stay off the leaderboards. The Reddit post leaves the button out unless custom settings are already in use there, so players never see the GitLab token field; use the web build or the local preview to tune. See Shared team editor below for setup.
 
 ## Playing
 

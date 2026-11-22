@@ -1,3 +1,4 @@
+import { context } from '@devvit/web/client';
 import { BALANCE_REVISION } from '../../shared/team-balance';
 import {
   errorMessage,
@@ -27,6 +28,15 @@ export type Failure = { ok: false; kind: 'unavailable' | 'signed-out' | 'needs-n
 export type Outcome<T> = { ok: true; value: T } | Failure;
 
 const TIMEOUT_MS = 6000;
+
+/**
+ * Whether the game runs in its Reddit post. Reddit hands the post its context; the web build
+ * and a static copy have none.
+ */
+export function inRedditPost(): boolean {
+  const given: unknown = context;
+  return typeof given === 'object' && given !== null;
+}
 
 /**
  * Set once a request shows there is no leaderboard here (a static copy, or a web copy with no

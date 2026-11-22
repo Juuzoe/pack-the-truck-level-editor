@@ -17,8 +17,8 @@ export function say(s: string): void {
 /** A colour for each status chip, read from its text: losses red, a full load green. */
 function statKind(s: string): string {
   if (/^(Lost|Broken) [1-9]/.test(s)) return 'bad';
-  const loaded = /^Loaded (\d+) of (\d+)$/.exec(s);
-  if (loaded && loaded[1] === loaded[2]) return 'good';
+  const full = /^(?:Loaded|Arrived) (\d+) of (\d+)$/.exec(s);
+  if (full && full[1] === full[2]) return 'good';
   if (s.startsWith('Route')) return 'route';
   if (s.startsWith('Bonus')) return 'bonus';
   if (s.startsWith('Mission')) return 'mission';
@@ -260,7 +260,7 @@ export type ResultView = {
   actions: Control[];
   /** 0 to 3 stars; leave out for a card without a rating. */
   stars?: number;
-  /** A special mission's outcome, shown first under More about this run. */
+  /** A special mission's outcome: under the title when it failed, else first under More about this run. */
   mission?: { done: boolean; text: string };
   /** What the passengers thought of the ride, out of five stars. */
   reviews?: { who: string; stars: number; quote: string }[];
@@ -309,6 +309,10 @@ export function showResult(view: ResultView): void {
   mission.hidden = !view.mission;
   mission.textContent = view.mission?.text ?? '';
   mission.className = `mission ${view.mission?.done ? 'done' : 'failed'}`;
+  // A failed mission is why the card shows one star at most, so it goes under the title. A kept
+  // one waits under More about this run.
+  if (view.mission && !view.mission.done) el('result-title').after(mission);
+  else el('result-more').querySelector('.more-body')?.prepend(mission);
   renderReviews(view.reviews ?? []);
   // A new card starts without the last delivery's photos.
   showTrip(null);

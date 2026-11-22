@@ -16,6 +16,9 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   // The description is the paragraph above, so the map's name doesn't repeat it.
   svg.setAttribute('aria-label', `Map of ${road.profile.name}, from the start to the delivery depot${job.light ? ', with a traffic light on the way' : ''}.`);
   const narrow = window.innerWidth < 600;
+  // On a phone the map says it on its own and the briefing has no room to spare, so the road's
+  // description is left to screen readers there.
+  if (narrow) description.className = 'visually-hidden';
   const x = (at: number) => narrow ? at < ROUTE / 2 ? 40 + at / (ROUTE / 2) * 400 : 440 - (at - ROUTE / 2) / (ROUTE / 2) * 400 : 65 + at / ROUTE * 800;
   const y = (at: number) => (narrow ? at < ROUTE / 2 ? 120 : 285 : 193) + road.roadY(at * f) / f * (narrow ? 0.45 : 0.65);
   const points = Array.from({ length: 241 }, (_, i) => { const at = i / 240 * ROUTE; return `${x(at)},${y(at)}`; }).join(' ');
@@ -71,7 +74,7 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   // a player who came in from the feed card has not seen the pitch on the home screen.
   const goal = document.createElement('p');
   goal.className = 'route-goal';
-  goal.textContent = 'Pack every piece inside the dashed lines, then drive the load to the depot. Pieces that arrive score points by their size and condition, so keep the load low and clear of the open back.';
+  goal.textContent = 'Pack the load inside the dashed lines and drive it to the depot. Whatever arrives scores, so keep it low and clear of the open back.';
   // This truck's tips in full. On a phone the hint under the truck shows only its first three lines.
   const tipsText = hintText();
   const tips = document.createElement('p');

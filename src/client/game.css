@@ -1004,6 +1004,11 @@ button.link:active {
   background: var(--coral);
 }
 
+/* A failed mission sits on the card itself, under the title. */
+.result > .mission {
+  text-align: center;
+}
+
 /* Passenger reviews: a name, five stars and a quote for each. */
 .reviews[hidden] {
   display: none;
