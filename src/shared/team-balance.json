@@ -576,6 +576,39 @@
           "scale": 0.65
         }
       }
+    },
+    "1": {
+      "w": 330,
+      "pieces": {
+        "carton": {
+          "limit": 6,
+          "scale": 0.6
+        },
+        "rabbit": {
+          "limit": 1,
+          "scale": 0.27
+        },
+        "tortoise": {
+          "limit": 0,
+          "scale": 0.38
+        },
+        "sheep": {
+          "limit": 0,
+          "scale": 0.55
+        },
+        "crocodile": {
+          "limit": 0,
+          "scale": 0.85
+        },
+        "suitcase": {
+          "limit": 2,
+          "scale": 0.6
+        },
+        "oil": {
+          "limit": 2,
+          "scale": 0.6
+        }
+      }
     }
   },
   "glue": {
