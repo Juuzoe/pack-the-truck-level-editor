@@ -552,7 +552,32 @@
       "shatterOnImpact": false
     }
   },
-  "levels": {},
+  "levels": {
+    "0": {
+      "pieces": {
+        "rabbit": {
+          "limit": 1,
+          "scale": 0.27
+        },
+        "carton": {
+          "limit": 4,
+          "scale": 0.5
+        },
+        "suitcase": {
+          "limit": 0,
+          "scale": 0.6
+        },
+        "basket": {
+          "limit": 0,
+          "scale": 0.7
+        },
+        "plant": {
+          "limit": 0,
+          "scale": 0.65
+        }
+      }
+    }
+  },
   "glue": {
     "applications": 3,
     "friction": 1.8,
