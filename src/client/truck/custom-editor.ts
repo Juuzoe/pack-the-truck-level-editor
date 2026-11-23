@@ -186,7 +186,6 @@ export function openCustomEditor(go: (level: number) => void): void {
       const box = make('input');
       box.type = 'checkbox';
       box.checked = draft.animals.includes(id);
-      box.disabled = !box.checked && draft.animals.length >= CUSTOM_LIMITS.animals;
       box.dataset.at = `animal-${id}`;
       box.onchange = () => {
         draft.animals = box.checked ? [...draft.animals, id] : draft.animals.filter((a) => a !== id);
@@ -195,7 +194,7 @@ export function openCustomEditor(go: (level: number) => void): void {
       wrap.append(box, make('span', nameOf(id)));
       riders.append(wrap);
     }
-    body.append(section(`Passengers, up to ${CUSTOM_LIMITS.animals}`, riders));
+    body.append(section('Passengers', riders));
 
     // ---- The road: its parts in order.
     const road = make('div', '', 'custom-road');

@@ -45,7 +45,6 @@ export const CUSTOM_LIMITS = {
   count: [1, 6],
   /** Pieces in all, the animals included. */
   pieces: [4, 24],
-  animals: 3,
   stops: 3,
   road: [2, 6],
   /** Obstacles on the road in all. */
@@ -127,7 +126,6 @@ export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } 
     if (!isAnimalKind(a) || riders.includes(a)) return no('An animal is not valid.');
     riders.push(a);
   }
-  if (riders.length > L.animals) return no(`A truck carries ${L.animals} animals at most.`);
   const pieces = load.reduce((n, c) => n + c.count, 0) + riders.length;
   if (pieces < L.pieces[0] || pieces > L.pieces[1]) return no(`A delivery has ${L.pieces[0]} to ${L.pieces[1]} pieces.`);
 

@@ -28,7 +28,7 @@ void test('a level description is checked against the lists and limits, and rebu
     ['a kind twice', { ...SPEC, cargo: [...SPEC.cargo, { id: 'carton', count: 1 }] }],
     ['two statues', { ...SPEC, cargo: [...SPEC.cargo, { id: 'statue', count: 2 }] }],
     ['unknown animal', { ...SPEC, animals: ['dragon'] }],
-    ['too many animals', { ...SPEC, animals: ['cat', 'rabbit', 'sheep', 'goose'] }],
+    ['the same animal twice', { ...SPEC, animals: ['cat', 'cat'] }],
     ['too few pieces', { ...SPEC, cargo: [{ id: 'carton', count: 1 }], animals: [], stops: [] }],
     ['unknown road', { ...SPEC, road: ['bumps', 'cliff'] }],
     ['road too short', { ...SPEC, road: ['hill'], stops: [] }],
