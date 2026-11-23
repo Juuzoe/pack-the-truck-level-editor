@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CUSTOM_LIMITS, customLevel, customMaximum, customRequired, customTitle, isWreck, parseCustomRun, parseCustomSpec, provesLevel, type CustomSpec } from './custom.ts';
+import { CUSTOM_LIMITS, customLevel, customMaximum, customRequired, customTitle, isWreck, obstacleSpot, obstacleStart, parseCustomRun, parseCustomSpec, provesLevel, type CustomObstacle, type CustomSpec } from './custom.ts';
+import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
 const SPEC: CustomSpec = {
@@ -61,6 +62,52 @@ void test('a level becomes a job with its stops in order and a road that is flat
   const twice = customLevel({ ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 1 }, { place: 'vet', piece: 'cat', after: 1 }] }).job.stops ?? [];
   assert.ok((twice[1]?.at ?? 0) - (twice[0]?.at ?? 0) >= SPEC.w + 250);
   assert.equal(customTitle({ ...SPEC, stops: [] }), 'Valley run');
+});
+
+void test('obstacles are checked, stay on their part of the road and never reach a stop', () => {
+  const blocks: CustomObstacle[] = OBSTACLE_KINDS.map((kind, i) => ({ kind, part: i % 3, at: (i * 37) % 101 }));
+  const parsed = parseCustomSpec({ ...SPEC, obstacles: blocks.map((o) => ({ ...o, note: 'x' })) });
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.spec.obstacles, blocks);
+  // A level from before obstacles reads back without them.
+  const old = parseCustomSpec(SPEC);
+  assert.ok(old.ok && !('obstacles' in old.spec));
+  const bad: [string, unknown][] = [
+    ['unknown kind', [{ kind: 'volcano', part: 0, at: 50 }]],
+    ['part off the road', [{ kind: 'log', part: 3, at: 50 }]],
+    ['past the end of its part', [{ kind: 'log', part: 0, at: 101 }]],
+    ['not a list', { kind: 'log', part: 0, at: 50 }],
+    ['too many', Array.from({ length: CUSTOM_LIMITS.obstacles + 1 }, () => ({ kind: 'log', part: 0, at: 50 }))],
+  ];
+  for (const [what, obstacles] of bad) assert.equal(parseCustomSpec({ ...SPEC, obstacles }).ok, false, what);
+
+  const { job, route } = customLevel({ ...SPEC, obstacles: blocks });
+  assert.equal(route.obstacles.length, blocks.length);
+  route.obstacles.forEach(([kind, at], i) => {
+    const [start, end] = route.parts[blocks[i]?.part ?? 0] ?? [0, 0];
+    assert.ok(at >= start && at + OBSTACLES[kind].length <= end + 60, `${kind} at ${at}`);
+    for (const stop of job.stops ?? []) assert.ok(at + OBSTACLES[kind].length <= stop.at - job.w - 150 || at >= stop.at + 100, `${kind} by ${stop.name}`);
+  });
+  assert.match(route.description, /There are 20 obstacles on the way\.$/);
+  // A spot picked on the map lands on the nearest part, and back at the same place.
+  const [start, end] = route.parts[1] ?? [0, 0];
+  assert.deepEqual(obstacleSpot(route.parts, start + (end - start) / 4), { part: 1, at: 25 });
+  assert.equal(obstacleSpot(route.parts, 0).part, 0);
+  assert.equal(obstacleSpot(route.parts, 1e6).part, 2);
+  assert.equal(obstacleStart(route.parts, { kind: 'log', part: 1, at: 25 }), Math.round(start + (end - start) / 4 - 25));
+});
+
+void test('each obstacle changes the road smoothly and ends where it started', () => {
+  for (const kind of OBSTACLE_KINDS) {
+    const { length } = OBSTACLES[kind];
+    assert.equal(obstacleHeight(kind, 0), 0, kind);
+    assert.ok(Math.abs(obstacleHeight(kind, length - 0.001)) < 0.01, kind);
+    for (let x = 0; x < length; x += 0.5) assert.ok(Math.abs(obstacleHeight(kind, x + 0.01) - obstacleHeight(kind, x)) < 0.02, `${kind} at ${x}`);
+    assert.ok(OBSTACLES[kind].label && OBSTACLES[kind].does.endsWith('.') && OBSTACLES[kind].passing.endsWith('.'));
+  }
+  assert.ok(obstacleSpeed('stopsign', 20) < -4);
+  assert.ok(obstacleSpeed('ice', 130) > 2);
+  assert.equal(obstacleSpeed('log', 25), 0);
 });
 
 void test('the player level has a slot of its own among the levels', () => {
