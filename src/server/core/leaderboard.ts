@@ -1,4 +1,4 @@
-import type { Leaderboard, LeaderboardEntry } from '../../shared/api.ts';
+import { parseCrashReport, type CrashReport, type DayCrash, type Leaderboard, type LeaderboardEntry } from '../../shared/api.ts';
 import { dailyLevel } from '../../shared/daily.ts';
 import { jobAt, totalPieces } from '../../shared/levels.ts';
 import { isReplay, type Replay } from '../../shared/replay.ts';
@@ -115,6 +115,47 @@ export async function submitDayResult(store: Store, day: number, username: strin
   return improved;
 }
 
+/**
+ * The crash of the day: the one run of that day's delivery that lost the most in two seconds,
+ * with its ride, so anyone can watch it. A bigger crash replaces it. Kept as long as the day's
+ * board.
+ */
+const crashKey = (day: number): string => `daily:v1:${day}:crash`;
+
+export async function submitDayCrash(store: Store, day: number, username: string, crash: CrashReport, replay: Replay): Promise<boolean> {
+  const key = crashKey(day);
+  const before = Number((await store.hGet(key, 'value')) ?? 0) || 0;
+  if (crash.value <= before) return false;
+  await store.hSet(key, {
+    username,
+    at: String(crash.at),
+    value: String(crash.value),
+    pieces: String(crash.pieces),
+    replay: pack(JSON.stringify(replay)),
+  });
+  await store.expire(key, DAY_BOARD_SECONDS);
+  return true;
+}
+
+async function readDayCrash(store: Store, day: number): Promise<DayCrash | null> {
+  const [username, at, value, pieces] = await store.hMGet(crashKey(day), ['username', 'at', 'value', 'pieces']);
+  const report = parseCrashReport({ at: Number(at), value: Number(value), pieces: Number(pieces) });
+  return username && report ? { username, ...report } : null;
+}
+
+/** The ride of the crash of the day, with the name of whoever had it. */
+export async function readCrashReplay(store: Store, day: number): Promise<{ username: string; replay: Replay } | null> {
+  const [username, stored] = await store.hMGet(crashKey(day), ['username', 'replay']);
+  const raw = stored ? unpack(stored) : null;
+  if (!username || !raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isReplay(parsed) && parsed.level === dailyLevel(day) ? { username, replay: parsed } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A player's best ride on a level, or on that day's board when `day` is given. */
 export async function readReplay(store: Store, level: number, username: string, day?: number): Promise<Replay | null> {
   if (day !== undefined && dailyLevel(day) !== level) return null;
@@ -191,5 +232,6 @@ export const readLeaderboard = (store: Store, level: number, username: string | 
 
 /** The board of one day's delivery of the day. */
 export async function readDayBoard(store: Store, day: number, username: string | null, options: BoardOptions = {}): Promise<Leaderboard> {
-  return { ...(await readBoard(store, dayKeys(day), dailyLevel(day), username, options)), day };
+  const [board, crash] = await Promise.all([readBoard(store, dayKeys(day), dailyLevel(day), username, options), readDayCrash(store, day)]);
+  return { ...board, day, ...(crash ? { crash } : {}) };
 }

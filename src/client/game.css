@@ -1747,6 +1747,33 @@ dialog .muted {
  * On the delivery of the day the board has two views, today's scores and all time. The one
  * shown is lit like a primary button, as pressed toggles are in the control bar.
  */
+/* The crash of the day sits over the day's scores: a coral sticker with its own Watch button. */
+.board-crash {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 8px 8px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: #ffd9cf;
+}
+
+.board-crash p {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+}
+
+.board-crash b {
+  display: block;
+  font-weight: 800;
+}
+
+.board-crash .watch {
+  flex: none;
+}
+
 .board-views {
   display: flex;
   gap: 8px;

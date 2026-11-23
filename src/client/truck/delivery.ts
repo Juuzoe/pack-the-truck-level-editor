@@ -15,7 +15,7 @@ import {
 } from './item-settings';
 import type * as Phaser from 'phaser';
 import { showForm, showToast } from '@devvit/web/client';
-import type { Daily, Leaderboard } from '../../shared/api';
+import type { CrashReport, Daily, DayCrash, Leaderboard } from '../../shared/api';
 import { currentStreak, dailyLevel, dayOf } from '../../shared/daily';
 import { cleanName } from '../../shared/player';
 import {
@@ -50,7 +50,7 @@ import {
   updateCargoBrains,
 } from './animals';
 import { provesLevel, type CustomRun } from '../../shared/custom';
-import { KEPT_SAVED, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
+import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished } from './custom-play';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
@@ -97,7 +97,7 @@ import {
   makeShape,
   shapeIcon,
 } from './shapes';
-import { playChime, playFall, playGrumble } from './sound';
+import { playBrake, playBreak, playChime, playCount, playFall, playGlue, playGrumble, playHorn, playKnock, playOut, playPlace, playStars, setEngine } from './sound';
 import {
   currentWebPlayer,
   localBest,
@@ -629,6 +629,8 @@ export function createDelivery(
   function beginScoring(items: Body[]): void {
     st.sim = false;
     st.phase = 'tally';
+    setEngine(null);
+    playHorn();
     trip.wantAfter = true;
     tellCoach();
     record();
@@ -674,6 +676,7 @@ export function createDelivery(
       meta(b).redeemed = true;
       scoring.total += pointsFor(b);
       scoring.awarded = true;
+      playCount(scoring.index);
       const counted = scoring.beats.slice(0, scoring.index + 1).filter((x) => required(x.body)).length;
       hud.status('Score ' + scoring.total, countedChip(counted, scoring.items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
       // The quick run of small pieces is announced once, when it ends.
@@ -805,6 +808,10 @@ export function createDelivery(
       },
     }));
 
+  /** How many pieces were in the truck at the last change, to hear one go in. */
+  let placedBefore = 0;
+  /** How hard the picture is shaking after a hard landing or a blast, fading step by step. */
+  let shake = 0;
   hud.reset();
   hud.level(level - set.first, set.count, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job));
   // A player level has no leaderboard dialog: its place is on the result card.
@@ -842,6 +849,9 @@ export function createDelivery(
     onChange: () => {
       loadTouched = true;
       wakeResting();
+      // One more piece in the truck than a moment ago: the player put one in.
+      if (ed.bodies.length > placedBefore && !autoPacking) playPlace();
+      placedBefore = ed.bodies.length;
       update();
     },
   });
@@ -1076,12 +1086,28 @@ export function createDelivery(
     });
   }
 
+  /** Loads the ride of the crash of the day and plays its crash in slow motion. */
+  function watchCrash(found: DayCrash, handle: string, day: number): void {
+    leaderboardMessage(`Loading the crash of ${handle}…`);
+    const back = st.phase === 'plan' && !watching ? save() : (blueprint ?? watch?.back);
+    const ask = ++watchAsk;
+    void fetchCrashReplay(day).then((outcome) => {
+      if (disposed || ask !== watchAsk || !leaderboardOpen()) return;
+      if (!outcome.ok) {
+        leaderboardMessage(outcome.message);
+        return;
+      }
+      closeLeaderboard();
+      env.restart(level, undefined, { replay: outcome.value.replay, who: handle, clip: clipAround(found.at), ...(back ? { back } : {}) });
+    });
+  }
+
   function showBoard(): void {
     // A player level's board is the line on its result card.
     if (custom) return;
     // The board covers the truck: a drive stops until the player resumes it.
     if (st.phase === 'run' && st.sim) togglePause();
-    openLeaderboard(level, board, watchPlayer, daily === null ? undefined : { board: dayBoard });
+    openLeaderboard(level, board, watchPlayer, daily === null ? undefined : { board: dayBoard, onCrash: watchCrash });
   }
 
   // ---------------------------------------------------------------- controls
@@ -1167,6 +1193,7 @@ export function createDelivery(
       floorGel.push(p.x);
     } else { hud.say('Apply the glue to cargo or directly to the truck floor.'); return; }
     gelUsed++;
+    playGlue();
     // Glue stays in hand while there is some left, so several spots can be coated in a row.
     const rest = gel.applications - gelUsed;
     if (rest <= 0) {
@@ -1478,6 +1505,7 @@ export function createDelivery(
   function togglePause(): void {
     if (st.phase !== 'run') return;
     st.sim = !st.sim;
+    if (!st.sim) setEngine(null);
     const b = controls.get('pause');
     if (b) {
       // The label says what the button does next; a pressed state on top would contradict it.
@@ -1596,13 +1624,15 @@ export function createDelivery(
    * The worst moment of the ride, for the crash replay: the stretch of two seconds in which the
    * most was lost or broken, an animal counting double.
    */
-  let crash: { at: number; value: number } | null = null;
-  let burst: { at: number; value: number } | null = null;
+  let crash: CrashReport | null = null;
+  let burst: CrashReport | null = null;
   function noteCrash(b: Body): void {
     const value = (meta(b).basePoints ?? 100) * (meta(b).animal ? 2 : 1);
-    burst = burst && age - burst.at < 120 ? { at: burst.at, value: burst.value + value } : { at: age, value };
+    burst = burst && age - burst.at < 120 ? { at: burst.at, value: burst.value + value, pieces: burst.pieces + 1 } : { at: age, value, pieces: 1 };
     if (!crash || burst.value > crash.value) crash = { ...burst };
   }
+  /** The part of a ride around a crash at step `at`: a little before it, and its aftermath. */
+  const clipAround = (at: number) => ({ from: Math.max(0, at - 110), to: at + 70 });
 
   function finish(arrived: Body[]): void {
     if (disposed || st.phase === 'result') return;
@@ -1694,6 +1724,7 @@ export function createDelivery(
     // A completed mission is worth at least one star; a failed one at most one.
     const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
     wentWell = stars > 0 && (!mission || missionDone);
+    playStars(stars);
     if (custom) {
       const run: CustomRun = { delivered: delivered.length, broken, lost, missed, points, mission: !mission || missionDone };
       playerRun = { run, proven: provesLevel(run, job) };
@@ -1801,7 +1832,7 @@ export function createDelivery(
   function resultActions(): hud.Control[] {
     const last = level === set.first + set.count - 1;
     const replay = myReplay;
-    const clip = crash && replay ? { from: Math.max(0, crash.at - 110), to: crash.at + 70 } : null;
+    const clip = crash && replay ? clipAround(crash.at) : null;
     // A player level has no leaderboard dialog: its place is on the card. A draft that was
     // finished well enough can be published from here, and any draft can go back to the editor.
     if (custom) {
@@ -1914,12 +1945,12 @@ export function createDelivery(
     }
     const heading = daily !== null ? 'Today’s drivers' : 'Drivers on this delivery';
     hud.showStanding({ state: 'saving', heading, today: daily !== null });
-    let outcome = await submitScore(result, myReplay, daily);
+    let outcome = await submitScore(result, myReplay, daily, crash);
     // A new web player, or a name someone else already has: try a made-up one, a few times.
     // This carries on after the player has moved on: the score is theirs either way.
     for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
       setWebPlayerName(madeUpName());
-      outcome = await submitScore(result, myReplay, daily);
+      outcome = await submitScore(result, myReplay, daily, crash);
     }
     // Kept before anything else, so a score still on its way when the player pressed Try again
     // or Next delivery isn't lost with the card.
@@ -2140,9 +2171,13 @@ export function createDelivery(
       m.hitFlashAt = now;
       m.hitFlashUntil = now + 200;
     }
+    // A hit sounds like its force and its weight; slow crushing is silent until something gives.
+    if (!crush) playKnock(amount / 25, heftOf(tuning.weight));
     if (m.health <= 0) {
       m.health = 0;
       m.dead = true;
+      playBreak(m.bomb && tuning.explosive ? 'boom' : tuning.fragile || tuning.shatterOnImpact ? 'glass' : materialFor(b).carries < Infinity ? 'card' : 'wood');
+      if (m.bomb && tuning.explosive) shake = 12;
       if (required(b)) {
         broken++;
         tally(b, 'broken');
@@ -2533,6 +2568,7 @@ export function createDelivery(
     if (light.state === 'amber' && age - light.since > 24) {
       set('red');
       announce('The light turns red, and the truck brakes hard.');
+      playBrake();
     }
     if (light.state === 'red') {
       if (speed <= 0.05 * f) {
@@ -2891,7 +2927,10 @@ export function createDelivery(
     const rel = M.Vector.rotate({ x: r.u - travel, y: r.v - pose.y }, -pose.angle);
     M.Body.setPosition(b, { x: ox + rel.x, y: oy + rel.y });
     M.Body.setAngle(b, r.a - pose.angle);
-    if (thud) puff(b.position.x, b.bounds.max.y, 3, 1.2);
+    if (thud) {
+      puff(b.position.x, b.bounds.max.y, 3, 1.2);
+      if (!m.animal) playKnock(0.5, heftOf(settingsFor(b).weight));
+    }
   }
 
   // ---------------------------------------------------------------- the step
@@ -2995,6 +3034,8 @@ export function createDelivery(
     lastAx = ax;
     speed = nextSpeed;
     travel += speed;
+    setEngine(speed / (4.8 * f));
+    if (shake > 0) shake = Math.max(0, shake - 0.6);
     const desired = road.roadPose(travel);
     const pitch = pose.angle + (airborne ? previousOmega * 0.98 : clamp((desired.angle - pose.angle) * 0.22, -0.012, 0.012));
     const support = road.roadPose(travel, pitch);
@@ -3005,7 +3046,12 @@ export function createDelivery(
       airborne = true;
     } else {
       // Touching down after a crest throws up dust at every wheel.
-      if (airborne && truckVy > 1.2 * f) for (const x of road.wheelX) puff(ox + x, oy + road.wheelY + road.radius, 3, 1.3);
+      if (airborne && truckVy > 1.2 * f) {
+        for (const x of road.wheelX) puff(ox + x, oy + road.wheelY + road.radius, 3, 1.3);
+        // A hard landing thuds and jolts the picture, harder the faster it came down.
+        playKnock(truckVy / (3 * f), 1);
+        shake = Math.max(shake, Math.min(10, (truckVy / f) * 3));
+      }
       truckVy = support.y - pose.y;
       pose = support;
       airborne = false;
@@ -3112,6 +3158,7 @@ export function createDelivery(
             playFall(m.shape ?? '', m.heft ?? 0.5);
           } else {
             event(b, 'lost', `${ed.calledCap(b)} fell out the back.`, '{n} {name} fell out the back.');
+            playOut();
           }
         }
       }
@@ -3447,8 +3494,11 @@ export function createDelivery(
       // The drive opens with the truck where it was packed and moves it out to its place on
       // the road while the zoom pulls back, rather than jumping there.
       const intro = clamp((age - (1 - drawAlpha)) / 90, 0, 1);
+      // After a hard landing or a blast the picture jolts up and down for a moment, unless the
+      // player asked for less motion.
+      const jolt = shake > 0 && st.phase === 'run' && !reducedMotion() ? Math.sin(age * 2.4) * shake * 0.5 * f : 0;
       const tx = lerp(lerp(ox, W * 0.34, intro), W * 0.47, ease);
-      const ty = lerp(lerp(oy, H * 0.62, intro), H * 0.75, ease);
+      const ty = lerp(lerp(oy, H * 0.62, intro), H * 0.75, ease) + jolt;
       /** Where an area of the truck, in the bed's own units, is drawn this frame. */
       const onScreen = (box: Bounds): Bounds => {
         const c = Math.cos(pose.angle) * zoom;
@@ -3532,7 +3582,7 @@ export function createDelivery(
     beginDrive();
     if (watch?.clip) age = Math.max(0, watch.clip.from);
     hud.say(
-      watch?.clip ? 'Watching the crash in slow motion.' : watch?.who ? `Watching the ride of ${watch.who}.` : 'Watching your ride.'
+      watch?.clip ? (watch.who ? `Watching the crash of ${watch.who} in slow motion.` : 'Watching the crash in slow motion.') : watch?.who ? `Watching the ride of ${watch.who}.` : 'Watching your ride.'
     );
   } else {
     // Restored first, so the Glue button counts the coatings that came back with the load.
@@ -3603,6 +3653,7 @@ export function createDelivery(
     packing: () => (st.phase === 'plan' && !watching ? save() : null),
     dispose: () => {
       disposed = true;
+      setEngine(null);
       stopWaiting();
       detachCoach();
       closePreview();

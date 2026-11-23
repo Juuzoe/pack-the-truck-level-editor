@@ -1,7 +1,7 @@
 import { BALANCE_REVISION } from '../../shared/team-balance';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import type { CustomLevelResponse, CustomListResponse, CustomPublishResponse, CustomRunResponse, DailyResponse, ErrorResponse, Leaderboard, LeaderboardResponse, ReplayResponse, ScoreResponse } from '../../shared/api';
+import { parseCrashReport, type CustomLevelResponse, type CustomListResponse, type CustomPublishResponse, type CustomRunResponse, type DailyResponse, type ErrorResponse, type Leaderboard, type LeaderboardResponse, type ReplayResponse, type ScoreResponse } from '../../shared/api';
 import { customLevel, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom';
 import { dayOf, runDay } from '../../shared/daily';
 import { JOBS } from '../../shared/levels';
@@ -9,7 +9,7 @@ import { isReplay } from '../../shared/replay';
 import { parseResult } from '../../shared/score';
 import { isCustomId, listCustom, publishCustom, readCustom, recordCustomRun } from './custom';
 import { readDaily, recordDailyRun } from './daily';
-import { readLeaderboard, readReplay, submitDayResult, submitResult } from './leaderboard';
+import { readCrashReplay, readLeaderboard, readReplay, submitDayCrash, submitDayResult, submitResult } from './leaderboard';
 import { readCommunity, readRunStats, recordRun } from './stats';
 import { balanceStore, type Store } from './store';
 
@@ -98,12 +98,16 @@ export function gameApi(platform: Platform): Hono {
         const replay = isReplay(sent) && sent.level === result.level ? sent : null;
         // A run of the delivery of the day also goes on that day's board and counts for the streak.
         const day = runDay(fields.day, result.level, dayOf(Date.now()));
+        // A crash only counts on a run that did lose or break something.
+        const crash = result.lost + result.broken > 0 ? parseCrashReport(fields.crash) : null;
         // The boards, the counters and the streak are separate keys, so they are written together.
         const [improved] = await Promise.all([
           submitResult(store, username, result, replay),
           recordRun(store, result),
           day === null ? null : submitDayResult(store, day, username, result, replay),
           day === null ? null : recordDailyRun(store, username, day),
+          // The day's biggest crash is kept with its ride, whatever the run scored.
+          day === null || !replay || !crash ? null : submitDayCrash(store, day, username, crash, replay),
         ]);
         // The result card shows where the score sits among everyone's: the board of the day on
         // the delivery of the day, otherwise the delivery's board for all time.
@@ -201,6 +205,20 @@ export function gameApi(platform: Platform): Hono {
     } catch (error) {
       console.error(`A run of player level ${id} could not be saved:`, error);
       return c.json(fail('Your run could not be saved right now.'), 503);
+    }
+  });
+
+  /** The ride of the crash of the day, for the Today board's Watch button. */
+  api.get('/crash/:day', async (c) => {
+    const day = Number(c.req.param('day'));
+    if (!Number.isInteger(day) || day < 0) return c.json(fail('There is no such ride.'), 404);
+    try {
+      const found = await readCrashReplay(store, day);
+      if (!found) return c.json(fail('That day has no recorded crash.'), 404);
+      return c.json<ReplayResponse>({ type: 'replay', username: found.username, replay: found.replay });
+    } catch (error) {
+      console.error(`The crash of day ${day} could not be read:`, error);
+      return c.json(fail('The ride could not be loaded right now.'), 503);
     }
   });
 

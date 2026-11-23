@@ -1,4 +1,4 @@
-import { handleOf, type Leaderboard, type LeaderboardEntry } from '../../shared/api';
+import { handleOf, type DayCrash, type Leaderboard, type LeaderboardEntry } from '../../shared/api';
 import { jobAt } from '../../shared/levels';
 import { fetchDaily, fetchLeaderboard, type Failure, type Outcome } from './api';
 import { localBest } from './storage';
@@ -11,6 +11,9 @@ let request = 0;
  */
 export type OnWatch = (username: string, handle: string, day?: number) => void;
 let watch: OnWatch | null = null;
+/** Plays the crash of the day in slow motion, given the crash, whose it was as shown, and the day. */
+export type OnCrash = (crash: DayCrash, handle: string, day: number) => void;
+let watchCrash: OnCrash | null = null;
 
 /**
  * What the board shows. On the delivery of the day it has two views, that day's scores and
@@ -92,10 +95,41 @@ function deviceBest(level: number): HTMLParagraphElement | null {
   return best ? paragraph(`Your best in this browser: ${best.points} points.`, 'muted') : null;
 }
 
+/**
+ * The crash of the day, over that day's scores: who lost what, and a button to watch it in
+ * slow motion.
+ */
+function crashOfTheDay(board: Leaderboard): HTMLElement | null {
+  const crash = board.crash;
+  const day = board.day;
+  if (!crash || day === undefined) return null;
+  const who = handleOf(crash.username, board.site);
+  const box = document.createElement('div');
+  box.className = 'board-crash';
+  const text = document.createElement('p');
+  const title = document.createElement('b');
+  title.textContent = 'Crash of the day';
+  text.append(title, ` ${who} lost ${plural(crash.pieces, 'piece', 'pieces')} worth ${crash.value} points in two seconds.`);
+  box.append(text);
+  const onCrash = watchCrash;
+  if (onCrash) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'watch icon labelled';
+    button.innerHTML = `${PLAY_ICON}<span>Watch</span>`;
+    button.setAttribute('aria-label', `Watch the crash of ${who} in slow motion`);
+    button.onclick = () => onCrash(crash, who, day);
+    box.append(button);
+  }
+  return box;
+}
+
 function render(body: HTMLElement, board: Leaderboard): void {
   const you = board.you?.username ?? null;
   const day = board.day;
   const nodes: Node[] = [];
+  const crash = crashOfTheDay(board);
+  if (crash) nodes.push(crash);
   if (!board.entries.length) {
     nodes.push(
       paragraph(day === undefined ? 'No scores yet. Finish this delivery to set the first one.' : 'No scores yet today. Finish this delivery to set the first one.')
@@ -188,10 +222,11 @@ function showView(): void {
  * `onWatch` adds a Watch button to players whose best ride was recorded. `today` is given on
  * the delivery of the day, whose board then opens on that day's scores.
  */
-export function openLeaderboard(level: number, all?: Leaderboard | null, onWatch?: OnWatch, today?: { board: Leaderboard | null }): void {
+export function openLeaderboard(level: number, all?: Leaderboard | null, onWatch?: OnWatch, today?: { board: Leaderboard | null; onCrash?: OnCrash }): void {
   const ui = parts();
   if (!ui) return;
   watch = onWatch ?? null;
+  watchCrash = today?.onCrash ?? null;
   shown = { level, daily: !!today, today: !!today };
   known = { all: all ?? null, today: today?.board ?? null };
   ui.todayButton.onclick = () => {

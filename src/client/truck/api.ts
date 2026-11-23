@@ -13,6 +13,7 @@ import {
   isScoreResponse,
   needsName,
   type Community,
+  type CrashReport,
   type CustomRunResponse,
   type CustomSummary,
   type Daily,
@@ -117,13 +118,14 @@ export type Saved = { improved: boolean; leaderboard: Leaderboard; stats: RunSta
 
 /**
  * Saves the result, with the ride's replay for others to watch if it is a new best. `day` is
- * set for a run of the delivery of the day, which also goes on that day's board.
+ * set for a run of the delivery of the day, which also goes on that day's board, and `crash`
+ * is the worst moment of such a run, which may become the crash of the day.
  */
-export async function submitScore(result: DeliveryResult, replay: Replay | null, day: number | null = null): Promise<Outcome<Saved>> {
+export async function submitScore(result: DeliveryResult, replay: Replay | null, day: number | null = null, crash: CrashReport | null = null): Promise<Outcome<Saved>> {
   const res = await call('/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...result, ...(replay ? { replay } : {}), ...(day !== null ? { day } : {}) }),
+    body: JSON.stringify({ ...result, ...(replay ? { replay } : {}), ...(day !== null ? { day } : {}), ...(day !== null && crash ? { crash } : {}) }),
   });
   if (res && isScoreResponse(res.body)) {
     const { improved, leaderboard, stats, community, daily } = res.body;
@@ -256,6 +258,13 @@ export async function publishCustom(spec: CustomSpec, proof: CustomRun): Promise
 export async function submitCustomRun(id: string, run: CustomRun): Promise<Outcome<CustomRunResponse>> {
   const res = await call(`/api/custom/${encodeURIComponent(id)}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(run) });
   if (res && isCustomRunResponse(res.body)) return { ok: true, value: res.body };
+  return failure(res);
+}
+
+/** The ride of the crash of the day, and whose it was. */
+export async function fetchCrashReplay(day: number): Promise<Outcome<{ username: string; replay: Replay }>> {
+  const res = await call(`/api/crash/${day}`);
+  if (res && isReplayResponse(res.body)) return { ok: true, value: { username: res.body.username, replay: res.body.replay } };
   return failure(res);
 }
 

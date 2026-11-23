@@ -6,7 +6,7 @@ import type { Replay } from '../../shared/replay.ts';
 import { rankScore, type DeliveryResult } from '../../shared/score.ts';
 import { spreadOf } from '../../shared/spread.ts';
 import { memoryStore } from '../web/memory.ts';
-import { readDayBoard, readReplay, submitDayResult, submitResult } from './leaderboard.ts';
+import { readCrashReplay, readDayBoard, readReplay, submitDayCrash, submitDayResult, submitResult } from './leaderboard.ts';
 import { pack, unpack } from './packed.ts';
 
 const DAY = 20_000;
@@ -77,4 +77,21 @@ void test("a day's board from before the tally of bests starts it from the score
   const board = await readDayBoard(store, DAY, null, { spread: true });
   assert.equal(board.players, 3);
   assert.deepEqual(board.spread, spreadOf([330, 220, 180], board.spread?.max ?? 0));
+});
+
+void test('the crash of the day is the biggest one, kept with its ride', async () => {
+  const store = memoryStore();
+  assert.equal((await readDayBoard(store, DAY, null)).crash, undefined);
+  assert.equal(await readCrashReplay(store, DAY), null);
+  assert.equal(await submitDayCrash(store, DAY, 'ana', { at: 400, value: 600, pieces: 3 }, ride()), true);
+  // A smaller crash leaves it, a bigger one takes its place.
+  assert.equal(await submitDayCrash(store, DAY, 'ben', { at: 90, value: 250, pieces: 1 }, ride()), false);
+  assert.deepEqual((await readDayBoard(store, DAY, null)).crash, { username: 'ana', at: 400, value: 600, pieces: 3 });
+  assert.equal(await submitDayCrash(store, DAY, 'cy', { at: 710, value: 1900, pieces: 6 }, ride()), true);
+  assert.deepEqual((await readDayBoard(store, DAY, 'ana')).crash, { username: 'cy', at: 710, value: 1900, pieces: 6 });
+  assert.deepEqual(await readCrashReplay(store, DAY), { username: 'cy', replay: ride() });
+  // Another day has none, and a ride of another delivery is not served as this day's.
+  assert.equal((await readDayBoard(store, DAY + 1, null)).crash, undefined);
+  await submitDayCrash(store, DAY + 1, 'dee', { at: 5, value: 100, pieces: 1 }, ride(LEVEL));
+  assert.equal(await readCrashReplay(store, DAY + 1), dailyLevel(DAY + 1) === LEVEL ? { username: 'dee', replay: ride() } : null);
 });

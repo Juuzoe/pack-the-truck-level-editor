@@ -34,7 +34,29 @@ export type Leaderboard = {
   spread?: Spread;
   /** On a level's board: where the run just saved stands among all its runs, itself included. */
   run?: RunPlace;
+  /** On a day's board: the crash of the day, once somebody has had one. */
+  crash?: DayCrash;
 };
+
+/**
+ * The crash of the day: the run of the delivery of the day that lost the most within two
+ * seconds. `at` is the step of the ride it happened at, for playing just that part back;
+ * `value` is the points lost in it (an animal counts double) and `pieces` how many pieces.
+ */
+export type DayCrash = { username: string; at: number; value: number; pieces: number };
+
+/** The same as a run reports it, before anyone's name is on it. */
+export type CrashReport = { at: number; value: number; pieces: number };
+
+const isWhole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
+
+/** Reads the crash a run reports. Nothing here can make a score higher, so the limits are wide. */
+export function parseCrashReport(v: unknown): CrashReport | null {
+  if (!isRecord(v) || !isWhole(v.at, 100_000) || !isWhole(v.value, 1_000_000) || !isWhole(v.pieces, 200)) return null;
+  return v.value > 0 && v.pieces > 0 ? { at: v.at, value: v.value, pieces: v.pieces } : null;
+}
+
+const isDayCrash = (v: unknown): v is DayCrash => isRecord(v) && typeof v.username === 'string' && parseCrashReport(v) !== null;
 
 /** A place among runs: `rank` is 1 plus the runs that scored more, of `runs` in all. */
 export type RunPlace = { rank: number; runs: number };
@@ -112,7 +134,8 @@ export function isLeaderboard(v: unknown): v is Leaderboard {
     (v.site === undefined || v.site === 'web') &&
     (v.day === undefined || isNumber(v.day)) &&
     (v.spread === undefined || isSpread(v.spread)) &&
-    (v.run === undefined || isRunPlace(v.run))
+    (v.run === undefined || isRunPlace(v.run)) &&
+    (v.crash === undefined || isDayCrash(v.crash))
   );
 }
 

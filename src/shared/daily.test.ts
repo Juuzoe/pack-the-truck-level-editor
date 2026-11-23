@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isDaily, isScoreResponse } from './api.ts';
+import { isDaily, isLeaderboard, isScoreResponse, parseCrashReport } from './api.ts';
 import { DAY_MS, currentStreak, dailyLevel, dayOf, extendStreak, formatStreak, parseStreak, runDay } from './daily.ts';
 import { CLASSIC_COUNT, JOBS, animalsOf } from './levels.ts';
 
@@ -85,4 +85,14 @@ void test('every judging day of the hackathon brings an animal, with the petting
     const job = JOBS[dailyLevel(day)];
     assert.ok(job && animalsOf(job).length > 0, `${new Date(day * DAY_MS).toISOString().slice(0, 10)}: ${job?.name}`);
   }
+});
+
+void test('a reported crash is read only when it is whole numbers and something was lost', () => {
+  assert.deepEqual(parseCrashReport({ at: 400, value: 600, pieces: 3, extra: 'x' }), { at: 400, value: 600, pieces: 3 });
+  for (const bad of [null, {}, { at: 1.5, value: 600, pieces: 3 }, { at: 400, value: 0, pieces: 3 }, { at: 400, value: 600, pieces: 0 }, { at: -1, value: 600, pieces: 3 }, { at: '400', value: 600, pieces: 3 }]) {
+    assert.equal(parseCrashReport(bad), null, JSON.stringify(bad));
+  }
+  const board = { level: 3, total: 9, players: 0, entries: [], you: null, day: 20_400 };
+  assert.equal(isLeaderboard({ ...board, crash: { username: 'ana', at: 400, value: 600, pieces: 3 } }), true);
+  assert.equal(isLeaderboard({ ...board, crash: { at: 400, value: 600, pieces: 3 } }), false);
 });
