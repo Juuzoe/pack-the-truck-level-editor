@@ -2,6 +2,7 @@ import { ANIMAL_KINDS, CARGO_KINDS, CUSTOM_LIMITS, PLACES, ROAD_PARTS, customLev
 import { ITEM_CATALOG } from '../../shared/items';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
 import { playDraft, readDraft, saveDraft } from './custom-play';
+import { createRoadMap } from './road-map';
 
 /** The truck sizes the editor offers, in bed units (50 per metre). */
 const LENGTHS: [number, string][] = [[240, 'Short, 4.8 m'], [300, 'Medium, 6.0 m'], [360, 'Long, 7.2 m'], [420, 'Extra long, 8.4 m']];
@@ -42,7 +43,7 @@ export function openCustomEditor(go: (level: number) => void): void {
   close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>';
   header.append(title, close);
 
-  const intro = make('p', 'Pick a truck, a load, stops and a road, then take it for a test drive. Finish it with two stars and you can publish it for other players. Every truck that loses something on your level counts as a wreck for you.');
+  const intro = make('p', 'Pick a truck, a load, stops and a road, put obstacles on the road map, then take it for a test drive. Finish it with two stars and you can publish it for other players. Every truck that loses something on your level counts as a wreck for you.');
   const body = make('div', '', 'custom-body');
   const summary = make('p', '', 'custom-summary');
   summary.setAttribute('role', 'status');
@@ -77,14 +78,41 @@ export function openCustomEditor(go: (level: number) => void): void {
   const takeable = (index: number): string[] =>
     [...draft.cargo.map((c) => c.id), ...draft.animals].filter((id) => !draft.stops.some((s, i) => i !== index && s.piece === id));
 
-  /** Drops stops that no longer make sense after a change, and keeps the rest in road order. */
+  /**
+   * Drops stops that no longer make sense after a change, and keeps the rest in road order.
+   * Obstacles on a part of the road that was removed go with it.
+   */
   const tidy = (): void => {
     const onBoard = new Set([...draft.cargo.map((c) => c.id), ...draft.animals]);
     draft.stops = draft.stops
       .filter((s) => onBoard.has(s.piece))
       .map((s) => ({ ...s, after: Math.min(s.after, draft.road.length - 1) }))
       .sort((a, b) => a.after - b.after);
+    if (draft.obstacles) draft.obstacles = draft.obstacles.filter((o) => o.part < draft.road.length);
   };
+
+  /** What the level comes to, or what is wrong with it. */
+  const check = (): void => {
+    const checked = parseCustomSpec(draft);
+    if (checked.ok) {
+      const { job } = customLevel(checked.spec);
+      summary.textContent = `${customTitle(checked.spec)}. ${cap(describeJob(job))}, worth up to ${customMaximum(job)} points.`;
+      error.textContent = '';
+    } else {
+      summary.textContent = '';
+      error.textContent = checked.error;
+    }
+    drive.disabled = !checked.ok;
+  };
+
+  const map = createRoadMap(
+    () => draft,
+    () => {
+      saveDraft(draft);
+      map.redraw();
+      check();
+    }
+  );
 
   function render(): void {
     tidy();
@@ -200,6 +228,8 @@ export function openCustomEditor(go: (level: number) => void): void {
     };
     roadButtons.append(longer, shorter);
     body.append(section('Road', road, roadButtons));
+    body.append(map.element);
+    map.redraw();
 
     // ---- The stops: where, what is unloaded there, and after which part of the road.
     const stops = make('div', '', 'custom-stops');
@@ -237,17 +267,7 @@ export function openCustomEditor(go: (level: number) => void): void {
     };
     body.append(section(`Stops, up to ${CUSTOM_LIMITS.stops}`, stops, add));
 
-    // ---- What it comes to, or what is wrong with it.
-    const checked = parseCustomSpec(draft);
-    if (checked.ok) {
-      const { job } = customLevel(checked.spec);
-      summary.textContent = `${customTitle(checked.spec)}. ${cap(describeJob(job))}, worth up to ${customMaximum(job)} points.`;
-      error.textContent = '';
-    } else {
-      summary.textContent = '';
-      error.textContent = checked.error;
-    }
-    drive.disabled = !checked.ok;
+    check();
     if (focused) body.querySelector<HTMLElement>(`[data-at="${focused}"]`)?.focus({ preventScroll: true });
   }
 
@@ -276,4 +296,6 @@ export function openCustomEditor(go: (level: number) => void): void {
   render();
   dialog.showModal();
   dialog.scrollTop = 0;
+  // The whole-road view fits the map to its width, which is only known once the dialog is open.
+  map.redraw();
 }

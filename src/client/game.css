@@ -2155,6 +2155,77 @@ button.icon[hidden] {
   gap: 8px;
 }
 
+/* The road map: a palette of obstacles, then the road, which scrolls sideways in close-up. */
+.obstacle-palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+}
+
+.obstacle-palette button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 4px 8px;
+  font-size: 13px;
+  text-align: left;
+  background: #fff;
+  color: var(--ink);
+}
+
+.obstacle-palette button:hover {
+  background: var(--paper-dim);
+}
+
+.obstacle-palette button[aria-pressed='true'] {
+  background: var(--sun);
+}
+
+.obstacle-palette svg {
+  width: 36px;
+  height: 27px;
+}
+
+.obstacle-does,
+.map-help,
+.map-status {
+  margin: 0;
+  font-size: 13px;
+}
+
+.obstacle-does,
+.map-status {
+  font-weight: 700;
+}
+
+.map-status:empty {
+  display: none;
+}
+
+.map-zoom {
+  justify-self: start;
+}
+
+.map-frame {
+  overflow-x: auto;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #cfeef8;
+  touch-action: pan-x;
+}
+
+.map-frame:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.map-frame svg {
+  display: block;
+  cursor: crosshair;
+}
+
 .custom-summary,
 .custom-error {
   padding: 0 18px;

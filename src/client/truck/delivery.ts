@@ -88,7 +88,9 @@ import {
 } from './leaderboard';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
-import { createRoad, routeLength, speedAt } from './road';
+import { createRoad, overheadsOf, routeLength, speedAt } from './road';
+import { OBSTACLES } from '../../shared/obstacles';
+import { drawObstacles, type RoadView } from './obstacle-art';
 import {
   drawBody,
   drawCargo,
@@ -459,6 +461,18 @@ export function createDelivery(
   const { walls, features, hints } = buildTruck(world, job, level, bed);
   const road = createRoad({ level, f, ox, left, right, cw });
   let pose = road.roadPose(0);
+  /** Where the truck rides on flat road: the floor is this far above the road (it is negative). */
+  const restY = pose.y;
+  /** Obstacles on a player's road, in the order the truck reaches them. */
+  const obstacles = [...(road.profile.obstacles ?? [])].sort((a, b) => a[1] - b[1]);
+  /** What hangs over the road: on an open truck it hits whatever is stacked too high. */
+  const overheads = job.roof ? [] : overheadsOf(road.profile);
+  const lowest = overheads.reduce<(typeof overheads)[number] | null>((low, o) => (!low || o.clearance < low.clearance ? o : low), null);
+  if (lowest) {
+    const metres = (lowest.clearance / 50).toFixed(1);
+    const says = OBSTACLES[lowest.kind].says;
+    hints.unshift(`${says[0]?.toUpperCase() ?? ''}${says.slice(1)} on the way hits anything stacked higher than ${metres} metres, where the red line is.`);
+  }
 
   const passengers = passengersOf(job);
   const total = totalPieces(job);
@@ -1502,6 +1516,7 @@ export function createDelivery(
     previousDY = 0;
     previousAngle = pose.angle;
     previousOmega = 0;
+    addOverheads();
     st.sim = true;
     runControls();
   }
@@ -2766,6 +2781,80 @@ export function createDelivery(
     }
   }
 
+  /**
+   * What hangs over a player's road is a solid block for the drive, carried past the bed as the
+   * truck drives under it: whatever sticks up into it is shoved toward the open back.
+   */
+  const overheadBodies: { o: (typeof overheads)[number]; b: Body }[] = [];
+  function addOverheads(): void {
+    if (overheadBodies.length) return;
+    for (const o of overheads) {
+      const b = addBody(world, M.Bodies.rectangle(-9999, -9999, o.w * f, o.h * f, { isStatic: true, friction: 0.4, restitution: 0.1, chamfer: { radius: Math.min(o.h, 12) * f * 0.4 } }), '#b7a891');
+      overheadBodies.push({ o, b });
+    }
+    moveOverheads(false);
+  }
+  function moveOverheads(carry = true): void {
+    for (const { o, b } of overheadBodies) {
+      const u = o.at * f;
+      const v = road.roadY(u) + restY - o.clearance * f - (o.h * f) / 2;
+      const rel = M.Vector.rotate({ x: u - travel, y: v - pose.y }, -pose.angle);
+      // Moved with its speed, so a piece it hits is carried along rather than pushed through.
+      M.Body.setPosition(b, { x: ox + rel.x, y: oy + rel.y }, carry);
+      M.Body.setAngle(b, -pose.angle);
+    }
+  }
+
+  /** A gust of wind on a player's road: like the wind at speed, but strong whatever the speed. */
+  const gusts = obstacles.filter(([kind]) => OBSTACLES[kind].gust).map(([, at]) => at);
+  const gustLength = OBSTACLES.gust.length;
+  /** How hard the gusts blow where the truck is, from 0. */
+  const gustNow = (): number =>
+    gusts.reduce((s, at) => {
+      const t = (travel / f - at) / gustLength;
+      return t > 0 && t < 1 ? s + Math.sin(Math.PI * t) : s;
+    }, 0);
+  function blowGusts(): void {
+    if (job.roof || !gusts.length) return;
+    const strength = gustNow();
+    if (!strength) return;
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (b.isStatic || m.dead || m.lost) continue;
+      const tall = b.bounds.max.y - b.bounds.min.y;
+      const exposed = clamp((shelter - b.bounds.min.y) / Math.max(1, tall), 0, 1);
+      if (!exposed) continue;
+      const drag = WIND * 45 * (b.area / (f * f)) * exposed * strength * f * (m.animal ? 0.5 : 1);
+      M.Body.applyForce(b, b.position, { x: -drag / STEP_MS ** 2, y: 0 });
+    }
+  }
+
+  /** Says what the truck meets, once each, and not more often than about every second. */
+  let obstaclesPassed = 0;
+  let obstacleSaidAt = -Infinity;
+  function passObstacles(): void {
+    const front = (travel + cabFront) / f;
+    while (obstaclesPassed < obstacles.length && front >= (obstacles[obstaclesPassed]?.[1] ?? Infinity)) {
+      const kind = obstacles[obstaclesPassed]?.[0];
+      obstaclesPassed++;
+      if (kind && age - obstacleSaidAt > 50) {
+        announce(OBSTACLES[kind].passing);
+        obstacleSaidAt = age;
+      }
+    }
+  }
+
+  /** The obstacles in view, on the road behind the truck or over it in front. */
+  function paintObstacles(P: Painter, layer: 'back' | 'front', tx: number, ty: number): void {
+    if (!obstacles.length) return;
+    const k = f * zoom;
+    const planning = st.phase === 'plan';
+    const v: RoadView = planning
+      ? { x: (u) => ox + u * f, y: (u) => oy + road.roadY(u * f) - restY, k: f, floor: -restY, x0: view.x0, x1: view.x1 }
+      : { x: (u) => tx + (u * f - travel) * zoom, y: (u) => ty + (road.roadY(u * f) - pose.y) * zoom, k, floor: -restY * zoom, x0: view.x0, x1: view.x1 };
+    drawObstacles(P, v, obstacles, layer, age, !job.roof && !planning && gustNow() > 0.05);
+  }
+
   /** Streaks of wind over the bed on an open truck at speed, so the push is visible. */
   function drawWind(P: Painter): void {
     if (job.roof || speed < 2.5 * f || st.phase !== 'run') return;
@@ -3107,6 +3196,9 @@ export function createDelivery(
     moveBits();
     moveRoadBits();
     blowWind();
+    blowGusts();
+    moveOverheads();
+    passObstacles();
     // The aquarium's water sloshes against the truck's acceleration, then settles.
     for (const b of ed.bodies) {
       const m = meta(b);
@@ -3360,6 +3452,12 @@ export function createDelivery(
       P.line(left, limit, right, limit, '#2b4a5e', 2, [8, 6]);
       P.text('LOAD LIMIT', right, limit - 8, labelSize, '#2b4a5e', 'right');
     }
+    // The lowest thing over the road on the way: anything above this line gets hit.
+    if (lowest && lowest.clearance * f < ch + 40 * f) {
+      const y = oy - lowest.clearance * f;
+      P.line(left, y, right, y, '#c2412b', 2.5, [4, 5]);
+      P.text(OBSTACLES[lowest.kind].label.toUpperCase(), left + 6, y - 8, labelSize, '#a8321e', 'left');
+    }
     // How far the workers at a stop reach in from the open back: the same line unload() uses.
     // Several stops share the strip, with a line for each reach that differs.
     if (stops.length) {
@@ -3498,8 +3596,10 @@ export function createDelivery(
       for (let x = Math.floor(view.x0) - 5; x <= view.x1 + 5; x += 5)
         ground.push({ x, y: oy + road.roadY(x - ox) - base });
       paintGround(bg, ground);
+      paintObstacles(bg, 'back', ox, oy);
       drawTruck(truck);
       planMarkers(fg);
+      paintObstacles(fg, 'front', ox, oy);
       if (spot && coachShowsOutline()) drawSpot(fg, spot);
     } else {
       // The camera follows the truck: screen = (tx, ty) + R(angle) * zoom * (world - (ox, oy)).
@@ -3554,6 +3654,7 @@ export function createDelivery(
       drawDestination(bg, tx, ty);
       drawStops(bg, tx, ty);
       drawLight(bg, tx, ty);
+      paintObstacles(bg, 'back', tx, ty);
       const c = Math.cos(pose.angle) * zoom;
       const s = Math.sin(pose.angle) * zoom;
       truckLayer
@@ -3564,6 +3665,7 @@ export function createDelivery(
       // The depot photo shows the load, not the points labels counting it.
       if (!depotPhoto) drawScoring(truck);
       drawPuffs(truck);
+      paintObstacles(fg, 'front', tx, ty);
       if (st.phase === 'run' && !st.sim) {
         fg.rect(
           view.x0,

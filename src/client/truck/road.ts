@@ -1,4 +1,5 @@
 import { CUSTOM_LEVEL } from '../../shared/levels.ts';
+import { OBSTACLES, obstacleHeight, obstacleSpeed, type ObstacleKind } from '../../shared/obstacles.ts';
 
 /** The classic route length, in prototype units (multiply by the layout scale `f`). */
 export const ROUTE = 3000;
@@ -8,7 +9,16 @@ export const ROUTE = 3000;
  * `length` is where the depot is, for a road longer than the classic `ROUTE`. */
 type Hill = readonly [number, number, number, number];
 type Ripples = readonly [number, number, number, number];
-type RouteProfile = { name: string; description: string; hills: readonly Hill[]; ripples: readonly Ripples[]; slow: readonly number[]; length?: number };
+export type RouteProfile = {
+  name: string;
+  description: string;
+  hills: readonly Hill[];
+  ripples: readonly Ripples[];
+  slow: readonly number[];
+  length?: number;
+  /** Obstacles on a player's road (see shared/obstacles.ts): the kind and where it starts. */
+  obstacles?: readonly (readonly [ObstacleKind, number])[];
+};
 export const ROUTES: readonly RouteProfile[] = [
   { name: 'Quiet lane', description: 'An almost flat first delivery with one very gentle rise.', hills: [[1200, 2100, 4, 0.5]], ripples: [], slow: [] },
   { name: 'Zoo meadows', description: 'Two low, wide rises leave room to manage the animals.', hills: [[650, 1450, 16, 0.5], [1800, 2650, 22, 0.5]], ripples: [], slow: [2100] },
@@ -58,8 +68,13 @@ export const routeAt = (level: number): RouteProfile =>
 export const routeLength = (level: number): number => routeAt(level).length ?? ROUTE;
 
 export function routeHeight(level: number, x: number): number {
-  const route = routeAt(level);
+  return profileHeight(routeAt(level), x);
+}
+
+/** The height of a road at `x`, negative upward like the screen. */
+export function profileHeight(route: RouteProfile, x: number): number {
   let height = 0;
+  for (const [kind, at] of route.obstacles ?? []) height -= obstacleHeight(kind, x - at);
   for (const [start, end, elevation, ramp] of route.hills) {
     if (x <= start || x >= end) continue;
     const t = (x - start) / (end - start);
@@ -80,7 +95,19 @@ function routeSigns(level: number) {
     ...route.ripples.map(r => ({ at: r[0], label: 'BUMPS' })), ...route.slow.map(at => ({ at, label: 'SLOW' }))].sort((a, b) => a.at - b.at);
 }
 export function speedAt(distance: number, level = 0): number {
-  return routeAt(level).slow.reduce((speed, at) => speed - 1.8 * Math.exp(-(((distance - at) / 100) ** 2)), 4.8);
+  const route = routeAt(level);
+  const speed = route.slow.reduce((speed, at) => speed - 1.8 * Math.exp(-(((distance - at) / 100) ** 2)), 4.8);
+  if (!route.obstacles?.length) return speed;
+  // A stop sign brakes almost to a stop, never quite: the truck always gets going again.
+  return Math.min(9, Math.max(0.5, route.obstacles.reduce((s, [kind, at]) => s + obstacleSpeed(kind, distance - at), speed)));
+}
+
+/** Obstacles that reach into the load from above, with where their underside is. */
+export function overheadsOf(route: RouteProfile): { kind: ObstacleKind; at: number; clearance: number; w: number; h: number }[] {
+  return (route.obstacles ?? []).flatMap(([kind, at]) => {
+    const o = OBSTACLES[kind].overhead;
+    return o ? [{ kind, at: at + OBSTACLES[kind].length / 2, ...o }] : [];
+  });
 }
 
 export type Pose = { x: number; y: number; angle: number };

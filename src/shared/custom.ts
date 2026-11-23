@@ -1,5 +1,6 @@
 import { ITEM_CATALOG, itemBasePoints } from './items.ts';
 import { bonusOf, piecesOf, totalPieces, type CargoDef, type Job, type Passenger, type Stop } from './levels.ts';
+import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
 
 /**
  * Player levels: deliveries built by players. A player picks a truck, a load, stops and a road
@@ -47,9 +48,14 @@ export const CUSTOM_LIMITS = {
   animals: 3,
   stops: 3,
   road: [2, 6],
+  /** Obstacles on the road in all. */
+  obstacles: 40,
   /** How far the workers at a stop reach, in bed units. */
   reach: 105,
 } as const;
+
+/** An obstacle on a part of the road: `at` is how far along the part its middle is, in percent. */
+export type CustomObstacle = { kind: ObstacleKind; part: number; at: number };
 
 export type CustomStop = {
   /** A key of `PLACES`. */
@@ -71,6 +77,8 @@ export type CustomSpec = {
   animals: string[];
   stops: CustomStop[];
   road: RoadPart[];
+  /** Missing on levels made before there were obstacles. */
+  obstacles?: CustomObstacle[];
 };
 
 /** The road of a player level, in the shape road.ts uses for the built-in ones. */
@@ -81,6 +89,10 @@ export type CustomRoute = {
   ripples: [number, number, number, number][];
   slow: number[];
   length: number;
+  /** Where each part of the road starts and ends. */
+  parts: [number, number][];
+  /** Each obstacle of the spec, in the same order, and where it starts. */
+  obstacles: [ObstacleKind, number][];
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -139,7 +151,16 @@ export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } 
   if (calls.length > L.stops) return no(`A delivery has ${L.stops} stops at most.`);
   // Something has to ride on to the depot.
   if (calls.length && pieces - calls.reduce((n, s) => n + (load.find((c) => c.id === s.piece)?.count ?? 1), 0) < 1) return no('Leave at least one piece for the depot.');
-  return { ok: true, spec: { v: 1, w, h, roof, glue, cargo: load, animals: riders, stops: calls, road: way } };
+
+  const blocks: CustomObstacle[] = [];
+  const obstacles = input.obstacles ?? [];
+  if (!Array.isArray(obstacles)) return no('The obstacles are not valid.');
+  for (const o of obstacles) {
+    if (!isRecord(o) || !isObstacleKind(o.kind) || !isInt(o.part, 0, way.length - 1) || !isInt(o.at, 0, 100)) return no('An obstacle is not valid.');
+    blocks.push({ kind: o.kind, part: o.part, at: o.at });
+  }
+  if (blocks.length > L.obstacles) return no(`A road has ${L.obstacles} obstacles at most.`);
+  return { ok: true, spec: { v: 1, w, h, roof, glue, cargo: load, animals: riders, stops: calls, road: way, ...(blocks.length ? { obstacles: blocks } : {}) } };
 }
 
 const listed = (names: string[]) => names.reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
@@ -164,6 +185,33 @@ function addPart(route: CustomRoute, part: RoadPart, x: number): number {
 }
 
 /**
+ * Where an obstacle starts on the road. It stays whole on its part and the short gap after it,
+ * so it never reaches the flat stretch of a stop: one placed at an end is moved in until it fits.
+ */
+export function obstacleStart(parts: readonly [number, number][], o: CustomObstacle): number {
+  const [start, end] = parts[o.part] ?? parts.at(-1) ?? [520, 920];
+  const length = OBSTACLES[o.kind].length;
+  const room = end + 60 - start;
+  const middle = length >= room ? start + room / 2 : Math.min(Math.max(start + ((end - start) * o.at) / 100, start + length / 2), end + 60 - length / 2);
+  return Math.round(middle - length / 2);
+}
+
+/** The part of the road and the place along it for an obstacle whose middle is meant to be at `x`. */
+export function obstacleSpot(parts: readonly [number, number][], x: number): { part: number; at: number } {
+  let best = 0;
+  let gap = Infinity;
+  parts.forEach(([start, end], i) => {
+    const d = x < start ? start - x : x > end + 60 ? x - end - 60 : 0;
+    if (d < gap) {
+      gap = d;
+      best = i;
+    }
+  });
+  const [start, end] = parts[best] ?? [0, 1];
+  return { part: best, at: Math.round(Math.min(100, Math.max(0, ((x - start) / Math.max(1, end - start)) * 100))) };
+}
+
+/**
  * The job and the road of a player level. The road is its parts end to end from a flat start;
  * after a part with a stop comes a flat stretch as long as the truck, with the stop line at
  * its far end, and the depot stands on flat ground past the last part.
@@ -180,11 +228,16 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     return { shape: d.shape, label: d.name, scale: d.scale, mass: d.mass };
   });
 
-  const route: CustomRoute = { name: `${name} road`, description: `${cap(listed(spec.road.map((p) => ROAD_PARTS[p].says)))}.`, hills: [], ripples: [], slow: [], length: 0 };
+  const blocks = spec.obstacles ?? [];
+  const along = blocks.length ? ` There ${blocks.length === 1 ? 'is 1 obstacle' : `are ${blocks.length} obstacles`} on the way.` : '';
+  const route: CustomRoute = { name: `${name} road`, description: `${cap(listed(spec.road.map((p) => ROAD_PARTS[p].says)))}.${along}`, hills: [], ripples: [], slow: [], length: 0, parts: [], obstacles: [] };
   const stops: Stop[] = [];
   let x = 520;
   spec.road.forEach((part, i) => {
-    x += addPart(route, part, x) + 60;
+    const start = x;
+    x += addPart(route, part, x);
+    route.parts.push([start, x]);
+    x += 60;
     for (const s of spec.stops.filter((c) => c.after === i)) {
       const place = PLACES[s.place] ?? { name: 'the stop', sign: 'STOP' };
       const at = x + spec.w + 160;
@@ -193,6 +246,7 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     }
   });
   route.length = x + 240;
+  route.obstacles = blocks.map((o) => [o.kind, obstacleStart(route.parts, o)]);
 
   const names = stops.map((s) => s.name);
   const job: Job = {
