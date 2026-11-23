@@ -61,6 +61,14 @@ export function extendStreak(streak: Streak | null, day: number): Streak {
   return { last: day, count, best: Math.max(streak.best, count) };
 }
 
+/** One driver's two streaks as one. Days that overlap or run on join up; otherwise the later streak counts. */
+export function mergeStreaks(a: Streak, b: Streak): Streak {
+  const [early, late] = a.last <= b.last ? [a, b] : [b, a];
+  const lateStart = late.last - late.count + 1;
+  const count = early.last >= lateStart - 1 ? late.last - Math.min(lateStart, early.last - early.count + 1) + 1 : late.count;
+  return { last: late.last, count, best: Math.max(a.best, b.best, count) };
+}
+
 /** The days in a row as of `today`. It survives until the end of the day after the last one. */
 export const currentStreak = (streak: Streak | null, today: number): number =>
   streak && streak.last >= today - 1 ? streak.count : 0;

@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDailyResponse, isLeaderboardResponse } from '../../shared/api.ts';
+import type { CustomSpec } from '../../shared/custom.ts';
 import { dailyLevel, dayOf } from '../../shared/daily.ts';
 import { jobAt, totalPieces } from '../../shared/levels.ts';
 import type { Replay } from '../../shared/replay.ts';
+import { rankScore } from '../../shared/score.ts';
 import { BALANCE_REVISION } from '../../shared/team-balance.ts';
-import { submitDayCrash } from '../core/leaderboard.ts';
+import { listCustom, publishCustom, recordCustomRun } from '../core/custom.ts';
+import { recordDailyRun } from '../core/daily.ts';
+import { readDayBoard, submitDayCrash, submitDayResult } from '../core/leaderboard.ts';
 import { firstSend } from '../core/run-once.ts';
-import { balanceStore } from '../core/store.ts';
+import { balanceStore, type Store } from '../core/store.ts';
 import { createWebApp } from './app.ts';
 import { LIMITS, memoryCounter } from './limit.ts';
 import { memoryStore } from './memory.ts';
@@ -84,11 +88,21 @@ const asPlayer = (name: string, key = KEY) => ({ 'Content-Type': 'application/js
 const save = (app: App, name: string, body: unknown, key = KEY) =>
   app.request('/api/score', { method: 'POST', headers: asPlayer(name, key), body: JSON.stringify(body) });
 
-async function rename(app: App, from: string, to: string, key = KEY, where: { level: number; day?: number } = { level: 0 }) {
-  const res = await app.request('/api/rename', { method: 'POST', headers: asPlayer(from, key), body: JSON.stringify({ name: to, ...where }) });
+async function rename(app: App, from: string, to: string, key = KEY) {
+  const res = await app.request('/api/rename', { method: 'POST', headers: asPlayer(from, key), body: JSON.stringify({ name: to }) });
   const body: unknown = await res.json();
   return { status: res.status, body };
 }
+
+async function streakOf(app: App, name: string) {
+  const res = await app.request('/api/daily', { headers: asPlayer(name) });
+  const body: unknown = await res.json();
+  assert.ok(isDailyResponse(body));
+  return body.daily.streak;
+}
+
+const SPEC: CustomSpec = { v: 1, w: 300, h: 160, roof: false, glue: 0, cargo: [{ id: 'parcel', count: 3 }, { id: 'carton', count: 4 }], animals: [], stops: [{ place: 'post', piece: 'parcel', after: 0 }], road: ['bumps', 'hill'] };
+const customRun = { delivered: 7, broken: 0, lost: 0, missed: 0, points: 600, mission: true };
 
 /** The board's rows as [name, points]. */
 async function rows(app: App, level = 0) {
@@ -133,7 +147,7 @@ void test('a rename moves the row on the day board too, and the day counts the d
   await save(app, 'Old', { ...run(100, RUN, level), day });
   await save(app, 'New', { ...run(150, OTHER_RUN, level), day });
   await submitDayCrash(balanceStore(store), day, 'Old', { at: 5, value: 300, pieces: 2 }, { ...ride, level });
-  assert.equal((await rename(app, 'Old', 'New', KEY, { level, day })).status, 200);
+  assert.equal((await rename(app, 'Old', 'New')).status, 200);
 
   const res = await app.request('/api/daily', { headers: asPlayer('New') });
   const body: unknown = await res.json();
@@ -175,13 +189,88 @@ void test('a rename sent again after a lost answer changes nothing', async () =>
   assert.deepEqual(await rows(app), [['New', 100]]);
 });
 
-void test('rows left under a freed name cannot be moved by someone else', async () => {
-  const app = createWebApp(memoryStore(), memoryCounter());
+void test('rows under a name nobody holds cannot be taken by someone else', async () => {
+  const store = memoryStore();
+  const app = createWebApp(store, memoryCounter());
+  await balanceStore(store).zAdd('board:v7:level:1', 'Old', rankScore(110, 1));
+  await rename(app, 'Old', 'Stolen', OTHER_KEY);
+  assert.deepEqual(await rows(app, 1), [['Old', 110]]);
+});
+
+void test('a rename moves every level, past days, the streak and the player levels', async () => {
+  const store = memoryStore();
+  const scores = balanceStore(store);
+  const app = createWebApp(store, memoryCounter());
+  const today = dayOf(Date.now());
+  const past = today - 9;
   await save(app, 'Old', run(100, RUN));
   await save(app, 'Old', run(110, OTHER_RUN, 1));
-  await rename(app, 'Old', 'New');
-  await rename(app, 'Old', 'Stolen', OTHER_KEY, { level: 1 });
-  assert.deepEqual(await rows(app, 1), [['Old', 110]]);
+  await submitDayResult(scores, past, 'Old', run(90, undefined, dailyLevel(past)), null);
+  await recordDailyRun(scores, 'Old', today - 1);
+  await recordDailyRun(scores, 'Old', today);
+  const built = await publishCustom(scores, 'Old', SPEC, Date.now());
+  assert.ok(built.ok);
+  await recordCustomRun(scores, built.id, 'Old', customRun, Date.now());
+
+  assert.equal((await rename(app, 'Old', 'New')).status, 200);
+
+  assert.deepEqual(await rows(app, 0), [['New', 100]]);
+  assert.deepEqual(await rows(app, 1), [['New', 110]]);
+  assert.deepEqual((await readDayBoard(scores, past, null)).entries.map((e) => e.username), ['New']);
+  assert.equal(await streakOf(app, 'New'), 2);
+  assert.equal(await scores.hGet('daily:v1:streaks', 'Old'), undefined);
+  assert.deepEqual((await listCustom(scores)).map((l) => l.author), ['New']);
+  assert.deepEqual((await scores.zTop(`custom:board:${built.id}`, 5)).map((r) => r.member), ['New']);
+  assert.equal(await scores.hGet('custom:published', 'New'), '1');
+  assert.equal(await scores.hGet('custom:published', 'Old'), undefined);
+  const own = await recordCustomRun(scores, built.id, 'New', customRun, Date.now());
+  assert.equal(own?.plays, 0, 'the builder still does not count as a player of their own level');
+});
+
+void test('a rename onto a name the browser has joins the streaks and adds up the levels', async () => {
+  const store = memoryStore();
+  const scores = balanceStore(store);
+  const app = createWebApp(store, memoryCounter());
+  const today = dayOf(Date.now());
+  await save(app, 'Old', run(100, RUN));
+  await save(app, 'New', run(120, OTHER_RUN));
+  await recordDailyRun(scores, 'Old', today - 1);
+  await recordDailyRun(scores, 'New', today);
+  await publishCustom(scores, 'Old', SPEC, 1_000_000);
+  await publishCustom(scores, 'New', SPEC, 2_000_000);
+  assert.equal((await rename(app, 'Old', 'New')).status, 200);
+  assert.equal(await streakOf(app, 'New'), 2);
+  assert.equal(await scores.hGet('custom:published', 'New'), '2');
+});
+
+void test('a rename that fails halfway can be sent again and counts everything once', async () => {
+  const base = memoryStore();
+  let failing = true;
+  const store: Store = {
+    ...base,
+    hDel: async (key, fields) => {
+      if (key === 'web:names' && failing) {
+        failing = false;
+        throw new Error('The connection was lost.');
+      }
+      await base.hDel(key, fields);
+    },
+  };
+  const scores = balanceStore(store);
+  const app = createWebApp(store, memoryCounter());
+  await save(app, 'Old', run(100, RUN));
+  await publishCustom(scores, 'Old', SPEC, Date.now());
+  assert.equal((await rename(app, 'Old', 'New')).status, 503);
+  assert.equal((await rename(app, 'Old', 'New')).status, 200);
+  assert.deepEqual(await rows(app), [['New', 100]]);
+  assert.equal(await scores.hGet('custom:published', 'New'), '1');
+});
+
+void test('a rename that moves scores counts against the limit on new names', async () => {
+  const app = createWebApp(memoryStore(), memoryCounter(), { ...LIMITS, names: { max: 1, windowSeconds: 3600 } });
+  await save(app, 'Maks', run(100, RUN));
+  assert.equal((await rename(app, 'Maks', 'MAKS')).status, 429);
+  assert.deepEqual(await rows(app), [['Maks', 100]]);
 });
 
 void test('a change of capitals keeps the name with its owner', async () => {

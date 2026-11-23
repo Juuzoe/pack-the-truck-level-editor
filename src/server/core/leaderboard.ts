@@ -1,6 +1,6 @@
 import { parseCrashReport, type CrashReport, type DayCrash, type Leaderboard, type LeaderboardEntry } from '../../shared/api.ts';
 import { dailyLevel } from '../../shared/daily.ts';
-import { jobAt, totalPieces } from '../../shared/levels.ts';
+import { JOBS, jobAt, totalPieces } from '../../shared/levels.ts';
 import { isReplay, type Replay } from '../../shared/replay.ts';
 import { maxPoints, pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score.ts';
 import { runPlace, runSpread, spreadOf, type RunTally, type Spread } from '../../shared/spread.ts';
@@ -80,7 +80,8 @@ async function tallyBest(store: Store, board: string, bests: string, before: num
 }
 
 /** A day's board stays a week after the day, for anyone who opens an old post. */
-const DAY_BOARD_SECONDS = 8 * 24 * 60 * 60;
+const DAY_BOARD_DAYS = 8;
+const DAY_BOARD_SECONDS = DAY_BOARD_DAYS * 24 * 60 * 60;
 
 /**
  * Counts the run on a level's board, and keeps the player's best result on a board, with the
@@ -161,11 +162,11 @@ export async function readCrashReplay(store: Store, day: number): Promise<{ user
  * Moves a player's row on a board to a new name, with its delivered count and ride. When both
  * names have a score the better one stays, and a day's tally of bests loses the other: they
  * were one driver. The new row is written before the old one goes, so a move that fails halfway
- * can simply be made again.
+ * can simply be made again. Answers whether a day's tally of bests was touched.
  */
-async function moveEntry(store: Store, keys: BoardKeys, from: string, to: string): Promise<void> {
+async function moveEntry(store: Store, keys: BoardKeys, from: string, to: string): Promise<boolean> {
   const [moving, waiting] = await Promise.all([store.zScore(keys.board, from), store.zScore(keys.board, to)]);
-  if (moving === undefined) return;
+  if (moving === undefined) return false;
   // The same score on both means an earlier try already copied this row.
   const dropped = waiting === undefined || waiting === moving ? null : Math.min(moving, waiting);
   // The tally of bests is seeded from the board, so that happens while both rows are on it.
@@ -185,19 +186,25 @@ async function moveEntry(store: Store, keys: BoardKeys, from: string, to: string
   await Promise.all([store.hDel(keys.delivered, [from]), store.hDel(keys.replays, [from]), store.hDel(keys.hasReplay, [from])]);
   // Last, so a repeat of a failed move can't take the same score off the tally twice.
   if (keys.bests && dropped !== null) await store.hIncrBy(keys.bests, String(pointsFromRankScore(dropped)), -1);
+  return keys.bests !== undefined && dropped !== null;
 }
 
-/** Moves a player's row on a level's board to a new name. */
-export const moveResult = (store: Store, level: number, from: string, to: string): Promise<void> =>
-  moveEntry(store, levelKeys(level), from, to);
-
-/** The same on the board of `day`. */
-export async function moveDayResult(store: Store, day: number, from: string, to: string): Promise<void> {
+async function moveDayResult(store: Store, day: number, from: string, to: string): Promise<void> {
   const keys = dayKeys(day);
-  await moveEntry(store, keys, from, to);
+  // Only a tally seeded just now lacks an end date. Refreshing the board would keep an old day alive.
+  if ((await moveEntry(store, keys, from, to)) && keys.bests) await store.expire(keys.bests, DAY_BOARD_SECONDS);
   // The crash of the day names its driver too, and the old name is about to be free.
   if ((await store.hGet(crashKey(day), 'username')) === from) await store.hSet(crashKey(day), { username: to });
-  await Promise.all(Object.values(keys).map((key) => store.expire(key, DAY_BOARD_SECONDS)));
+}
+
+/**
+ * Moves a player's rows to a new name on every level's board and on every day's board that can
+ * still exist: a run can land on the day either side of the server's, and a board lasts
+ * `DAY_BOARD_DAYS` after its last best.
+ */
+export async function moveResults(store: Store, today: number, from: string, to: string): Promise<void> {
+  const days = Array.from({ length: DAY_BOARD_DAYS + 3 }, (_, i) => today + 1 - i);
+  await Promise.all([...JOBS.map((_, level) => moveEntry(store, levelKeys(level), from, to)), ...days.map((day) => moveDayResult(store, day, from, to))]);
 }
 
 /** A player's best ride on a level, or on that day's board when `day` is given. */

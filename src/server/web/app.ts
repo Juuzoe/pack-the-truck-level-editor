@@ -1,11 +1,12 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { RenameResponse } from '../../shared/api.ts';
-import { dayOf, runDay } from '../../shared/daily.ts';
-import { JOBS } from '../../shared/levels.ts';
+import { dayOf } from '../../shared/daily.ts';
 import { cleanName, isPlayerKey } from '../../shared/player.ts';
+import { moveCustom } from '../core/custom.ts';
+import { moveStreak } from '../core/daily.ts';
 import { fail, gameApi, type Saver } from '../core/game-api.ts';
-import { moveDayResult, moveResult } from '../core/leaderboard.ts';
+import { moveResults } from '../core/leaderboard.ts';
 import { balanceStore, type Store } from '../core/store.ts';
 import { clientAddress, LIMITS, memoryCounter, type Counter, type Limits } from './limit.ts';
 
@@ -82,27 +83,29 @@ async function saver(store: Store, count: Counter, limits: Limits, c: Context): 
 }
 
 /**
- * Gives the browser a new name: claims it, moves the old name's row on this level's board and
- * on the day's board, then frees the old name. Each step can be repeated, so a browser that
- * never got the answer can send the same rename again.
+ * Gives the browser a new name: claims it, moves the old name's scores, streak and player
+ * levels, then frees the old name. Each step can be repeated, so a browser that never got the
+ * answer can send the same rename again.
  */
-async function renamePlayer(store: Store, count: Counter, limits: Limits, c: Context, wanted: string, level: number, day: number | null): Promise<Saver> {
+async function renamePlayer(store: Store, count: Counter, limits: Limits, c: Context, wanted: string): Promise<Saver> {
   const player = await checkPlayer(store, c);
   if (!player.ok) return player;
   // The same name in other capitals is the same entry in the names, written differently.
   const sameName = wanted.toLowerCase() === player.name.toLowerCase();
   const target = sameName ? null : await storedName(store, wanted);
   if (target && target.owner !== player.owner) return takenBy(target.name);
-  if (!target && !(sameName && player.held)) {
+  const name = target?.name ?? wanted;
+  // Rows under a name nobody holds are not this browser's to take.
+  const moving = player.held && name !== player.name;
+  // A move reads every board, so it counts like a new name. Repeating a finished rename is free.
+  if (moving || (!target && !player.held)) {
     const refused = await overNameLimit(count, limits, c);
     if (refused) return refused;
   }
-  const name = target?.name ?? wanted;
   await store.hSet(NAMES_KEY, { [name.toLowerCase()]: `${player.owner}:${name}` });
-  // Rows under a name nobody holds are not this browser's to take.
-  if (player.held && name !== player.name) {
+  if (moving) {
     const scores = balanceStore(store);
-    await Promise.all([moveResult(scores, level, player.name, name), day === null ? null : moveDayResult(scores, day, player.name, name)]);
+    await Promise.all([moveResults(scores, dayOf(Date.now()), player.name, name), moveStreak(scores, player.name, name), moveCustom(scores, player.name, name)]);
   }
   if (player.held && !sameName) await store.hDel(NAMES_KEY, [player.name.toLowerCase()]);
   return { ok: true, name };
@@ -162,12 +165,8 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
     const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
     const wanted = cleanName(typeof fields.name === 'string' ? fields.name : '');
     if (!wanted.ok) return c.json(fail(wanted.error, 'name'), 400);
-    const { level } = fields;
-    if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level >= JOBS.length) {
-      return c.json(fail('There is no delivery with that number.'), 400);
-    }
     try {
-      const renamed = await renamePlayer(store, count, limits, c, wanted.name, level, runDay(fields.day, level, dayOf(Date.now())));
+      const renamed = await renamePlayer(store, count, limits, c, wanted.name);
       if (!renamed.ok) {
         if (renamed.retryAfter !== undefined) c.header('Retry-After', String(renamed.retryAfter));
         return c.json(renamed.body, renamed.status);

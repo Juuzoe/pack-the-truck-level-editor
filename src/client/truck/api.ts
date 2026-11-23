@@ -227,14 +227,14 @@ export async function sendKept(): Promise<void> {
 if (typeof window !== 'undefined') window.addEventListener('online', () => void sendKept());
 
 /**
- * Changes this browser's web name. The server moves its row on this level's board, and on the
- * board of `day` when there is one, and the browser plays under the name it answers with.
+ * Changes this browser's web name. The server moves its scores, streak and player levels, and
+ * the browser plays under the name it answers with.
  */
-export async function renamePlayer(name: string, level: number, day: number | null): Promise<Outcome<string>> {
+export async function renamePlayer(name: string): Promise<Outcome<string>> {
   const res = await call('/api/rename', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, level, ...(day !== null ? { day } : {}) }),
+    body: JSON.stringify({ name }),
   });
   if (res && isRenameResponse(res.body)) {
     setWebPlayerName(res.body.name);

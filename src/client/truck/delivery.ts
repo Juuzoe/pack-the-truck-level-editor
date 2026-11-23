@@ -2088,17 +2088,17 @@ export function createDelivery(
 
   /**
    * Lets a web player swap their made-up name for one of their own; the form sits in the
-   * result card. Their row on this board moves to the new name, so they appear on it once.
+   * result card. Everything under the old name moves to the new one, so they appear once.
    */
   function rename(result: DeliveryResult, saved: Saved, heading: string): void {
-    hud.askName('Your score on this delivery moves to this name.', currentWebPlayer()?.name ?? '', (typed) => {
+    hud.askName('Your scores, streak and levels move to this name.', currentWebPlayer()?.name ?? '', (typed) => {
       const checked = cleanName(typed);
       if (!checked.ok) {
         hud.nameNote(checked.error);
         return;
       }
       void (async () => {
-        const moved = await renamePlayer(checked.name, result.level, daily);
+        const moved = await renamePlayer(checked.name);
         if (disposed) return;
         if (!moved.ok) {
           // Taken, or the server didn't answer: the old name stays, and the form says why.
