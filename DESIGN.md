@@ -44,6 +44,9 @@ cargo: icon tiles with a count, and only the chosen one shows its name
 dock: tools for the chosen piece on the left, Auto-pack and Drive under the right thumb
 a sentence that isn't needed right now goes in a fold, a menu, an aria-label or nowhere
 
+## Lost flyer
+A lost animal gets a lost-pet flyer on the result card: copier paper in a palette colour, LOST in heavy condensed lettering, a black and white photocopied close-up with dots for shading, and the paper's colour as its one spot colour. It is taped up at a slight angle, with tear-off tabs and one already gone.
+
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
 banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless

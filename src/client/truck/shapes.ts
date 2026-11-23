@@ -385,50 +385,6 @@ export function shapeIcon(kind: string): string {
   return svg;
 }
 
-/**
- * A lost animal's picture for the result card, with the game's own artwork: standing on the
- * road with the cross brow it wears after falling out (animals.ts), under a little rain cloud
- * of its own. A square SVG.
- */
-export function lostPortrait(kind: string): string {
-  const b = makeShape(kind, 0, 0, 1);
-  const m = meta(b);
-  // On its feet after the fall, and offended; mid-stride, eyes open.
-  m.mood = 2;
-  m.animalTime = 0;
-  const bb = b.bounds;
-  const w = bb.max.x - bb.min.x;
-  const h = bb.max.y - bb.min.y;
-  const side = Math.max(w, h) * 1.45 + 34;
-  const mid = (bb.min.x + bb.max.x) / 2;
-  const feet = bb.max.y;
-  const bottom = feet + side * 0.15;
-  const x0 = mid - side / 2;
-  const y0 = bottom - side;
-  const art = new SvgArt();
-  const P = art.pen();
-  // Sky, a strip of road and the grass verge.
-  P.rect(x0, y0, side, side, '#bfe7f3');
-  P.rect(x0, feet - 2, side, side * 0.07, '#5b5563');
-  P.rect(x0, feet - 2 + side * 0.07, side, side, '#79b55a');
-  drawCargo(P, b, 0);
-  // The rain cloud, over the animal's head end.
-  const r = side * 0.075;
-  const cx = mid + w * 0.18;
-  const cy = Math.max(y0 + r * 1.6, bb.min.y - r * 2.2);
-  for (let i = -1; i <= 1; i++) P.line(cx + i * r * 0.8, cy + r * 0.7, cx + i * r * 0.8 - r * 0.25, cy + r * 1.6, '#3d86c6', Math.max(1.5, r * 0.18));
-  // Drawn twice, inked then filled, so the puffs merge into one outlined cloud.
-  const puffs = (stroke: string | null) => {
-    const width = Math.max(1.5, r * 0.16) * 2;
-    P.ellipse(cx, cy + r * 0.25, r * 1.7, r * 0.75, '#c9d3da', stroke, width);
-    P.circle(cx - r * 0.55, cy - r * 0.05, r * 0.7, '#c9d3da', stroke, width);
-    P.circle(cx + r * 0.45, cy - r * 0.25, r * 0.85, '#c9d3da', stroke, width);
-  };
-  puffs(C.ink);
-  puffs(null);
-  return art.svg([x0, y0, side, side]);
-}
-
 export function drawBody(P: Painter, b: Body): void {
   const col = meta(b).color;
   const width = 2.2 * (meta(b).packScale ?? 1);

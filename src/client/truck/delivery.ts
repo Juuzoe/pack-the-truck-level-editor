@@ -87,6 +87,7 @@ import {
   leaderboardOpen,
   openLeaderboard,
 } from './leaderboard';
+import { lostFlyer } from './lost-flyer';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
 import { PACE, createRoad, nextPace, overheadsOf, routeLength, speedAt, throttleSide } from './road';
@@ -97,7 +98,6 @@ import {
   drawCargo,
   drawHitFlash,
   drawOily,
-  lostPortrait,
   makeShape,
   shapeIcon,
 } from './shapes';
@@ -1903,7 +1903,7 @@ export function createDelivery(
     // Each lost animal stands to the side, cross, under a rain cloud.
     const animals = ed.bodies
       .filter((b) => meta(b).animal && meta(b).lost && !meta(b).dropped)
-      .map((b) => ({ name: ed.calledCap(b), art: lostPortrait(meta(b).shape ?? '') }));
+      .map((b, i) => ({ name: ed.calledCap(b), ...lostFlyer(meta(b).shape ?? '', i) }));
     hud.showTrip({ before: trip.before, after: trip.after, animals, losses: lossLines() });
   }
 

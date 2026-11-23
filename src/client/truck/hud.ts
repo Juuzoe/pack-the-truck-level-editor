@@ -500,6 +500,8 @@ export function showResult(view: ResultView): void {
       more.dataset.bound = '1';
       more.addEventListener('toggle', () => {
         moreOpen = more.open;
+        // Flyers slap up as the fold opens. A flyer rebuilt for a late photo has no class, so it stays put.
+        for (const flyer of more.querySelectorAll('.flyer')) flyer.classList.toggle('slap', more.open);
         syncResultScroll();
       });
     }
@@ -838,8 +840,8 @@ export type TripLoss = { icon: string; text: string };
 export type TripView = {
   before: string | null;
   after: string | null;
-  /** Lost animals, each with its picture standing on the road (an SVG). */
-  animals: { name: string; art: string }[];
+  /** Lost animals, each with its flyer (an SVG) and the colour of the paper. */
+  animals: { name: string; art: string; paper: string }[];
   losses: TripLoss[];
 };
 
@@ -867,7 +869,7 @@ function photoCard(url: string, alt: string, caption: string): HTMLElement {
 
 /**
  * Shows the load as it set off next to what reached the depot, then what was lost: each lost
- * animal on the road with a Lost sticker, and a line for each kind of piece. Null hides it.
+ * animal on a lost-pet flyer, and a line for each kind of piece. Null hides it.
  */
 export function showTrip(view: TripView | null): void {
   const host = el('result-trip');
@@ -892,9 +894,10 @@ export function showTrip(view: TripView | null): void {
       row.className = 'trip-animals';
       for (const a of view.animals) {
         const card = document.createElement('figure');
-        card.className = 'photo lost';
-        card.innerHTML = `<b class="lost-tag">Lost</b><span class="photo-art" role="img">${a.art}</span><figcaption></figcaption>`;
-        card.querySelector('.photo-art')?.setAttribute('aria-label', `${a.name}, left on the road and upset.`);
+        card.className = 'flyer';
+        card.style.setProperty('--flyer', a.paper);
+        card.innerHTML = `<span class="flyer-art" role="img">${a.art}</span><figcaption></figcaption><span class="flyer-tabs" aria-hidden="true">${'<i></i>'.repeat(7)}</span>`;
+        card.querySelector('.flyer-art')?.setAttribute('aria-label', `A lost poster for ${a.name}, with a silly close-up of its face.`);
         const caption = card.querySelector('figcaption');
         if (caption) caption.textContent = a.name;
         row.append(card);

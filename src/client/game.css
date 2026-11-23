@@ -1354,8 +1354,7 @@ button.link:active {
   box-shadow: 0 3px 0 var(--ink);
 }
 
-.photo img,
-.photo-art {
+.photo img {
   display: block;
   width: 100%;
   border: 1.5px solid var(--ink);
@@ -1365,18 +1364,6 @@ button.link:active {
 
 .photo img {
   height: auto;
-}
-
-/* A lost animal's picture: square, drawn with the game's artwork. */
-.photo-art {
-  aspect-ratio: 1;
-  overflow: hidden;
-}
-
-.photo-art svg {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .photo figcaption {
@@ -1405,11 +1392,7 @@ button.link:active {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-top: 8px;
-}
-
-.trip-animals .photo {
-  width: 104px;
+  padding-top: 12px;
 }
 
 .trip-lost-row .trip-lost {
@@ -1423,24 +1406,119 @@ button.link:active {
 }
 
 .trip-lost-row.many .trip-animals {
+  width: 100%;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 14px 8px;
+  gap: 18px 10px;
 }
 
-.lost-tag {
+.trip-lost-row.many .flyer {
+  width: min(156px, calc(50% - 5px));
+}
+
+/* A lost animal's flyer: copier paper taped up at an angle, with tear-off tabs and one gone. */
+.flyer {
+  --tilt: -2deg;
+  position: relative;
+  flex: none;
+  width: 156px;
+  margin: 0;
+  filter: drop-shadow(0 3px 0 var(--ink));
+  transform: rotate(var(--tilt));
+}
+
+.flyer.slap {
+  animation: flyer-slap 380ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+
+.flyer:nth-child(even) {
+  --tilt: 1.5deg;
+}
+
+.flyer::before {
+  content: '';
   position: absolute;
-  top: -9px;
-  left: -6px;
+  top: -8px;
+  left: 50%;
   z-index: 1;
-  padding: 0 8px;
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: var(--coral);
+  width: 46px;
+  height: 15px;
+  margin-left: -23px;
+  border: 1.5px solid var(--ink);
+  background: #fff8e3cc;
+  transform: rotate(3deg);
+}
+
+.flyer-art {
+  display: block;
+  border: 2.5px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--flyer);
+}
+
+.flyer-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.flyer figcaption {
+  padding: 1px 6px 5px;
+  border: 2.5px solid var(--ink);
+  border-top: 0;
+  border-bottom: 2px dashed var(--ink);
+  background: var(--flyer);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 1.5;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.flyer-tabs {
+  display: flex;
+  height: 21px;
+}
+
+.flyer-tabs i {
+  flex: 1;
+  border: 2.5px solid var(--ink);
+  border-top: 0;
+  border-left-width: 0;
+  border-radius: 0 0 3px 3px;
+  background: var(--flyer);
+}
+
+.flyer-tabs i:first-child {
+  border-left-width: 2.5px;
+}
+
+.flyer-tabs i::after {
+  content: '';
+  display: block;
+  width: 2px;
+  height: 10px;
+  margin: 3px auto 0;
+  background: var(--ink);
+}
+
+.flyer-tabs i:nth-child(3) {
+  visibility: hidden;
+}
+
+@keyframes flyer-slap {
+  from {
+    opacity: 0;
+    transform: rotate(calc(var(--tilt) - 7deg)) scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flyer.slap {
+    animation: none;
+  }
 }
 
 .trip-lost {
