@@ -103,7 +103,8 @@ export type ScoreResponse = {
 
 export type ReplayResponse = { type: 'replay'; username: string; replay: Replay };
 
-export type CommentResponse = { type: 'comment' };
+/** `photo` says whether the picture sent with the comment is in it. */
+export type CommentResponse = { type: 'comment'; photo?: boolean };
 
 /** The name a web player plays under after changing it. */
 export type RenameResponse = { type: 'rename'; name: string };
@@ -196,8 +197,15 @@ export function isRenameResponse(v: unknown): v is RenameResponse {
 }
 
 export function isCommentResponse(v: unknown): v is CommentResponse {
-  return isRecord(v) && v.type === 'comment';
+  return isRecord(v) && v.type === 'comment' && (v.photo === undefined || typeof v.photo === 'boolean');
 }
+
+/** The biggest picture a comment can carry, as a data URL. A shared photo is about a tenth of it. */
+export const MAX_COMMENT_PHOTO = 1_500_000;
+
+/** Whether a picture sent with a comment is a JPEG data URL of a size the server takes. */
+export const isCommentPhoto = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= MAX_COMMENT_PHOTO && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(v);
 
 /** A player level in the list: who built it, what it is, and how other trucks fared on it. */
 export type CustomSummary = {

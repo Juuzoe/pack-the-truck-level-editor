@@ -13,6 +13,9 @@
       }
     }
   },
+  "permissions": {
+    "media": true
+  },
   "server": {
     "dir": "dist/server",
     "entry": "index.cjs"

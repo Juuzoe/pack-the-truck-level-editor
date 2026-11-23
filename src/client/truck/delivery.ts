@@ -55,6 +55,7 @@ import { currentCustom, markPublished } from './custom-play';
 import { currentPaint, openGarage, recordGarageRun } from './garage';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
+import { sharePhoto } from './share-photo';
 import {
   applyGravityFields,
   drawSpecialEffects,
@@ -2225,17 +2226,36 @@ export function createDelivery(
       ? ` ${cap(names.join(' and '))} fell out the back and ran after the truck.`
       : '';
     const text = `I delivered ${result.delivered} of ${total} pieces on ${job.name} and scored ${result.points} points.${story}`;
+    // The before and after photos of the drive, made into one picture, if the drive took them.
+    const photo = await sharePhoto({
+      before: trip.before,
+      after: trip.after,
+      title: `Pack the Truck: ${job.name}`,
+      line: `${result.delivered} of ${total} pieces arrived, for ${result.points} points.`,
+    }).catch(() => null);
     try {
       const form = await showForm({
         title: 'Comment on this post',
         acceptLabel: 'Post comment',
-        fields: [{ type: 'paragraph', name: 'text', label: 'Your comment', defaultValue: text, required: true }],
+        fields: [
+          { type: 'paragraph', name: 'text', label: 'Your comment', defaultValue: text, required: true },
+          ...(photo ? [{ type: 'boolean' as const, name: 'photo', label: 'Add the photos of your truck at the start and at the depot', defaultValue: true }] : []),
+        ],
       });
       if (form.action !== 'SUBMITTED') return;
       const body = String(form.values.text ?? '').trim();
       if (!body) return;
-      const posted = await postComment(body);
-      showToast(posted.ok ? 'Your comment is posted.' : posted.message);
+      const withPhoto = photo && form.values.photo !== false ? photo : null;
+      const posted = await postComment(body, withPhoto);
+      showToast(
+        !posted.ok
+          ? posted.message
+          : withPhoto && !posted.value.photo
+            ? 'Your comment is posted, but the photos could not be added.'
+            : withPhoto
+              ? 'Your comment and the photos of your truck are posted.'
+              : 'Your comment is posted.'
+      );
     } catch {
       hud.say('Comments work in the Reddit post.');
     }

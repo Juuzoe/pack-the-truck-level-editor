@@ -54,10 +54,10 @@ export function inRedditPost(): boolean {
  */
 let noServer = false;
 
-async function call(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
+async function call(path: string, init?: RequestInit, timeout = TIMEOUT_MS): Promise<{ status: number; body: unknown } | null> {
   if (noServer) return { status: 404, body: null };
   const abort = new AbortController();
-  const timer = window.setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const timer = window.setTimeout(() => abort.abort(), timeout);
   // On the web build the player is the name this browser picked; Reddit ignores these.
   const headers = new Headers(init?.headers);
   headers.set('X-Balance-Revision', BALANCE_REVISION);
@@ -289,14 +289,18 @@ export async function fetchCrashReplay(day: number): Promise<Outcome<{ username:
   return failure(res);
 }
 
-/** Posts a comment on the game's Reddit post, as the player. */
-export async function postComment(text: string): Promise<Outcome<null>> {
+/**
+ * Posts a comment on the game's Reddit post, as the player, with a picture (a JPEG data URL)
+ * when there is one. The value says whether the picture made it into the comment.
+ */
+export async function postComment(text: string, photo: string | null = null): Promise<Outcome<{ photo: boolean }>> {
   const res = await call('/api/comment', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  });
-  if (res && isCommentResponse(res.body)) return { ok: true, value: null };
+    body: JSON.stringify(photo ? { text, photo } : { text }),
+    // Reddit takes a while to upload a picture.
+  }, photo ? 20000 : TIMEOUT_MS);
+  if (res && isCommentResponse(res.body)) return { ok: true, value: { photo: !!res.body.photo } };
   return failure(res);
 }
 
