@@ -19,6 +19,8 @@ export type Store = {
   hGet(key: string, field: string): Promise<string | undefined>;
   hMGet(key: string, fields: string[]): Promise<(string | null)[]>;
   hSet(key: string, values: Record<string, string>): Promise<void>;
+  /** Sets the field only if it is absent, in one step. Returns whether it did. */
+  hSetNX(key: string, field: string, value: string): Promise<boolean>;
   hDel(key: string, fields: string[]): Promise<void>;
   hIncrBy(key: string, field: string, by: number): Promise<void>;
   hGetAll(key: string): Promise<Record<string, string>>;
@@ -42,6 +44,7 @@ export function balanceStore(store: Store, revision = BOARD_SEASON): Store {
     hGet: (k, field) => store.hGet(key(k), field),
     hMGet: (k, fields) => store.hMGet(key(k), fields),
     hSet: (k, values) => store.hSet(key(k), values),
+    hSetNX: (k, field, value) => store.hSetNX(key(k), field, value),
     hDel: (k, fields) => store.hDel(key(k), fields),
     hIncrBy: (k, field, by) => store.hIncrBy(key(k), field, by),
     hGetAll: k => store.hGetAll(key(k)),

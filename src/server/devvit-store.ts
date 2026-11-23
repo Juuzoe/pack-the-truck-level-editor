@@ -15,6 +15,7 @@ export const devvitStore: Store = {
   hSet: async (key, values) => {
     await redis.hSet(key, values);
   },
+  hSetNX: async (key, field, value) => Number(await redis.hSetNX(key, field, value)) > 0,
   hDel: async (key, fields) => {
     if (fields.length) await redis.hDel(key, fields);
   },

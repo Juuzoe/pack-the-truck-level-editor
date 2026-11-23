@@ -1,17 +1,19 @@
-import { BALANCE_REVISION } from '../../shared/team-balance';
+import { BALANCE_REVISION } from '../../shared/team-balance.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { parseCrashReport, type CustomLevelResponse, type CustomListResponse, type CustomPublishResponse, type CustomRunResponse, type DailyResponse, type ErrorResponse, type Leaderboard, type LeaderboardResponse, type ReplayResponse, type ScoreResponse } from '../../shared/api';
-import { customLevel, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom';
-import { dayOf, runDay } from '../../shared/daily';
-import { JOBS } from '../../shared/levels';
-import { isReplay } from '../../shared/replay';
-import { parseResult } from '../../shared/score';
-import { isCustomId, listCustom, publishCustom, readCustom, recordCustomRun } from './custom';
-import { readDaily, recordDailyRun } from './daily';
-import { readCrashReplay, readLeaderboard, readReplay, submitDayCrash, submitDayResult, submitResult } from './leaderboard';
-import { readCommunity, readRunStats, recordRun } from './stats';
-import { balanceStore, type Store } from './store';
+import { parseCrashReport, type CustomLevelResponse, type CustomListResponse, type CustomPublishResponse, type CustomRunResponse, type DailyResponse, type ErrorResponse, type Leaderboard, type LeaderboardResponse, type ReplayResponse, type ScoreResponse } from '../../shared/api.ts';
+import { customLevel, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
+import { dayOf, runDay } from '../../shared/daily.ts';
+import { JOBS } from '../../shared/levels.ts';
+import { isRunId } from '../../shared/player.ts';
+import { isReplay } from '../../shared/replay.ts';
+import { parseResult } from '../../shared/score.ts';
+import { isCustomId, listCustom, publishCustom, readCustom, recordCustomRun } from './custom.ts';
+import { readDaily, recordDailyRun } from './daily.ts';
+import { readCrashReplay, readLeaderboard, readReplay, submitDayCrash, submitDayResult, submitResult } from './leaderboard.ts';
+import { firstSend } from './run-once.ts';
+import { readCommunity, readRunStats, recordRun } from './stats.ts';
+import { balanceStore, type Store } from './store.ts';
 
 export const fail = (message: string, need?: 'name'): ErrorResponse => ({ status: 'error', message, ...(need ? { need } : {}) });
 
@@ -100,10 +102,12 @@ export function gameApi(platform: Platform): Hono {
         const day = runDay(fields.day, result.level, dayOf(Date.now()));
         // A crash only counts on a run that did lose or break something.
         const crash = result.lost + result.broken > 0 ? parseCrashReport(fields.crash) : null;
+        // A retry or a new name sends the same run again: the boards take it, the counts don't.
+        const counts = !isRunId(fields.runId) || (await firstSend(store, fields.runId));
         // The boards, the counters and the streak are separate keys, so they are written together.
         const [improved] = await Promise.all([
-          submitResult(store, username, result, replay),
-          recordRun(store, result),
+          submitResult(store, username, result, replay, counts),
+          counts ? recordRun(store, result) : null,
           day === null ? null : submitDayResult(store, day, username, result, replay),
           day === null ? null : recordDailyRun(store, username, day),
           // The day's biggest crash is kept with its ride, whatever the run scored.

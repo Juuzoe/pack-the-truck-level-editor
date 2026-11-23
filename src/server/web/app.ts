@@ -1,8 +1,8 @@
 import { Hono, type Context } from 'hono';
-import { cleanName, isPlayerKey } from '../../shared/player';
-import { fail, gameApi, type Saver } from '../core/game-api';
-import type { Store } from '../core/store';
-import { clientAddress, LIMITS, memoryCounter, type Counter, type Limits } from './limit';
+import { cleanName, isPlayerKey } from '../../shared/player.ts';
+import { fail, gameApi, type Saver } from '../core/game-api.ts';
+import type { Store } from '../core/store.ts';
+import { clientAddress, LIMITS, memoryCounter, type Counter, type Limits } from './limit.ts';
 
 /**
  * Names taken on the web leaderboard: lower-cased name to "<sha-256 of the owner's key>:<name

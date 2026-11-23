@@ -1,7 +1,7 @@
-import type { Daily } from '../../shared/api';
-import { currentStreak, dailyLevel, extendStreak, formatStreak, parseStreak } from '../../shared/daily';
-import { readDayBoard, type BoardOptions } from './leaderboard';
-import type { Store } from './store';
+import type { Daily } from '../../shared/api.ts';
+import { currentStreak, dailyLevel, extendStreak, formatStreak, parseStreak } from '../../shared/daily.ts';
+import { readDayBoard, type BoardOptions } from './leaderboard.ts';
+import type { Store } from './store.ts';
 
 /** Each player's streak of days with the delivery of the day finished, as "last:count:best". */
 const STREAKS_KEY = 'daily:v1:streaks';

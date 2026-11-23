@@ -1,4 +1,4 @@
-import type { Store } from '../core/store';
+import type { Store } from '../core/store.ts';
 
 /** A store that lives in memory, for `npm run preview` and tests. It forgets everything on restart. */
 export function memoryStore(): Store {
@@ -28,6 +28,11 @@ export function memoryStore(): Store {
     hMGet: async (key, fields) => fields.map((f) => hash(key).get(f) ?? null),
     hSet: async (key, values) => {
       for (const [f, v] of Object.entries(values)) hash(key).set(f, v);
+    },
+    hSetNX: async (key, field, value) => {
+      if (hash(key).has(field)) return false;
+      hash(key).set(field, value);
+      return true;
     },
     hDel: async (key, fields) => {
       for (const f of fields) hash(key).delete(f);

@@ -20,5 +20,10 @@ export function cleanName(raw: string): NameCheck {
   return { ok: true, name };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** The browser's secret for its name: a random UUID, sent only to this game's server. */
-export const isPlayerKey = (key: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
+export const isPlayerKey = (key: string): boolean => UUID.test(key);
+
+/** A finished run's id, a random UUID from the browser that drove it. */
+export const isRunId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);

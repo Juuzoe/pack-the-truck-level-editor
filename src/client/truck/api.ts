@@ -21,6 +21,7 @@ import {
   type RunStats,
 } from '../../shared/api';
 import { parseCustomSpec, type CustomRun, type CustomSpec } from '../../shared/custom';
+import { isRunId } from '../../shared/player';
 import type { Replay } from '../../shared/replay';
 import { parseResult, type DeliveryResult } from '../../shared/score';
 import { currentWebPlayer, madeUpName, setWebPlayerName } from './storage';
@@ -119,13 +120,14 @@ export type Saved = { improved: boolean; leaderboard: Leaderboard; stats: RunSta
 /**
  * Saves the result, with the ride's replay for others to watch if it is a new best. `day` is
  * set for a run of the delivery of the day, which also goes on that day's board, and `crash`
- * is the worst moment of such a run, which may become the crash of the day.
+ * is the worst moment of such a run, which may become the crash of the day. `runId` stays the
+ * same each time a run is sent, so the server counts it once.
  */
-export async function submitScore(result: DeliveryResult, replay: Replay | null, day: number | null = null, crash: CrashReport | null = null): Promise<Outcome<Saved>> {
+export async function submitScore(result: DeliveryResult, replay: Replay | null, day: number | null, runId: string | null, crash: CrashReport | null = null): Promise<Outcome<Saved>> {
   const res = await call('/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...result, ...(replay ? { replay } : {}), ...(day !== null ? { day } : {}), ...(day !== null && crash ? { crash } : {}) }),
+    body: JSON.stringify({ ...result, ...(replay ? { replay } : {}), ...(day !== null ? { day } : {}), ...(day !== null && crash ? { crash } : {}), ...(runId ? { runId } : {}) }),
   });
   if (res && isScoreResponse(res.body)) {
     const { improved, leaderboard, stats, community, daily } = res.body;
@@ -142,7 +144,7 @@ export async function submitScore(result: DeliveryResult, replay: Replay | null,
  * ride's replay stays behind: it is too big to keep, and the board then shows no replay for it.
  */
 const KEPT_KEY = 'pack-the-truck:unsaved:v1' + (BALANCE_REVISION === 'standard' ? '' : ':' + BALANCE_REVISION);
-type Kept = { result: DeliveryResult; day: number | null };
+type Kept = { result: DeliveryResult; day: number | null; runId: string | null };
 
 function readKept(): Kept[] {
   try {
@@ -151,9 +153,10 @@ function readKept(): Kept[] {
     const kept: Kept[] = [];
     for (const item of parsed) {
       if (typeof item !== 'object' || item === null) continue;
-      const { result, day } = Object.fromEntries(Object.entries(item));
+      const { result, day, runId } = Object.fromEntries(Object.entries(item));
       const checked = parseResult(result);
-      if (checked.ok && (day === null || (typeof day === 'number' && Number.isInteger(day)))) kept.push({ result: checked.value, day });
+      // A score kept before runs had ids has none, and counts as a new run.
+      if (checked.ok && (day === null || (typeof day === 'number' && Number.isInteger(day)))) kept.push({ result: checked.value, day, runId: isRunId(runId) ? runId : null });
     }
     return kept;
   } catch {
@@ -173,11 +176,11 @@ function writeKept(kept: Kept[]): void {
 const sameBoard = (a: Kept, level: number, day: number | null) => a.result.level === level && a.day === day;
 
 /** Keeps a score that couldn't be saved, unless a better one for the same board already waits. */
-export function keepForLater(result: DeliveryResult, day: number | null): void {
+export function keepForLater(result: DeliveryResult, day: number | null, runId: string): void {
   const kept = readKept();
   const waiting = kept.find((k) => sameBoard(k, result.level, day));
   if (waiting && waiting.result.points >= result.points) return;
-  writeKept([...kept.filter((k) => k !== waiting), { result, day }]);
+  writeKept([...kept.filter((k) => k !== waiting), { result, day, runId }]);
 }
 
 /** Forgets a waiting score for this board that is no better than one just saved. */
@@ -202,11 +205,11 @@ export async function sendKept(): Promise<void> {
   sending = true;
   try {
     for (const k of readKept()) {
-      let outcome = await submitScore(k.result, null, k.day);
+      let outcome = await submitScore(k.result, null, k.day, k.runId);
       // A web player who went offline before their first score has no name yet: give them one.
       if (!outcome.ok && outcome.kind === 'needs-name') {
         setWebPlayerName(madeUpName());
-        outcome = await submitScore(k.result, null, k.day);
+        outcome = await submitScore(k.result, null, k.day, k.runId);
       }
       if (!outcome.ok && (outcome.kind === 'offline' || outcome.kind === 'failed')) break;
       if (outcome.ok) {

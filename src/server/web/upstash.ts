@@ -64,6 +64,7 @@ export function upstashStore(url: string, token: string): Store {
       const flat = Object.entries(values).flat();
       if (flat.length) await run('HSET', key, ...flat);
     },
+    hSetNX: async (key, field, value) => Number(await run('HSETNX', key, field, value)) === 1,
     hDel: async (key, fields) => {
       if (fields.length) await run('HDEL', key, ...fields);
     },
@@ -89,19 +90,19 @@ export function upstashCounter(url: string, token: string): Counter {
   };
 }
 
+type Env = Record<string, string | undefined>;
+
 /**
- * The project's Upstash database, from the variables Vercel's Upstash integration adds
- * (`KV_REST_API_*`) or Upstash's own names. Null when the project has none yet.
+ * Builds something on the project's Upstash database, from the variables Vercel's Upstash
+ * integration adds (`KV_REST_API_*`) or Upstash's own names. Null when the project has none yet.
  */
-export function storeFromEnv(env: Record<string, string | undefined>): Store | null {
+function fromEnv<T>(env: Env, build: (url: string, token: string) => T): T | null {
   const url = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL;
   const token = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? upstashStore(url, token) : null;
+  return url && token ? build(url, token) : null;
 }
 
-/** The rate limiter's counter on that same database, or null when there is none. */
-export function counterFromEnv(env: Record<string, string | undefined>): Counter | null {
-  const url = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL;
-  const token = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? upstashCounter(url, token) : null;
-}
+export const storeFromEnv = (env: Env): Store | null => fromEnv(env, upstashStore);
+
+/** The rate limiter's counter on that same database. */
+export const counterFromEnv = (env: Env): Counter | null => fromEnv(env, upstashCounter);

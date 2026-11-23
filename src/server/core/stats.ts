@@ -1,7 +1,7 @@
-import type { Community, RunStats } from '../../shared/api';
-import { jobAt, piecesOf } from '../../shared/levels';
-import type { DeliveryResult } from '../../shared/score';
-import type { Store } from './store';
+import type { Community, RunStats } from '../../shared/api.ts';
+import { jobAt, piecesOf } from '../../shared/levels.ts';
+import type { DeliveryResult } from '../../shared/score.ts';
+import type { Store } from './store.ts';
 
 /**
  * Per-level counts of runs, and of runs that lost or broke at least one piece of each

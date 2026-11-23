@@ -86,8 +86,8 @@ const DAY_BOARD_SECONDS = 8 * 24 * 60 * 60;
  * Counts the run on a level's board, and keeps the player's best result on a board, with the
  * ride's replay when one came with it. Returns whether this one beat the previous best.
  */
-async function submitTo(store: Store, keys: BoardKeys, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> {
-  const [previous] = await Promise.all([store.zScore(keys.board, username), keys.runs ? countRun(store, keys.board, keys.runs, result.points) : null]);
+async function submitTo(store: Store, keys: BoardKeys, username: string, result: DeliveryResult, replay: Replay | null, firstSend = true): Promise<boolean> {
+  const [previous] = await Promise.all([store.zScore(keys.board, username), keys.runs && firstSend ? countRun(store, keys.board, keys.runs, result.points) : null]);
   const before = previous === undefined ? undefined : pointsFromRankScore(previous);
   if (before !== undefined && before >= result.points) return false;
   // The tally of bests reads the board before this score goes on it.
@@ -104,8 +104,9 @@ async function submitTo(store: Store, keys: BoardKeys, username: string, result:
   return true;
 }
 
-export const submitResult = (store: Store, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> =>
-  submitTo(store, levelKeys(result.level), username, result, replay);
+/** `firstSend` is false for a run sent again: its best still counts, its run already has. */
+export const submitResult = (store: Store, username: string, result: DeliveryResult, replay: Replay | null, firstSend = true): Promise<boolean> =>
+  submitTo(store, levelKeys(result.level), username, result, replay, firstSend);
 
 /** The same on the board of `day`, which then lasts a week. */
 export async function submitDayResult(store: Store, day: number, username: string, result: DeliveryResult, replay: Replay | null): Promise<boolean> {

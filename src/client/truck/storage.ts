@@ -162,11 +162,11 @@ let sessionPlayer: WebPlayer | null = null;
 export const currentWebPlayer = (): WebPlayer | null => webPlayer() ?? sessionPlayer;
 
 /**
- * A random version 4 UUID for the player's key. `crypto.randomUUID` is missing on plain HTTP
- * (a phone testing the preview over the local network) and in older browsers, while
- * `getRandomValues` works everywhere.
+ * A random version 4 UUID, for the player's key and each run's id. `crypto.randomUUID` is
+ * missing on plain HTTP (a phone testing the preview over the local network) and in older
+ * browsers, while `getRandomValues` works everywhere.
  */
-function newPlayerKey(): string {
+export function newId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
@@ -177,7 +177,7 @@ function newPlayerKey(): string {
 
 /** Saves a new name, keeping this browser's key so its old scores stay its own. */
 export function setWebPlayerName(name: string): WebPlayer {
-  const player = { name, key: currentWebPlayer()?.key ?? newPlayerKey() };
+  const player = { name, key: currentWebPlayer()?.key ?? newId() };
   try {
     localStorage.setItem(PLAYER_KEY, JSON.stringify(player));
   } catch {

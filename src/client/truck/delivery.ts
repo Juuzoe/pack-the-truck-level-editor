@@ -104,6 +104,7 @@ import {
   localBest,
   localStreak,
   madeUpName,
+  newId,
   recordLocalBest,
   recordLocalDaily,
   setWebPlayerName,
@@ -1944,6 +1945,9 @@ export function createDelivery(
     hud.updateResult({ note: 'Your level is published. Other players will find it under Levels, on the Levels from players tab.' });
   }
 
+  /** This run's id. A delivery is one run: Try again and Next delivery build a new one. */
+  const runId = newId();
+
   /** Stops the result card waiting for a score kept for later; the card is gone or has it. */
   let stopWaiting: () => void = () => {};
 
@@ -1964,17 +1968,17 @@ export function createDelivery(
     }
     const heading = daily !== null ? 'Today’s drivers' : 'Drivers on this delivery';
     hud.showStanding({ state: 'saving', heading, today: daily !== null });
-    let outcome = await submitScore(result, myReplay, daily, crash);
+    let outcome = await submitScore(result, myReplay, daily, runId, crash);
     // A new web player, or a name someone else already has: try a made-up one, a few times.
     // This carries on after the player has moved on: the score is theirs either way.
     for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
       setWebPlayerName(madeUpName());
-      outcome = await submitScore(result, myReplay, daily, crash);
+      outcome = await submitScore(result, myReplay, daily, runId, crash);
     }
     // Kept before anything else, so a score still on its way when the player pressed Try again
     // or Next delivery isn't lost with the card.
     const resend = !outcome.ok && (outcome.kind === 'offline' || outcome.kind === 'failed');
-    if (resend) keepForLater(result, daily);
+    if (resend) keepForLater(result, daily, runId);
     if (disposed) return;
     if (outcome.ok) {
       showSaved(result, outcome.value, heading);
@@ -2096,7 +2100,7 @@ export function createDelivery(
       void (async () => {
         const before = currentWebPlayer();
         setWebPlayerName(checked.name);
-        const outcome = await submitScore(result, myReplay, daily);
+        const outcome = await submitScore(result, myReplay, daily, runId);
         if (disposed) return;
         if (!outcome.ok && outcome.kind === 'needs-name') {
           // Taken by someone else: keep the old name and say why.
