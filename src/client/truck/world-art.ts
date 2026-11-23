@@ -2,6 +2,7 @@ import type { Painter } from './painter';
 import { meta, partsOf, type Body, type Vec } from './core';
 import type { Bed } from './fixtures';
 import { INK } from './ink-art';
+import type { TruckPaint } from './garage';
 
 const poly = (
   P: Painter,
@@ -36,7 +37,8 @@ export function illustratedTruck(
   bed: Bed,
   wheels: { wheelX: number[]; wheelY: number; radius: number },
   travel: number,
-  braking: boolean
+  braking: boolean,
+  paint: TruckPaint
 ): void {
   const { right, oy, ox, cw, f } = bed;
   P.save();
@@ -48,7 +50,7 @@ export function illustratedTruck(
     P.circle(x, 30, 2, '#b8c1af');
     P.circle(x, 30, 0.8, INK);
   }
-  box(P, -cw / f - 18, 19, 7, 12, '#b36650', 1, 1.8);
+  box(P, -cw / f - 18, 19, 7, 12, paint.tail, 1, 1.8);
   poly(
     P,
     [
@@ -60,7 +62,7 @@ export function illustratedTruck(
       [109, 24],
       [13, 24],
     ],
-    '#c97956',
+    paint.body,
     INK,
     3
   );
@@ -73,8 +75,8 @@ export function illustratedTruck(
       [90, -18],
       [18, -18],
     ],
-    '#e49c70',
-    '#e49c70',
+    paint.light,
+    paint.light,
     0
   );
   box(P, 27, -59, 57, 38, '#b9d9ce', 5, 2.7);
@@ -168,7 +170,7 @@ export function illustratedTruck(
     '#e3b58a'
   );
   // The door overlaps the body, so the driver sits inside the cab.
-  P.rect(27, -20, 57, 6, '#c97956');
+  P.rect(27, -20, 57, 6, paint.body);
   P.line(28, -21, 83, -21, INK, 2);
   P.line(32, -54, 32, -38, '#f5f4d6', 3);
   P.line(35, -55, 39, -55, '#f5f4d6', 2);
@@ -181,11 +183,21 @@ export function illustratedTruck(
       { x: 88, y: -13 },
     ],
     1.2,
-    '#985d49'
+    paint.dark
   );
   box(P, 30, -9, 19, 4, '#74624c', 2, 1.2);
   P.circle(50, -6, 1, '#f5cb8a');
-  for (const x of [95, 99, 103]) P.line(x, -13, x, -4, '#925e49', 1.4);
+  if (paint.star) {
+    // The top paint carries a star on the door.
+    const star: [number, number][] = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      const r = i % 2 ? 3.6 : 8.5;
+      star.push([67 + Math.cos(a) * r, 1 + Math.sin(a) * r]);
+    }
+    poly(P, star, '#fff3c4', INK, 1.2);
+  }
+  for (const x of [95, 99, 103]) P.line(x, -13, x, -4, paint.dark, 1.4);
   box(P, 101, -2, 10, 17, braking ? '#e99a61' : '#efce80', 2, 1.8);
   P.line(103, 1, 108, 1, '#fff0c5', 1);
   box(P, 99, 20, 17, 7, '#9eaa98', 2, 1.8);
@@ -197,7 +209,7 @@ export function illustratedTruck(
       { x: 72, y: -68 },
     ],
     2,
-    '#edbd8b'
+    paint.shine
   );
   box(P, 86, -51, 10, 14, '#788e85', 2, 1.5);
   P.line(88, -49, 90, -42, '#cfe3d3', 1.3);

@@ -86,6 +86,30 @@ export function takeOpeningLevel(): number | null {
 }
 
 /**
+ * A tab of the Levels list the game should open on next time: the home screen's Levels from
+ * players link sets it, and the game takes it once.
+ */
+const OPEN_MENU_KEY = 'pack-the-truck:open-menu:v1';
+
+export function requestOpeningMenu(tab: string): void {
+  try {
+    localStorage.setItem(OPEN_MENU_KEY, tab);
+  } catch {
+    // Without storage the game opens as usual, and the tab is one press away.
+  }
+}
+
+export function takeOpeningMenu(): string | null {
+  try {
+    const tab = localStorage.getItem(OPEN_MENU_KEY);
+    if (tab !== null) localStorage.removeItem(OPEN_MENU_KEY);
+    return tab;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * How far the first-run tips got: the tip to show next, or "done" once they are finished or
  * skipped. Kept in memory too, for browsers that block storage.
  */

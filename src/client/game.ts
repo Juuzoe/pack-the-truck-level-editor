@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { HAT_AT } from './truck/garage';
 import { bindSound } from './truck/sound';
 import { TruckScene, type View } from './truck/TruckScene';
 
@@ -33,7 +34,7 @@ const game = new Phaser.Game({
 // Only in `vite build --mode test`: lets a test drive the game loop directly, since a
 // background browser tab throttles requestAnimationFrame to almost nothing.
 declare const __TEST_HOOKS__: boolean;
-if (__TEST_HOOKS__) Object.assign(window, { __game: game, __scene: scene });
+if (__TEST_HOOKS__) Object.assign(window, { __game: game, __scene: scene, __hats: HAT_AT });
 
 // The canvas takes the stage's own shape, in device pixels, and the scene fills it edge to
 // edge around the play area. The stage shrinks once the inventory and stats fill in (and on

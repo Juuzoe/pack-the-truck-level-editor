@@ -2,6 +2,7 @@
 
 import confetti from 'canvas-confetti';
 import { bellAt, topShare, type Spread } from '../../shared/spread';
+import { openGarage } from './garage';
 
 const el = (id: string): HTMLElement => {
   const found = document.getElementById(id);
@@ -209,8 +210,7 @@ export function bindNav(handlers: NavHandlers): void {
   el('prev').onclick = handlers.prev;
   el('next').onclick = handlers.next;
   el('board-open').onclick = handlers.leaderboard;
-  el('levels-open').onclick = handlers.levels;
-}
+  el('levels-open').onclick = handlers.levels;}
 
 export type InventoryItem = { id: string; name: string; note: string; icon: string; count: () => number; emptyLabel?: string };
 /** `select` marks a card as the active one without picking it (after a tool is put away). */
@@ -274,6 +274,8 @@ export type ResultView = {
   reviews?: { who: string; stars: number; quote: string }[];
   /** The score as numbers, so it can count up. `points` is used when this is missing. */
   score?: { points: number; max: number };
+  /** What this run earned for the garage: "New paint for your truck: Sky blue." */
+  unlock?: string;
 };
 
 /**
@@ -322,6 +324,9 @@ export function showResult(view: ResultView): void {
   if (view.mission && !view.mission.done) el('result-title').after(mission);
   else el('result-more').querySelector('.more-body')?.prepend(mission);
   renderReviews(view.reviews ?? []);
+  el('result-unlock').hidden = !view.unlock;
+  el('result-unlock-text').textContent = view.unlock ?? '';
+  el('result-unlock-open').onclick = openGarage;
   // A new card starts without the last delivery's photos.
   showTrip(null);
   el('name-form').hidden = true;

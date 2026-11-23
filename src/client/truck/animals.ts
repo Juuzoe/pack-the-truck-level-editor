@@ -1,4 +1,5 @@
 import { INK } from './ink-art';
+import { currentOutfit, drawOutfit, drawShades } from './garage';
 import { PUSH_WINDUP_TICKS } from '../../shared/specials';
 import {
   C,
@@ -605,7 +606,16 @@ export function drawAnimal(P: Painter, b: Body): void {
     const py = y + 1 + (1 - cover) * 9;
     P.ellipse(x, py, 6, 5.2, col, '#182b2b', 1.3);
   };
+  // The outfit from the garage goes on with the first eye: a hat once, a lens for each eye.
+  const outfit = currentOutfit();
+  let dressed = false;
   const eye = (x: number, y: number) => {
+    if (!dressed && outfit !== 'none' && outfit !== 'shades') drawOutfit(P, outfit, k ?? '', x, y);
+    dressed = true;
+    bareEye(x, y);
+    if (outfit === 'shades' && cover <= 0) drawShades(P, x, y);
+  };
+  const bareEye = (x: number, y: number) => {
     if (cover > 0) {
       P.line(x - 3, y, x + 3, y, INK, 2);
       paw(x, y);

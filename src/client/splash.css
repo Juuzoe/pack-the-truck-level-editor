@@ -243,7 +243,18 @@ h1 span {
   color: var(--ink-soft);
 }
 
-/* The way into the new levels: a quiet second button under the day's one. */
+/* The ways into the new levels and the levels from players: quiet links under the day's button. */
+.docket-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 6px 0 0;
+}
+
+.docket-links .docket-new {
+  margin-top: 0;
+}
+
 .docket-new {
   display: inline-flex;
   align-items: center;
@@ -369,7 +380,7 @@ h1 span {
   .pitch,
   .docket-meta,
   .docket-board,
-  .docket-new {
+  .docket-links {
     display: none;
   }
 

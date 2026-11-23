@@ -142,7 +142,7 @@ export function gameApi(platform: Platform): Hono {
       return c.json<CustomListResponse>({ type: 'custom-list', levels, ...(platform.site ? { site: platform.site } : {}) });
     } catch (error) {
       console.error('Player levels could not be listed:', error);
-      return c.json(fail('The player levels are unavailable right now.'), 503);
+      return c.json(fail('The levels from players are unavailable right now.'), 503);
     }
   });
 

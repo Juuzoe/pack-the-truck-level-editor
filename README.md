@@ -20,7 +20,7 @@ Every delivery has its own road, and the first is almost flat. Later ones mix lo
 
 ## New levels
 
-Levels in the header (and Try the ten new levels on the home screen) opens a list with three tabs, New levels, Normal levels and Player levels, each built-in level with this browser's best. New levels holds ten longer, harder deliveries. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
+Levels in the header (and Ten new levels on the home screen) opens a list with three tabs, New levels, Normal levels and Levels from players, each built-in level with this browser's best. New levels holds ten longer, harder deliveries. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
 
 - **A stop on the way.** The truck pulls in at a post office, a vet, a bomb range or a duck pond, and the workers unload the pieces for it (marked with a blue tag) that are within the blue strip by the open back. A piece out of reach rides on and scores nothing, and taking a piece from under a stack can bring the stack down. So the pieces for the stop have to ride where things fall out.
 - **More cargo than fits.** On Antique fair, Garage sale and The grand tour any load can set off. What stays at the warehouse scores nothing, antiques are worth twice their size, and the stars count against a par score rather than the whole load.
@@ -35,15 +35,21 @@ The second tab holds levels built around one idea and played through by hand unt
 
 **Three doorsteps** is the first: flour for the bakery, books for the school, then a heavy statue for the museum, all from one strip by the open back that is too narrow for them side by side. It is a last-in, first-out puzzle. The barrels fit laid down and stacked at the back, the books in a column beside them and the statue on the strip's inner line. Anything for a later stop, or for the depot, that rests on an earlier stop's pieces comes down when they leave. Everything by the open back creeps towards it, so the statue, worth the most and the last to go, belongs as far in as the strip allows; at the very back, where Auto-pack puts it, it falls out on the hill. Standing, it can also tip over on the bumps before the museum, and laid on its side it never did. In test runs on the phone and desktop layouts, with that strip and different loads behind it, all three stops were served five times out of five with the statue laid down, for two or three stars depending on the rest of the packing, and five times out of six with it standing.
 
-## Player levels
+## Levels from players
 
-The third tab holds deliveries built by players, and every one is labelled as such: the header reads "Player level by u/name" (or "Your level, not published yet" on a test drive), and the list signs each with its author.
+The third tab holds deliveries built by players, and the home screen has a link straight to it. Every one is labelled as such: the header reads "Player level by u/name" (or "Your level, not published yet" on a test drive), and the list signs each with its author.
 
 **Build a level** opens the editor. The player picks everything from lists: the truck's length and height, a roof, glue, how many of each of 18 kinds of cargo, up to three animals, up to three stops (a place, what is unloaded there, and after which part of the road), and two to six parts of road (flat, hill, mountain, valley, bumps, washboard). Nothing is free text, so a published level carries no words of its author's own; its name is made from its stops ("Post office and vet run"). The draft is kept in the browser.
 
 **Test drive** plays the draft. A run that completes the mission with two stars' worth of the load proves the level can be done, and only then does the result card offer **Publish this level**. Published levels are listed newest first with how other trucks fared: "3 of 7 wrecked". A run by another player that loses, breaks or misses anything, or fails the mission, is a wreck for the author; the author's own runs don't count. After a run the card says where the player stands among the level's drivers. A player can keep 20 levels published.
 
 The description is a `CustomSpec` (`src/shared/custom.ts`), checked by `parseCustomSpec` on the client and the server, and `customLevel` turns it into the same `Job` and road the built-in levels use, with a flat stretch as long as the truck at each stop. The game plays it in the level slot `CUSTOM_LEVEL`. The server side is `src/server/core/custom.ts` with the routes `GET /api/custom`, `GET /api/custom/:id`, `POST /api/custom` and `POST /api/custom/:id/run`; on the web they share the score rate limit.
+
+## The garage
+
+Playing earns paints for the truck and outfits for the animals. There are eight paints (Classic coral to start with, then Sky blue, Sunny yellow, Mint green, Rose pink, Plum purple, Midnight blue and Gold with a star on the door) and five outfits (a driver's cap, a party hat, sunglasses, a flower and a crown). The first ones come within a first session: Sky blue for finishing any delivery, the party hat for finishing the delivery of the day. The last ones take days: Gold needs three stars on ten deliveries, and the crown a seven-day streak. The result card says what a run earned, and the **Garage** button beside the packing controls lists everything, with the rule and the progress ("3 of 5") for what is still locked. Picking one puts it on straight away, for every animal and every ride, replays included.
+
+The rules are in `src/shared/garage.ts` (`REWARDS`, `countRun`), and the colours, drawings, storage and dialog in `src/client/truck/garage.ts`. Progress is kept in the browser. Runs with custom item settings don't count, and a level from a player counts as a delivery, with its animals and stops, but not for stars or missions.
 
 ## Animals and cargo
 

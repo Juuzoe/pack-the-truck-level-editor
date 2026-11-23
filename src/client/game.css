@@ -1903,6 +1903,127 @@ button.icon[hidden] {
 }
 
 /*
+ * The Garage: a paper card like the other dialogs. Every paint and outfit is a sticker button
+ * with a swatch; a locked one is dimmed and says what earns it.
+ */
+.garage {
+  width: min(560px, calc(100vw - 16px));
+  color-scheme: light;
+  overflow-y: auto;
+}
+
+.garage > p {
+  padding: 0 18px 8px;
+}
+
+.garage-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 14px 14px;
+}
+
+.garage-body h3 {
+  margin: 0 4px 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.garage-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 8px;
+}
+
+.garage-list button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 10px;
+  text-align: left;
+  background: #fff;
+  color: var(--ink);
+}
+
+.garage-list button:hover {
+  background: var(--paper-dim);
+}
+
+.garage-list button[aria-pressed='true'] {
+  background: var(--sun);
+}
+
+.garage-list button[aria-disabled='true'] {
+  background: var(--paper-dim);
+  cursor: default;
+}
+
+.garage-chip {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.garage-chip svg {
+  width: 28px;
+  height: 28px;
+}
+
+.garage-list button[aria-disabled='true'] .garage-chip {
+  filter: grayscale(0.7);
+  opacity: 0.6;
+}
+
+.garage-list .what {
+  display: grid;
+  min-width: 0;
+}
+
+.garage-list .what small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.garage-list button[aria-pressed='true'] .what small {
+  color: var(--ink);
+}
+
+/* What a run earned for the garage, on the result card. */
+.unlock {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 800;
+  text-align: center;
+}
+
+.unlock[hidden] {
+  display: none;
+}
+
+.unlock button {
+  min-height: var(--tap);
+  background: #fff;
+  color: var(--ink);
+}
+
+.unlock button:hover {
+  background: var(--paper-dim);
+}
+
+/*
  * The level editor: a paper card like the other dialogs. Each choice is a plain form control
  * in a white section, and Test drive stays in reach at the bottom.
  */

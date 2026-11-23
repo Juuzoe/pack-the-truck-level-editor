@@ -52,6 +52,7 @@ import {
 import { provesLevel, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished } from './custom-play';
+import { currentPaint, openGarage, recordGarageRun } from './garage';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import {
@@ -209,6 +210,7 @@ const ICONS = {
   rotateLeft: svg('M8 3L4 7l4 4M4 7h9a7 7 0 0 1 0 14H9'),
   rotateRight: svg('M16 3l4 4-4 4M20 7h-9a7 7 0 0 0 0 14h4'),
   remove: svg('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'),
+  garage: svg('M3 11l9-6 9 6v9H3zM7 20v-6h10v6M7 17h10'),
 };
 
 const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
@@ -1128,6 +1130,8 @@ export function createDelivery(
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
       { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },
+      // The paint and the outfits are picked before the drive, like the load.
+      { key: 'garage', label: 'Garage', icon: ICONS.garage, onClick: openGarage },
     ]);
   }
   function runControls(): void {
@@ -1661,7 +1665,7 @@ export function createDelivery(
     const previous = custom ? null : localBest(level);
     const improved = custom ? false : recordLocalBest(level, { points, delivered: delivered.length });
     // Any finished run of the delivery of the day keeps the streak going, whatever arrived.
-    if (daily !== null && !customRun) recordLocalDaily(daily);
+    const streak = daily !== null && !customRun ? currentStreak(recordLocalDaily(daily), daily) : 0;
 
     const perfect = delivered.length === countOf();
     const title = choosing
@@ -1738,6 +1742,20 @@ export function createDelivery(
         ? ` ${['One star', 'A second star', 'A third star'][earned]} is ${gap} ${gap === 1 ? 'point' : 'points'} away.`
         : '';
     localLines = closeCall(arrived);
+    // The garage counts runs with the standard items only. A player level counts as a delivery,
+    // with its animals and stops, but its stars and mission are its author's to set.
+    const unlocked = customRun
+      ? []
+      : recordGarageRun({
+          level: custom ? null : level,
+          stars,
+          mission: !!mission && missionDone,
+          animals: delivered.filter((b) => meta(b).animal && !meta(b).bomb).length,
+          unloaded: unloaded.filter(required).length,
+          bestStreak: streak,
+        });
+    const unlockLine = unlocked.map((r) => (r.kind === 'paint' ? `New paint for your truck: ${r.name}.` : `New outfit for the animals: ${r.name}.`)).join(' ');
+    if (unlockLine) hud.say(`${title}. ${unlockLine} Pick ${unlocked.length === 1 ? 'it' : 'them'} in the Garage.`);
     const show = () => {
       if (disposed) return;
       hud.showResult({
@@ -1753,6 +1771,7 @@ export function createDelivery(
         note: improved && previous ? 'That’s a new personal best.' : '',
         stats: localLines,
         actions: resultActions(),
+        ...(unlockLine ? { unlock: unlockLine } : {}),
       });
       void submit(result);
     };
@@ -1867,9 +1886,9 @@ export function createDelivery(
 
   const sorry = (outcome: Failure): string =>
     outcome.kind === 'unavailable'
-      ? 'Player levels need the leaderboard server, which is not here.'
+      ? 'Levels from players need the leaderboard server, which is not here.'
       : outcome.kind === 'signed-out'
-        ? 'Log in to Reddit to save runs of player levels.'
+        ? 'Log in to Reddit to save runs of levels from players.'
         : outcome.kind === 'offline'
           ? 'You are offline, so this run was not saved.'
           : outcome.message;
@@ -1922,7 +1941,7 @@ export function createDelivery(
     markPublished(outcome.value);
     // Publish and Edit have done their work: the card keeps Try again and More levels.
     hud.resultActions(resultActions());
-    hud.updateResult({ note: 'Your level is published. Other players will find it under Levels, on the Player levels tab.' });
+    hud.updateResult({ note: 'Your level is published. Other players will find it under Levels, on the Levels from players tab.' });
   }
 
   /** Stops the result card waiting for a score kept for later; the card is gone or has it. */
@@ -3209,7 +3228,8 @@ export function createDelivery(
       bed,
       road,
       travel,
-      !!light && light.state !== 'green' && st.phase === 'run'
+      !!light && light.state !== 'green' && st.phase === 'run',
+      currentPaint()
     );
     for (const b of walls) illustratedTruckSurface(P, b, f);
     for (const p of features) illustratedTruckSurface(P, p, f);

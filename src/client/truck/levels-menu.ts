@@ -22,7 +22,7 @@ const TABS: { id: LevelSet['id']; label: string; intro: string }[] = [
   },
   {
     id: 'player',
-    label: 'Player levels',
+    label: 'Levels from players',
     intro: 'Deliveries built by other players. Build one of your own: every truck that loses something on it counts as a wreck for you.',
   },
 ];
@@ -33,7 +33,7 @@ const TABS: { id: LevelSet['id']; label: string; intro: string }[] = [
  * how many trucks it has wrecked. Picking one opens it. From any of them, the last button goes
  * back to today's delivery.
  */
-export function openLevelsMenu(current: number, go: (level: number) => void): void {
+export function openLevelsMenu(current: number, go: (level: number) => void, tab?: LevelSet['id']): void {
   document.getElementById('levels')?.remove();
   const opener = document.activeElement;
   const dialog = document.createElement('dialog');
@@ -73,7 +73,7 @@ export function openLevelsMenu(current: number, go: (level: number) => void): vo
   let asked = 0;
 
   /**
-   * The Player levels tab: a button to build one, then the newest published levels from the
+   * The Levels from players tab: a button to build one, then the newest published levels from the
    * server, each named by what it is and signed with its author.
    */
   const showPlayerLevels = (): void => {
@@ -90,12 +90,12 @@ export function openLevelsMenu(current: number, go: (level: number) => void): vo
     build.append(buildButton);
     const status = document.createElement('li');
     status.className = 'levels-status';
-    status.textContent = 'Loading the player levels…';
+    status.textContent = 'Loading the levels from players…';
     list.replaceChildren(build, status);
     void fetchCustomList().then((outcome) => {
       if (ask !== asked || !dialog.isConnected) return;
       if (!outcome.ok) {
-        status.textContent = outcome.kind === 'unavailable' ? 'Player levels need the leaderboard server, which is not here. You can still build a level and drive it.' : outcome.message;
+        status.textContent = outcome.kind === 'unavailable' ? 'Levels from players need the leaderboard server, which is not here. You can still build a level and drive it.' : outcome.message;
         return;
       }
       const { levels, site } = outcome.value;
@@ -228,7 +228,8 @@ export function openLevelsMenu(current: number, go: (level: number) => void): vo
   dialog.append(header, tabs, intro, list, ...(actions.childElementCount ? [actions] : []));
   document.body.append(dialog);
   // The menu opens on the tab of the level being played, or on the new levels from a classic one.
-  const playing = show(TABS.some((t) => t.id === here) ? here : 'new');
+  // Or on the tab the caller asked for: the home screen's link to the levels from players.
+  const playing = show(tab && TABS.some((t) => t.id === tab) ? tab : TABS.some((t) => t.id === here) ? here : 'new');
   dialog.showModal();
   (playing ?? list.querySelector('button'))?.focus();
 }

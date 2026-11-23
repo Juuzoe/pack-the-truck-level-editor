@@ -3,7 +3,7 @@ import { handleOf, type Daily } from '../shared/api';
 import { DAY_MS, currentStreak, dailyLevel, dayOf } from '../shared/daily';
 import { CLASSIC_COUNT, describeJob, jobAt } from '../shared/levels';
 import { fetchDaily } from './truck/api';
-import { localStreak, requestOpeningLevel } from './truck/storage';
+import { localStreak, requestOpeningLevel, requestOpeningMenu } from './truck/storage';
 
 function fill(id: string, text: string): void {
   const node = document.getElementById(id);
@@ -68,6 +68,14 @@ showDay(dayOf(Date.now()));
 // In the Reddit post the game opens as the post's full-screen view. Anywhere else the button is
 // an ordinary link to the game page.
 document.getElementById('start')?.addEventListener('click', (e) => {
+  if (!('devvit' in globalThis)) return;
+  e.preventDefault();
+  requestExpandedMode(e, 'game');
+});
+
+// The levels from players open the same game with their list showing.
+document.getElementById('player-levels')?.addEventListener('click', (e) => {
+  requestOpeningMenu('player');
   if (!('devvit' in globalThis)) return;
   e.preventDefault();
   requestExpandedMode(e, 'game');

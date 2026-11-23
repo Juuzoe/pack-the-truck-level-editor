@@ -8,7 +8,7 @@ import { closeLeaderboard } from './leaderboard';
 import { openCustomEditor } from './custom-editor';
 import { openLevelsMenu } from './levels-menu';
 import { Painter } from './painter';
-import { takeOpeningLevel } from './storage';
+import { takeOpeningLevel, takeOpeningMenu } from './storage';
 
 /** The play area in game units (the prototype's 1000×680 desktop or 600×810 phone layout) and the pixel ratio. */
 export type View = { W: number; H: number; dpr: number };
@@ -187,6 +187,9 @@ export class TruckScene extends Phaser.Scene {
       leaderboard: () => this.delivery.showLeaderboard(),
       levels: () => openLevelsMenu(this.level, (level) => restart(level)),
     });
+
+    // The home screen's Levels from players link opens the game with that list showing.
+    if (takeOpeningMenu() === 'player') openLevelsMenu(this.level, (level) => restart(level), 'player');
 
     const canvas = this.game.canvas;
     canvas.tabIndex = 0;
