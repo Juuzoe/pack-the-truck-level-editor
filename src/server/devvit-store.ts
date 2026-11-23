@@ -7,6 +7,9 @@ export const devvitStore: Store = {
   zAdd: async (key, member, score) => {
     await redis.zAdd(key, { member, score });
   },
+  zRem: async (key, member) => {
+    await redis.zRem(key, [member]);
+  },
   zTop: (key, count) => redis.zRange(key, 0, count - 1, { by: 'rank', reverse: true }),
   zCard: (key) => redis.zCard(key),
   zRank: (key, member) => redis.zRank(key, member),

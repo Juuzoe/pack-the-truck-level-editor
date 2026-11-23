@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDaily, isLeaderboard, isScoreResponse, parseCrashReport } from './api.ts';
-import { DAY_MS, currentStreak, dailyLevel, dayOf, extendStreak, formatStreak, parseStreak, runDay } from './daily.ts';
+import { DAY_MS, currentStreak, dailyLevel, dayOf, extendStreak, formatStreak, mergeStreaks, parseStreak, runDay } from './daily.ts';
 import { CLASSIC_COUNT, JOBS, animalsOf } from './levels.ts';
 
 void test('a day changes at midnight UTC', () => {
@@ -49,6 +49,16 @@ void test('a streak grows by one a day, survives the next day, and starts over a
   s = extendStreak(s, 105);
   assert.deepEqual(s, { last: 105, count: 1, best: 3 });
   assert.equal(currentStreak(null, 105), 0);
+});
+
+void test('two streaks of one driver join when their days touch, and the later one counts when they do not', () => {
+  const early = { last: 102, count: 3, best: 3 };
+  const joined = { last: 104, count: 5, best: 5 };
+  assert.deepEqual(mergeStreaks(early, { last: 104, count: 2, best: 2 }), joined);
+  assert.deepEqual(mergeStreaks({ last: 104, count: 2, best: 2 }, early), joined);
+  assert.deepEqual(mergeStreaks(early, { last: 103, count: 3, best: 3 }), { last: 103, count: 4, best: 4 }, 'overlapping days count once');
+  assert.deepEqual(mergeStreaks(early, { last: 110, count: 2, best: 2 }), { last: 110, count: 2, best: 3 }, 'a gap keeps the later streak and the longer best');
+  assert.deepEqual(mergeStreaks(joined, early), joined, 'merging the same streak again changes nothing');
 });
 
 void test('a stored streak reads back, and junk reads as none', () => {

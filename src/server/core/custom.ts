@@ -27,8 +27,7 @@ export const isCustomId = (id: string): boolean => /^[a-z0-9]{6,16}$/.test(id);
 
 type Stored = { author: string; spec: CustomSpec };
 
-/** Reads a stored level back, checked like anything else that comes from outside the code. */
-function parseStored(raw: string | null | undefined): Stored | null {
+function storedFields(raw: string | null | undefined): Record<string, unknown> | null {
   if (!raw) return null;
   let value: unknown;
   try {
@@ -36,8 +35,13 @@ function parseStored(raw: string | null | undefined): Stored | null {
   } catch {
     return null;
   }
-  if (typeof value !== 'object' || value === null) return null;
-  const fields: Record<string, unknown> = Object.fromEntries(Object.entries(value));
+  return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value)) : null;
+}
+
+/** Reads a stored level back, checked like anything else that comes from outside the code. */
+function parseStored(raw: string | null | undefined): Stored | null {
+  const fields = storedFields(raw);
+  if (!fields) return null;
   const parsed = parseCustomSpec(fields.spec);
   return typeof fields.author === 'string' && parsed.ok ? { author: fields.author, spec: parsed.spec } : null;
 }
@@ -87,6 +91,43 @@ export async function readCustom(store: Store, id: string): Promise<{ level: Cus
   const [raw, plays, wrecks] = await Promise.all([store.hGet(SPECS, id), store.hGet(PLAYS, id), store.hGet(WRECKS, id)]);
   const stored = parseStored(raw);
   return stored ? { level: summary(id, stored, count(plays), count(wrecks)), spec: stored.spec } : null;
+}
+
+/** Levels read and rewritten at a time when a player's name changes. */
+const MOVE_BATCH = 50;
+
+async function moveBoardRow(store: Store, board: string, from: string, to: string): Promise<void> {
+  const moving = await store.zScore(board, from);
+  if (moving === undefined) return;
+  const waiting = await store.zScore(board, to);
+  if (waiting === undefined || moving > waiting) await store.zAdd(board, to, moving);
+  await store.zRem(board, from);
+}
+
+/**
+ * Moves a player to a new name on the player levels: the levels they built, their count of
+ * them and their row on every level's board. The count is taken from the levels themselves,
+ * so a move that failed halfway can simply be made again.
+ */
+export async function moveCustom(store: Store, from: string, to: string): Promise<void> {
+  const total = await store.zCard(RECENT);
+  if (!total) return;
+  const ids = (await store.zTop(RECENT, total)).map((r) => r.member);
+  let built = 0;
+  for (let at = 0; at < ids.length; at += MOVE_BATCH) {
+    const batch = ids.slice(at, at + MOVE_BATCH);
+    const specs = await store.hMGet(SPECS, batch);
+    const rewritten: Record<string, string> = {};
+    batch.forEach((id, i) => {
+      const fields = storedFields(specs[i]);
+      if (fields?.author === from) rewritten[id] = JSON.stringify({ ...fields, author: to });
+      if (fields?.author === from || fields?.author === to) built += 1;
+    });
+    await Promise.all([store.hSet(SPECS, rewritten), ...batch.map((id) => moveBoardRow(store, boardOf(id), from, to))]);
+  }
+  if ((await store.hGet(PUBLISHED, from)) === undefined) return;
+  await store.hSet(PUBLISHED, { [to]: String(built) });
+  await store.hDel(PUBLISHED, [from]);
 }
 
 export type RunPlaced = { rank: number; players: number; best: number; plays: number; wrecks: number };

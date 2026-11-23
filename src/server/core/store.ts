@@ -11,6 +11,7 @@ export type Ranked = { member: string; score: number };
 export type Store = {
   zScore(key: string, member: string): Promise<number | undefined>;
   zAdd(key: string, member: string, score: number): Promise<void>;
+  zRem(key: string, member: string): Promise<void>;
   /** The highest-scoring members first. */
   zTop(key: string, count: number): Promise<Ranked[]>;
   zCard(key: string): Promise<number>;
@@ -38,6 +39,7 @@ export function balanceStore(store: Store, revision = BOARD_SEASON): Store {
   return {
     zScore: (k, member) => store.zScore(key(k), member),
     zAdd: (k, member, score) => store.zAdd(key(k), member, score),
+    zRem: (k, member) => store.zRem(key(k), member),
     zTop: (k, count) => store.zTop(key(k), count),
     zCard: k => store.zCard(key(k)),
     zRank: (k, member) => store.zRank(key(k), member),

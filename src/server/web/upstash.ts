@@ -51,6 +51,9 @@ export function upstashStore(url: string, token: string): Store {
     zAdd: async (key, member, score) => {
       await run('ZADD', key, score, member);
     },
+    zRem: async (key, member) => {
+      await run('ZREM', key, member);
+    },
     zTop: async (key, count): Promise<Ranked[]> =>
       pairs(await run('ZRANGE', key, 0, count - 1, 'REV', 'WITHSCORES')).map(([member, score]) => ({ member, score: Number(score) })),
     zCard: async (key) => Number(await run('ZCARD', key)) || 0,
