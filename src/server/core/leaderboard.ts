@@ -157,6 +157,49 @@ export async function readCrashReplay(store: Store, day: number): Promise<{ user
   }
 }
 
+/**
+ * Moves a player's row on a board to a new name, with its delivered count and ride. When both
+ * names have a score the better one stays, and a day's tally of bests loses the other: they
+ * were one driver. The new row is written before the old one goes, so a move that fails halfway
+ * can simply be made again.
+ */
+async function moveEntry(store: Store, keys: BoardKeys, from: string, to: string): Promise<void> {
+  const [moving, waiting] = await Promise.all([store.zScore(keys.board, from), store.zScore(keys.board, to)]);
+  if (moving === undefined) return;
+  // The same score on both means an earlier try already copied this row.
+  const dropped = waiting === undefined || waiting === moving ? null : Math.min(moving, waiting);
+  // The tally of bests is seeded from the board, so that happens while both rows are on it.
+  if (keys.bests && dropped !== null) await seedTally(store, keys.board, keys.bests);
+  if (waiting === undefined || moving > waiting) {
+    const [delivered, replay, recorded] = await Promise.all([store.hGet(keys.delivered, from), store.hGet(keys.replays, from), store.hGet(keys.hasReplay, from)]);
+    await Promise.all([
+      delivered === undefined ? store.hDel(keys.delivered, [to]) : store.hSet(keys.delivered, { [to]: delivered }),
+      replay !== undefined && recorded === '1'
+        ? store.hSet(keys.replays, { [to]: replay }).then(() => store.hSet(keys.hasReplay, { [to]: '1' }))
+        : // A ride the new name had belongs to the score this one replaces.
+          Promise.all([store.hDel(keys.replays, [to]), store.hDel(keys.hasReplay, [to])]),
+    ]);
+    await store.zAdd(keys.board, to, moving);
+  }
+  await store.zRem(keys.board, from);
+  await Promise.all([store.hDel(keys.delivered, [from]), store.hDel(keys.replays, [from]), store.hDel(keys.hasReplay, [from])]);
+  // Last, so a repeat of a failed move can't take the same score off the tally twice.
+  if (keys.bests && dropped !== null) await store.hIncrBy(keys.bests, String(pointsFromRankScore(dropped)), -1);
+}
+
+/** Moves a player's row on a level's board to a new name. */
+export const moveResult = (store: Store, level: number, from: string, to: string): Promise<void> =>
+  moveEntry(store, levelKeys(level), from, to);
+
+/** The same on the board of `day`. */
+export async function moveDayResult(store: Store, day: number, from: string, to: string): Promise<void> {
+  const keys = dayKeys(day);
+  await moveEntry(store, keys, from, to);
+  // The crash of the day names its driver too, and the old name is about to be free.
+  if ((await store.hGet(crashKey(day), 'username')) === from) await store.hSet(crashKey(day), { username: to });
+  await Promise.all(Object.values(keys).map((key) => store.expire(key, DAY_BOARD_SECONDS)));
+}
+
 /** A player's best ride on a level, or on that day's board when `day` is given. */
 export async function readReplay(store: Store, level: number, username: string, day?: number): Promise<Replay | null> {
   if (day !== undefined && dailyLevel(day) !== level) return null;

@@ -9,6 +9,7 @@ import {
   isCustomRunResponse,
   isDailyResponse,
   isLeaderboardResponse,
+  isRenameResponse,
   isReplayResponse,
   isScoreResponse,
   needsName,
@@ -224,6 +225,23 @@ export async function sendKept(): Promise<void> {
 }
 
 if (typeof window !== 'undefined') window.addEventListener('online', () => void sendKept());
+
+/**
+ * Changes this browser's web name. The server moves its row on this level's board, and on the
+ * board of `day` when there is one, and the browser plays under the name it answers with.
+ */
+export async function renamePlayer(name: string, level: number, day: number | null): Promise<Outcome<string>> {
+  const res = await call('/api/rename', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, level, ...(day !== null ? { day } : {}) }),
+  });
+  if (res && isRenameResponse(res.body)) {
+    setWebPlayerName(res.body.name);
+    return { ok: true, value: res.body.name };
+  }
+  return failure(res);
+}
 
 /** A player's best ride on a level, or on one day's board of the delivery of the day. */
 export async function fetchReplay(level: number, username: string, day?: number): Promise<Outcome<Replay>> {

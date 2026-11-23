@@ -14,6 +14,9 @@ export function memoryStore(): Store {
     zAdd: async (key, member, score) => {
       set(key).set(member, score);
     },
+    zRem: async (key, member) => {
+      set(key).delete(member);
+    },
     zTop: async (key, count) =>
       ascending(key)
         .reverse()

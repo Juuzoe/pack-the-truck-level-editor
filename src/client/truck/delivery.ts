@@ -50,7 +50,7 @@ import {
   updateCargoBrains,
 } from './animals';
 import { provesLevel, type CustomRun } from '../../shared/custom';
-import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
+import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished } from './custom-play';
 import { currentPaint, openGarage, recordGarageRun } from './garage';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
@@ -2054,7 +2054,7 @@ export function createDelivery(
             ...(shown.run ? { run: { ...shown.run, points: result.points } } : {}),
             // Comments go on the Reddit post, so the web build has nowhere to put one.
             ...(web ? {} : { onComment: () => void comment(result) }),
-            ...(player ? { who: { name: player.name, onRename: () => rename(result) } } : {}),
+            ...(player ? { who: { name: player.name, onRename: () => rename(result, saved, heading) } } : {}),
           }
         : null
     );
@@ -2088,28 +2088,28 @@ export function createDelivery(
 
   /**
    * Lets a web player swap their made-up name for one of their own; the form sits in the
-   * result card. The run is saved again under the new name.
+   * result card. Their row on this board moves to the new name, so they appear on it once.
    */
-  function rename(result: DeliveryResult): void {
-    hud.askName('Your next scores go under this name.', currentWebPlayer()?.name ?? '', (typed) => {
+  function rename(result: DeliveryResult, saved: Saved, heading: string): void {
+    hud.askName('Your score on this delivery moves to this name.', currentWebPlayer()?.name ?? '', (typed) => {
       const checked = cleanName(typed);
       if (!checked.ok) {
         hud.nameNote(checked.error);
         return;
       }
       void (async () => {
-        const before = currentWebPlayer();
-        setWebPlayerName(checked.name);
-        const outcome = await submitScore(result, myReplay, daily, runId);
+        const moved = await renamePlayer(checked.name, result.level, daily);
         if (disposed) return;
-        if (!outcome.ok && outcome.kind === 'needs-name') {
-          // Taken by someone else: keep the old name and say why.
-          if (before) setWebPlayerName(before.name);
-          hud.nameNote(outcome.message);
+        if (!moved.ok) {
+          // Taken, or the server didn't answer: the old name stays, and the form says why.
+          hud.nameNote(moved.message);
           return;
         }
+        // The run's id stops this counting twice. The answer redraws the card under the new name.
+        const fresh = await submitScore(result, myReplay, daily, runId);
+        if (disposed) return;
         hud.hideNameForm();
-        if (outcome.ok) showSaved(result, outcome.value, daily !== null ? 'Today’s drivers' : 'Drivers on this delivery');
+        showSaved(result, fresh.ok ? fresh.value : saved, heading);
       })();
     });
   }

@@ -105,6 +105,9 @@ export type ReplayResponse = { type: 'replay'; username: string; replay: Replay 
 
 export type CommentResponse = { type: 'comment' };
 
+/** The name a web player plays under after changing it. */
+export type RenameResponse = { type: 'rename'; name: string };
+
 /** `need: 'name'` asks the web player to pick (another) name before the score can be saved. */
 export type ErrorResponse = { status: 'error'; message: string; need?: 'name' };
 
@@ -186,6 +189,10 @@ export function isScoreResponse(v: unknown): v is ScoreResponse {
 
 export function isReplayResponse(v: unknown): v is ReplayResponse {
   return isRecord(v) && v.type === 'replay' && typeof v.username === 'string' && isReplay(v.replay);
+}
+
+export function isRenameResponse(v: unknown): v is RenameResponse {
+  return isRecord(v) && v.type === 'rename' && typeof v.name === 'string';
 }
 
 export function isCommentResponse(v: unknown): v is CommentResponse {

@@ -1,7 +1,12 @@
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import type { RenameResponse } from '../../shared/api.ts';
+import { dayOf, runDay } from '../../shared/daily.ts';
+import { JOBS } from '../../shared/levels.ts';
 import { cleanName, isPlayerKey } from '../../shared/player.ts';
 import { fail, gameApi, type Saver } from '../core/game-api.ts';
-import type { Store } from '../core/store.ts';
+import { moveDayResult, moveResult } from '../core/leaderboard.ts';
+import { balanceStore, type Store } from '../core/store.ts';
 import { clientAddress, LIMITS, memoryCounter, type Counter, type Limits } from './limit.ts';
 
 /**
@@ -34,8 +39,12 @@ async function storedName(store: Store, name: string): Promise<{ owner: string; 
   return { owner: entry.slice(0, at), name: entry.slice(at + 1) };
 }
 
-/** Checks the browser's name and key, and claims the name for it when the name is free. */
-async function saver(store: Store, count: Counter, limits: Limits, c: Context): Promise<Saver> {
+type Refused = Extract<Saver, { ok: false }>;
+
+const takenBy = (name: string): Refused => ({ ok: false, status: 409, body: fail(`Someone already plays as ${name}. Pick another name.`, 'name') });
+
+/** Checks the browser's name and key. `held` says the name is already this browser's. */
+async function checkPlayer(store: Store, c: Context): Promise<Refused | { ok: true; owner: string; name: string; held: boolean }> {
   const raw = header(c, 'x-player-name');
   const key = c.req.header('x-player-key') ?? '';
   if (!raw || !isPlayerKey(key)) {
@@ -46,19 +55,57 @@ async function saver(store: Store, count: Counter, limits: Limits, c: Context): 
   const checked = cleanName(raw);
   if (!checked.ok) return { ok: false, status: 400, body: fail(checked.error, 'name') };
   const owner = await sha256(key);
-  const taken = await storedName(store, checked.name);
-  if (taken && taken.owner !== owner) {
-    return { ok: false, status: 409, body: fail(`Someone already plays as ${taken.name}. Pick another name.`, 'name') };
-  }
-  if (taken) return { ok: true, name: taken.name };
-  // A new name is the one write a script could repeat for ever with a fresh key each time, so
-  // each client address gets a few an hour. A failing counter fails the save (503), not open.
+  const stored = await storedName(store, checked.name);
+  if (stored && stored.owner !== owner) return takenBy(stored.name);
+  return { ok: true, owner, name: stored?.name ?? checked.name, held: stored !== null };
+}
+
+/**
+ * A new name is the one write a script could repeat for ever with a fresh key each time, so
+ * each client address gets a few an hour. A failing counter fails the save (503), not open.
+ */
+async function overNameLimit(count: Counter, limits: Limits, c: Context): Promise<Refused | null> {
   const claims = await count(`limit:names:${await sha256(address(c))}`, limits.names.windowSeconds);
-  if (claims.count > limits.names.max) {
-    return { ok: false, status: 429, retryAfter: claims.retryAfter, body: fail('Too many new names from here. Try again later.', 'name') };
+  if (claims.count <= limits.names.max) return null;
+  return { ok: false, status: 429, retryAfter: claims.retryAfter, body: fail('Too many new names from here. Try again later.', 'name') };
+}
+
+/** Checks the browser's name and key, and claims the name for it when the name is free. */
+async function saver(store: Store, count: Counter, limits: Limits, c: Context): Promise<Saver> {
+  const player = await checkPlayer(store, c);
+  if (!player.ok) return player;
+  if (player.held) return { ok: true, name: player.name };
+  const refused = await overNameLimit(count, limits, c);
+  if (refused) return refused;
+  await store.hSet(NAMES_KEY, { [player.name.toLowerCase()]: `${player.owner}:${player.name}` });
+  return { ok: true, name: player.name };
+}
+
+/**
+ * Gives the browser a new name: claims it, moves the old name's row on this level's board and
+ * on the day's board, then frees the old name. Each step can be repeated, so a browser that
+ * never got the answer can send the same rename again.
+ */
+async function renamePlayer(store: Store, count: Counter, limits: Limits, c: Context, wanted: string, level: number, day: number | null): Promise<Saver> {
+  const player = await checkPlayer(store, c);
+  if (!player.ok) return player;
+  // The same name in other capitals is the same entry in the names, written differently.
+  const sameName = wanted.toLowerCase() === player.name.toLowerCase();
+  const target = sameName ? null : await storedName(store, wanted);
+  if (target && target.owner !== player.owner) return takenBy(target.name);
+  if (!target && !(sameName && player.held)) {
+    const refused = await overNameLimit(count, limits, c);
+    if (refused) return refused;
   }
-  await store.hSet(NAMES_KEY, { [checked.name.toLowerCase()]: `${owner}:${checked.name}` });
-  return { ok: true, name: checked.name };
+  const name = target?.name ?? wanted;
+  await store.hSet(NAMES_KEY, { [name.toLowerCase()]: `${player.owner}:${name}` });
+  // Rows under a name nobody holds are not this browser's to take.
+  if (player.held && name !== player.name) {
+    const scores = balanceStore(store);
+    await Promise.all([moveResult(scores, level, player.name, name), day === null ? null : moveDayResult(scores, day, player.name, name)]);
+  }
+  if (player.held && !sameName) await store.hDel(NAMES_KEY, [player.name.toLowerCase()]);
+  return { ok: true, name };
 }
 
 /**
@@ -76,14 +123,15 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
     app.get('/daily', notYet);
     app.get('/replay/:level/:username', notYet);
     app.post('/score', notYet);
+    app.post('/rename', notYet);
     app.post('/comment', notYet);
     app.all('/custom', notYet);
     app.all('/custom/*', notYet);
     return app;
   }
   // Over the limit a client waits for the window to end. A counter that can't be read lets the
-  // request through: the store behind it would be failing too. Publishing a player level and
-  // saving a run of one count against the same limit as scores.
+  // request through: the store behind it would be failing too. Publishing a player level,
+  // saving a run of one and changing a name count against the same limit as scores.
   const limited = async (c: Context, next: () => Promise<void>) => {
     const hits = await count(`limit:scores:${await sha256(address(c))}`, limits.scores.windowSeconds).catch(() => null);
     if (hits && hits.count > limits.scores.max) {
@@ -93,6 +141,7 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
     await next();
   };
   app.post('/score', limited);
+  app.post('/rename', limited);
   app.post('/custom', limited);
   app.post('/custom/:id/run', limited);
   const api = gameApi({
@@ -107,6 +156,28 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
     community: () => '',
   });
   api.post('/comment', (c) => c.json(fail('Comments work in the Reddit post.'), 404));
+  // On `api`, so a game from before a balance change is turned away here as it is from scores.
+  api.post('/rename', bodyLimit({ maxSize: 1024, onError: (c) => c.json(fail('That name is too long.', 'name'), 413) }), async (c) => {
+    const body: unknown = await c.req.json().catch(() => null);
+    const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
+    const wanted = cleanName(typeof fields.name === 'string' ? fields.name : '');
+    if (!wanted.ok) return c.json(fail(wanted.error, 'name'), 400);
+    const { level } = fields;
+    if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level >= JOBS.length) {
+      return c.json(fail('There is no delivery with that number.'), 400);
+    }
+    try {
+      const renamed = await renamePlayer(store, count, limits, c, wanted.name, level, runDay(fields.day, level, dayOf(Date.now())));
+      if (!renamed.ok) {
+        if (renamed.retryAfter !== undefined) c.header('Retry-After', String(renamed.retryAfter));
+        return c.json(renamed.body, renamed.status);
+      }
+      return c.json<RenameResponse>({ type: 'rename', name: renamed.name });
+    } catch (error) {
+      console.error('A name change failed:', error);
+      return c.json(fail('The leaderboard is unavailable right now.'), 503);
+    }
+  });
   app.route('/', api);
   return app;
 }
