@@ -1,3 +1,4 @@
+import { CUSTOM_LEVEL } from '../../shared/levels.ts';
 
 /** The classic route length, in prototype units (multiply by the layout scale `f`). */
 export const ROUTE = 3000;
@@ -46,7 +47,13 @@ export const ROUTES: readonly RouteProfile[] = [
   // Normal levels. Three doorsteps: each of its three stops has a flat stretch of its own.
   { name: 'High street', description: 'Cobbles to the bakery, a long hill to the school, bumps to the museum, then a dip before the depot.', length: 5300, hills: [[1650, 2400, 60, 0.45], [4450, 5050, -50, 0.5]], ripples: [[520, 1000, 9, 3], [3050, 3800, 24, 5]], slow: [] },
 ];
-export const routeAt =(level: number): RouteProfile => ROUTES[((level % ROUTES.length) + ROUTES.length) % ROUTES.length]!;
+/** The road of the player level being played (see shared/custom.ts), set before it opens. */
+let customRoute: RouteProfile | null = null;
+export function setCustomRoute(route: RouteProfile | null): void {
+  customRoute = route;
+}
+export const routeAt = (level: number): RouteProfile =>
+  level === CUSTOM_LEVEL && customRoute ? customRoute : ROUTES[((level % ROUTES.length) + ROUTES.length) % ROUTES.length]!;
 /** Where the depot is on a level's road, in prototype units. */
 export const routeLength = (level: number): number => routeAt(level).length ?? ROUTE;
 

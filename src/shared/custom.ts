@@ -1,0 +1,253 @@
+import { ITEM_CATALOG, itemBasePoints } from './items.ts';
+import { bonusOf, piecesOf, totalPieces, type CargoDef, type Job, type Passenger, type Stop } from './levels.ts';
+
+/**
+ * Player levels: deliveries built by players. A player picks a truck, a load, stops and a road
+ * from fixed lists, drives it to prove it can be done, and publishes it. The description is a
+ * small `CustomSpec`, checked here on both sides, and `customLevel` turns it into the same
+ * `Job` and road the built-in levels use. Nothing in it is free text, so a published level
+ * can't carry words of its author's own.
+ */
+
+/** One stretch of road. */
+export type RoadPart = 'flat' | 'hill' | 'mountain' | 'valley' | 'bumps' | 'washboard';
+export const ROAD_PARTS: Readonly<Record<RoadPart, { label: string; says: string }>> = {
+  flat: { label: 'Flat road', says: 'a flat stretch' },
+  hill: { label: 'Hill', says: 'a hill' },
+  mountain: { label: 'Mountain', says: 'a mountain' },
+  valley: { label: 'Valley', says: 'a valley' },
+  bumps: { label: 'Bumps', says: 'a few bumps' },
+  washboard: { label: 'Washboard', says: 'a washboard road' },
+};
+
+/** Where a stop can be: its name in a sentence and its in-world sign. */
+export const PLACES: Readonly<Record<string, { name: string; sign: string }>> = {
+  post: { name: 'the post office', sign: 'POST OFFICE' },
+  bakery: { name: 'the bakery', sign: 'BAKERY' },
+  school: { name: 'the school', sign: 'SCHOOL' },
+  museum: { name: 'the museum', sign: 'MUSEUM' },
+  vet: { name: 'the vet', sign: 'VET' },
+  pond: { name: 'the pond', sign: 'POND' },
+  market: { name: 'the market', sign: 'MARKET' },
+};
+
+/** The cargo a player level can carry: kinds the game already has, at their usual sizes. */
+export const CARGO_KINDS = ['carton', 'medium', 'suitcase', 'parcel', 'books', 'flour', 'barrel', 'longcrate', 'bench', 'basket', 'rug', 'armchair', 'wardrobe', 'bicycle', 'ladder', 'lamp', 'plant', 'statue'] as const;
+/** The animals that can ride along, one of each. */
+export const ANIMAL_KINDS = ['rabbit', 'cat', 'sheep', 'tortoise', 'penguin', 'goose', 'duck', 'sloth'] as const;
+
+export const CUSTOM_LIMITS = {
+  w: [200, 420],
+  h: [120, 200],
+  glue: [0, 3],
+  /** Of one kind of cargo. */
+  count: [1, 6],
+  /** Pieces in all, the animals included. */
+  pieces: [4, 24],
+  animals: 3,
+  stops: 3,
+  road: [2, 6],
+  /** How far the workers at a stop reach, in bed units. */
+  reach: 105,
+} as const;
+
+export type CustomStop = {
+  /** A key of `PLACES`. */
+  place: string;
+  /** The kind of cargo or animal unloaded there. */
+  piece: string;
+  /** The stop stands after this part of the road, counted from 0. */
+  after: number;
+};
+
+export type CustomSpec = {
+  v: 1;
+  /** Bed length and height in bed units (50 per metre). */
+  w: number;
+  h: number;
+  roof: boolean;
+  glue: number;
+  cargo: { id: string; count: number }[];
+  animals: string[];
+  stops: CustomStop[];
+  road: RoadPart[];
+};
+
+/** The road of a player level, in the shape road.ts uses for the built-in ones. */
+export type CustomRoute = {
+  name: string;
+  description: string;
+  hills: [number, number, number, number][];
+  ripples: [number, number, number, number][];
+  slow: number[];
+  length: number;
+};
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const isRoadPart = (v: unknown): v is RoadPart => typeof v === 'string' && Object.hasOwn(ROAD_PARTS, v);
+const isCargoKind = (v: unknown): v is string => typeof v === 'string' && (CARGO_KINDS as readonly string[]).includes(v);
+const isAnimalKind = (v: unknown): v is string => typeof v === 'string' && (ANIMAL_KINDS as readonly string[]).includes(v);
+
+/**
+ * Reads a level description from the network or from storage. Everything is checked against
+ * the lists and limits above, and the result is rebuilt field by field, so nothing unknown
+ * rides along.
+ */
+export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } | { ok: false; error: string } {
+  const no = (error: string) => ({ ok: false as const, error });
+  const L = CUSTOM_LIMITS;
+  if (!isRecord(input) || input.v !== 1) return no('This is not a player level.');
+  const { w, h, roof, glue, cargo, animals, stops, road } = input;
+  if (!isInt(w, L.w[0], L.w[1]) || !isInt(h, L.h[0], L.h[1])) return no('The truck is too small or too big.');
+  if (typeof roof !== 'boolean' || !isInt(glue, L.glue[0], L.glue[1])) return no('The truck settings are not valid.');
+  if (!Array.isArray(cargo) || !Array.isArray(animals) || !Array.isArray(stops) || !Array.isArray(road)) return no('This is not a player level.');
+
+  const load: CustomSpec['cargo'] = [];
+  for (const row of cargo) {
+    if (!isRecord(row) || !isCargoKind(row.id) || !isInt(row.count, L.count[0], L.count[1])) return no('A kind of cargo is not valid.');
+    if (load.some((c) => c.id === row.id)) return no('A kind of cargo is listed twice.');
+    load.push({ id: row.id, count: row.count });
+  }
+  if ((load.find((c) => c.id === 'statue')?.count ?? 0) > 1) return no('A truck carries one statue at most.');
+  const riders: string[] = [];
+  for (const a of animals) {
+    if (!isAnimalKind(a) || riders.includes(a)) return no('An animal is not valid.');
+    riders.push(a);
+  }
+  if (riders.length > L.animals) return no(`A truck carries ${L.animals} animals at most.`);
+  const pieces = load.reduce((n, c) => n + c.count, 0) + riders.length;
+  if (pieces < L.pieces[0] || pieces > L.pieces[1]) return no(`A delivery has ${L.pieces[0]} to ${L.pieces[1]} pieces.`);
+
+  const way: RoadPart[] = [];
+  for (const part of road) {
+    if (!isRoadPart(part)) return no('A part of the road is not valid.');
+    way.push(part);
+  }
+  if (way.length < L.road[0] || way.length > L.road[1]) return no(`A road has ${L.road[0]} to ${L.road[1]} parts.`);
+
+  const calls: CustomStop[] = [];
+  for (const s of stops) {
+    if (!isRecord(s) || typeof s.place !== 'string' || !Object.hasOwn(PLACES, s.place) || typeof s.piece !== 'string') return no('A stop is not valid.');
+    if (!isInt(s.after, 0, way.length - 1)) return no('A stop is not on the road.');
+    if (!load.some((c) => c.id === s.piece) && !riders.includes(s.piece)) return no('A stop asks for cargo the truck does not carry.');
+    if (calls.some((c) => c.place === s.place || c.piece === s.piece)) return no('Two stops are the same place or ask for the same cargo.');
+    const last = calls.at(-1);
+    if (last && s.after < last.after) return no('The stops are out of order.');
+    calls.push({ place: s.place, piece: s.piece, after: s.after });
+  }
+  if (calls.length > L.stops) return no(`A delivery has ${L.stops} stops at most.`);
+  // Something has to ride on to the depot.
+  if (calls.length && pieces - calls.reduce((n, s) => n + (load.find((c) => c.id === s.piece)?.count ?? 1), 0) < 1) return no('Leave at least one piece for the depot.');
+  return { ok: true, spec: { v: 1, w, h, roof, glue, cargo: load, animals: riders, stops: calls, road: way } };
+}
+
+const listed = (names: string[]) => names.reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
+const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
+
+/** A level's name, made from what it is: "Bakery and school run", or "Mountain run" with no stops. */
+export function customTitle(spec: CustomSpec): string {
+  const places = spec.stops.map((s) => (PLACES[s.place]?.name ?? 'the stop').replace(/^the /, ''));
+  if (places.length) return `${cap(listed(places))} run`;
+  const rough = (['mountain', 'washboard', 'valley', 'hill', 'bumps'] as const).find((p) => spec.road.includes(p));
+  return `${cap(rough ? ROAD_PARTS[rough].label : 'Flat road')} run`;
+}
+
+/** Lengths of each part of the road, and the hills or ripples it adds from `x` on. */
+function addPart(route: CustomRoute, part: RoadPart, x: number): number {
+  if (part === 'hill') route.hills.push([x, x + 700, 60, 0.45]);
+  else if (part === 'mountain') route.hills.push([x, x + 1000, 120, 0.45]);
+  else if (part === 'valley') route.hills.push([x, x + 700, -60, 0.5]);
+  else if (part === 'bumps') route.ripples.push([x, x + 600, 16, 4]);
+  else if (part === 'washboard') route.ripples.push([x, x + 900, 24, 5]);
+  return part === 'flat' ? 400 : part === 'mountain' ? 1000 : part === 'washboard' ? 900 : part === 'bumps' ? 600 : 700;
+}
+
+/**
+ * The job and the road of a player level. The road is its parts end to end from a flat start;
+ * after a part with a stop comes a flat stretch as long as the truck, with the stop line at
+ * its far end, and the depot stands on flat ground past the last part.
+ */
+export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: Job; route: CustomRoute } {
+  const def = (id: string): CargoDef => {
+    const found = ITEM_CATALOG.get(id);
+    if (!found) throw new Error(`Unknown piece in a player level: ${id}`);
+    return found;
+  };
+  const cargo: CargoDef[] = spec.cargo.map((c) => ({ ...def(c.id), limit: c.count }));
+  const animals: Passenger[] = spec.animals.map((id) => {
+    const d = def(id);
+    return { shape: d.shape, label: d.name, scale: d.scale, mass: d.mass };
+  });
+
+  const route: CustomRoute = { name: `${name} road`, description: `${cap(listed(spec.road.map((p) => ROAD_PARTS[p].says)))}.`, hills: [], ripples: [], slow: [], length: 0 };
+  const stops: Stop[] = [];
+  let x = 520;
+  spec.road.forEach((part, i) => {
+    x += addPart(route, part, x) + 60;
+    for (const s of spec.stops.filter((c) => c.after === i)) {
+      const place = PLACES[s.place] ?? { name: 'the stop', sign: 'STOP' };
+      const at = x + spec.w + 160;
+      stops.push({ at, name: place.name, sign: place.sign, pieces: [s.piece], reach: CUSTOM_LIMITS.reach });
+      x = at + 120;
+    }
+  });
+  route.length = x + 240;
+
+  const names = stops.map((s) => s.name);
+  const job: Job = {
+    name,
+    w: spec.w,
+    h: spec.h,
+    ...(spec.roof ? { roof: true } : {}),
+    ...(spec.glue ? { glue: spec.glue } : {}),
+    ...(animals.length ? { animals } : {}),
+    ...(stops.length
+      ? {
+          stops,
+          mission: {
+            kind: 'stop' as const,
+            goal: `Mission: unload at ${listed(names)}${names.length > 1 ? ', in that order' : ''}.`,
+            chip: names.length > 1 ? `Mission: serve all ${names.length} stops` : `Mission: unload at ${names[0] ?? 'the stop'}`,
+            done: `Mission complete: ${listed(names)} got ${names.length > 1 ? 'their deliveries' : 'its delivery'}.`,
+            failed: 'Mission failed: a stop did not get its whole delivery.',
+          },
+        }
+      : {}),
+    cargo,
+  };
+  return { job, route };
+}
+
+/** A finished run of a player level, as the game reports it. */
+export type CustomRun = { delivered: number; broken: number; lost: number; missed: number; points: number; mission: boolean };
+
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+/** Checks a reported run against the level: the counts add up and the score is one it can give. */
+export function parseCustomRun(input: unknown, job: Job): { ok: true; run: CustomRun } | { ok: false; error: string } {
+  if (!isRecord(input)) return { ok: false, error: 'The game sent no result.' };
+  const { delivered, broken, lost, points, mission } = input;
+  const missed = input.missed ?? 0;
+  if (!isCount(delivered) || !isCount(broken) || !isCount(lost) || !isCount(missed) || !isCount(points) || typeof mission !== 'boolean') {
+    return { ok: false, error: 'The result is not valid.' };
+  }
+  if (delivered + broken + lost + missed !== totalPieces(job)) return { ok: false, error: 'The result does not add up to this delivery’s pieces.' };
+  if (points > customMaximum(job)) return { ok: false, error: 'The score is higher than this delivery is worth.' };
+  return { ok: true, run: { delivered, broken, lost, missed, points, mission } };
+}
+
+/** Everything a level's load is worth, the bonus piece included. */
+export const customMaximum = (job: Job): number => piecesOf(job).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0);
+
+/** The same without the bonus: what the stars count against. */
+export const customRequired = (job: Job): number => customMaximum(job) - itemBasePoints(bonusOf(job));
+
+/** A run that lost, broke or missed something, or failed its mission: one more wreck for the author. */
+export const isWreck = (run: CustomRun): boolean => run.broken + run.lost + run.missed > 0 || !run.mission;
+
+/**
+ * Whether a run proves the level can be done, which publishing asks of its author: the
+ * mission complete, and two stars' worth of the load delivered.
+ */
+export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && run.points >= 0.65 * customRequired(job);

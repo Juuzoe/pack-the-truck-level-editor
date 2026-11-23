@@ -1,11 +1,13 @@
 import { BALANCE_REVISION } from '../../shared/team-balance';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import type { DailyResponse, ErrorResponse, Leaderboard, LeaderboardResponse, ReplayResponse, ScoreResponse } from '../../shared/api';
+import type { CustomLevelResponse, CustomListResponse, CustomPublishResponse, CustomRunResponse, DailyResponse, ErrorResponse, Leaderboard, LeaderboardResponse, ReplayResponse, ScoreResponse } from '../../shared/api';
+import { customLevel, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom';
 import { dayOf, runDay } from '../../shared/daily';
 import { JOBS } from '../../shared/levels';
 import { isReplay } from '../../shared/replay';
 import { parseResult } from '../../shared/score';
+import { isCustomId, listCustom, publishCustom, readCustom, recordCustomRun } from './custom';
 import { readDaily, recordDailyRun } from './daily';
 import { readLeaderboard, readReplay, submitDayResult, submitResult } from './leaderboard';
 import { readCommunity, readRunStats, recordRun } from './stats';
@@ -127,6 +129,80 @@ export function gameApi(platform: Platform): Hono {
       }
     }
   );
+
+  // ---- Player levels: deliveries built by players (shared/custom.ts, core/custom.ts).
+
+  api.get('/custom', async (c) => {
+    try {
+      const levels = await listCustom(store);
+      return c.json<CustomListResponse>({ type: 'custom-list', levels, ...(platform.site ? { site: platform.site } : {}) });
+    } catch (error) {
+      console.error('Player levels could not be listed:', error);
+      return c.json(fail('The player levels are unavailable right now.'), 503);
+    }
+  });
+
+  api.get('/custom/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!isCustomId(id)) return c.json(fail('There is no player level with that name.'), 404);
+    try {
+      const found = await readCustom(store, id);
+      if (!found) return c.json(fail('That player level is gone.'), 404);
+      return c.json<CustomLevelResponse>({ type: 'custom-level', ...found, ...(platform.site ? { site: platform.site } : {}) });
+    } catch (error) {
+      console.error(`Player level ${id} could not be read:`, error);
+      return c.json(fail('That player level is unavailable right now.'), 503);
+    }
+  });
+
+  /** Publishing: the level's description, and the author's own run of it as proof it can be done. */
+  api.post('/custom', bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json(fail('The level is too large to save.'), 413) }), async (c) => {
+    const body: unknown = await c.req.json().catch(() => null);
+    const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
+    const parsed = parseCustomSpec(fields.spec);
+    if (!parsed.ok) return c.json(fail(parsed.error), 400);
+    const { job } = customLevel(parsed.spec);
+    const proof = parseCustomRun(fields.proof, job);
+    if (!proof.ok) return c.json(fail(proof.error), 400);
+    if (!provesLevel(proof.run, job)) return c.json(fail('Finish your level with its mission complete and two stars before you publish it.'), 400);
+    try {
+      const saver = await platform.saver(c);
+      if (!saver.ok) {
+        if (saver.retryAfter !== undefined) c.header('Retry-After', String(saver.retryAfter));
+        return c.json(saver.body, saver.status);
+      }
+      const published = await publishCustom(store, saver.name, parsed.spec, Date.now());
+      if (!published.ok) return c.json(fail(published.error), 409);
+      // The author's proof run opens the level's board.
+      await recordCustomRun(store, published.id, saver.name, proof.run, Date.now());
+      return c.json<CustomPublishResponse>({ type: 'custom-published', id: published.id });
+    } catch (error) {
+      console.error('A player level could not be published:', error);
+      return c.json(fail('Your level could not be published right now.'), 503);
+    }
+  });
+
+  api.post('/custom/:id/run', bodyLimit({ maxSize: 4 * 1024, onError: (c) => c.json(fail('The result is too large to save.'), 413) }), async (c) => {
+    const id = c.req.param('id');
+    if (!isCustomId(id)) return c.json(fail('There is no player level with that name.'), 404);
+    try {
+      const found = await readCustom(store, id);
+      if (!found) return c.json(fail('That player level is gone.'), 404);
+      const run = parseCustomRun(await c.req.json().catch(() => null), customLevel(found.spec).job);
+      if (!run.ok) return c.json(fail(run.error), 400);
+      const saver = await platform.saver(c);
+      if (!saver.ok) {
+        if (saver.retryAfter !== undefined) c.header('Retry-After', String(saver.retryAfter));
+        return c.json(saver.body, saver.status);
+      }
+      const placed = await recordCustomRun(store, id, saver.name, run.run, Date.now());
+      if (!placed) return c.json(fail('That player level is gone.'), 404);
+      return c.json<CustomRunResponse>({ type: 'custom-run', ...placed });
+    } catch (error) {
+      console.error(`A run of player level ${id} could not be saved:`, error);
+      return c.json(fail('Your run could not be saved right now.'), 503);
+    }
+  });
 
   api.get('/replay/:level/:username', async (c) => {
     const level = levelParam(c.req.param('level'));

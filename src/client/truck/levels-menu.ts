@@ -1,5 +1,9 @@
+import { handleOf } from '../../shared/api';
 import { dailyLevel, dayOf } from '../../shared/daily';
-import { LEVEL_SETS, describeJob, jobAt, setOf, type LevelSet } from '../../shared/levels';
+import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, setOf, type LevelSet } from '../../shared/levels';
+import { fetchCustom, fetchCustomList } from './api';
+import { openCustomEditor } from './custom-editor';
+import { playPublished } from './custom-play';
 import { localBest } from './storage';
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
@@ -16,12 +20,18 @@ const TABS: { id: LevelSet['id']; label: string; intro: string }[] = [
     label: 'Normal levels',
     intro: 'Levels built and played through by hand, each around one idea.',
   },
+  {
+    id: 'player',
+    label: 'Player levels',
+    intro: 'Deliveries built by other players. Build one of your own: every truck that loses something on it counts as a wreck for you.',
+  },
 ];
 
 /**
- * Levels: the new levels and the normal levels on two tabs, each level with what it asks for
- * and this browser's best. Picking one opens it. From any of them, the last button goes back
- * to today's delivery.
+ * Levels: the new levels, the normal levels and the player levels on three tabs. A built-in
+ * level shows what it asks for and this browser's best; a player level shows who built it and
+ * how many trucks it has wrecked. Picking one opens it. From any of them, the last button goes
+ * back to today's delivery.
  */
 export function openLevelsMenu(current: number, go: (level: number) => void): void {
   document.getElementById('levels')?.remove();
@@ -59,13 +69,94 @@ export function openLevelsMenu(current: number, go: (level: number) => void): vo
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   };
 
+  /** Counts the times the player levels were asked for, so a late answer for another tab is dropped. */
+  let asked = 0;
+
+  /**
+   * The Player levels tab: a button to build one, then the newest published levels from the
+   * server, each named by what it is and signed with its author.
+   */
+  const showPlayerLevels = (): void => {
+    const ask = ++asked;
+    const build = document.createElement('li');
+    const buildButton = document.createElement('button');
+    buildButton.type = 'button';
+    buildButton.className = 'levels-build';
+    buildButton.textContent = 'Build a level';
+    buildButton.onclick = () => {
+      finish();
+      openCustomEditor(go);
+    };
+    build.append(buildButton);
+    const status = document.createElement('li');
+    status.className = 'levels-status';
+    status.textContent = 'Loading the player levels…';
+    list.replaceChildren(build, status);
+    void fetchCustomList().then((outcome) => {
+      if (ask !== asked || !dialog.isConnected) return;
+      if (!outcome.ok) {
+        status.textContent = outcome.kind === 'unavailable' ? 'Player levels need the leaderboard server, which is not here. You can still build a level and drive it.' : outcome.message;
+        return;
+      }
+      const { levels, site } = outcome.value;
+      if (!levels.length) {
+        status.textContent = 'Nobody has published a level yet. Yours can be the first.';
+        return;
+      }
+      const rows = levels.map((level) => {
+        const item = document.createElement('li');
+        const pick = document.createElement('button');
+        pick.type = 'button';
+        const what = document.createElement('span');
+        what.className = 'what';
+        const name = document.createElement('b');
+        name.textContent = level.title;
+        const details = document.createElement('small');
+        const by = handleOf(level.author, site);
+        const stops = level.stops === 0 ? 'no stops' : level.stops === 1 ? 'one stop' : `${level.stops} stops`;
+        details.textContent = `By ${by}. ${level.pieces} pieces, ${stops}.`;
+        what.append(name, details);
+        const score = document.createElement('span');
+        score.className = 'best';
+        score.textContent = level.plays === 0 ? 'New' : `${level.wrecks} of ${level.plays} wrecked`;
+        pick.append(what, score);
+        pick.classList.add('player-level');
+        pick.setAttribute('aria-label', `${level.title}, a player level by ${by}. ${level.pieces} pieces, ${stops}. ${level.plays === 0 ? 'Nobody else has driven it yet.' : `It wrecked ${level.wrecks} of ${level.plays} trucks.`}`);
+        pick.onclick = () => {
+          pick.disabled = true;
+          void fetchCustom(level.id).then((got) => {
+            if (!dialog.isConnected) return;
+            if (!got.ok) {
+              pick.disabled = false;
+              status.textContent = got.message;
+              list.prepend(build, status);
+              return;
+            }
+            playPublished(got.value.level, got.value.spec, got.value.site);
+            finish();
+            go(CUSTOM_LEVEL);
+          });
+        };
+        item.append(pick);
+        return item;
+      });
+      list.replaceChildren(build, ...rows);
+    });
+  };
+
   /** Fills the list with one tab's levels. Returns the button of the level being played, if it is there. */
   const show = (id: LevelSet['id']): HTMLButtonElement | null => {
     const tab = TABS.find((t) => t.id === id);
-    const set = LEVEL_SETS.find((s) => s.id === id);
-    if (!tab || !set) return null;
+    if (!tab) return null;
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.set === id));
     intro.textContent = tab.intro;
+    if (id === 'player') {
+      showPlayerLevels();
+      return null;
+    }
+    asked++;
+    const set = LEVEL_SETS.find((s) => s.id === id);
+    if (!set) return null;
     let playing: HTMLButtonElement | null = null;
     const rows: HTMLLIElement[] = [];
     for (let i = 0; i < set.count; i++) {

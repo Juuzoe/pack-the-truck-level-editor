@@ -1,3 +1,4 @@
+import { parseCustomSpec, type CustomSpec } from './custom.ts';
 import { isReplay, type Replay } from './replay.ts';
 import { isSpread, type Spread } from './spread.ts';
 
@@ -166,6 +167,56 @@ export function isReplayResponse(v: unknown): v is ReplayResponse {
 
 export function isCommentResponse(v: unknown): v is CommentResponse {
   return isRecord(v) && v.type === 'comment';
+}
+
+/** A player level in the list: who built it, what it is, and how other trucks fared on it. */
+export type CustomSummary = {
+  id: string;
+  author: string;
+  title: string;
+  pieces: number;
+  stops: number;
+  /** Runs by players other than the author, and how many of them lost something or failed the mission. */
+  plays: number;
+  wrecks: number;
+};
+
+export type CustomListResponse = { type: 'custom-list'; levels: CustomSummary[]; site?: 'web' };
+
+export type CustomLevelResponse = { type: 'custom-level'; level: CustomSummary; spec: CustomSpec; site?: 'web' };
+
+export type CustomPublishResponse = { type: 'custom-published'; id: string };
+
+/** After a run of a player level: the player's place among its drivers, and the level's totals. */
+export type CustomRunResponse = { type: 'custom-run'; rank: number; players: number; best: number; plays: number; wrecks: number };
+
+const isCustomSummary = (v: unknown): v is CustomSummary =>
+  isRecord(v) &&
+  typeof v.id === 'string' &&
+  typeof v.author === 'string' &&
+  typeof v.title === 'string' &&
+  isNumber(v.pieces) &&
+  isNumber(v.stops) &&
+  isNumber(v.plays) &&
+  isNumber(v.wrecks);
+
+const isSite = (v: unknown): boolean => v === undefined || v === 'web';
+
+export function isCustomListResponse(v: unknown): v is CustomListResponse {
+  return isRecord(v) && v.type === 'custom-list' && Array.isArray(v.levels) && v.levels.every(isCustomSummary) && isSite(v.site);
+}
+
+/** The level's description is checked again by the game with `parseCustomSpec` before it is used. */
+export function isCustomLevelResponse(v: unknown): v is CustomLevelResponse {
+  return isRecord(v) && v.type === 'custom-level' && isCustomSummary(v.level) && parseCustomSpec(v.spec).ok && isSite(v.site);
+}
+
+export function isCustomPublishResponse(v: unknown): v is CustomPublishResponse {
+  return isRecord(v) && v.type === 'custom-published' && typeof v.id === 'string';
+}
+
+export function isCustomRunResponse(v: unknown): v is CustomRunResponse {
+  return isRecord(v) && v.type === 'custom-run' && isNumber(v.rank) && isNumber(v.players) && isNumber(v.best) && isNumber(v.plays) && isNumber(v.wrecks);
 }
 
 export function errorMessage(v: unknown): string | null {

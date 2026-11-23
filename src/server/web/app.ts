@@ -77,18 +77,24 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
     app.get('/replay/:level/:username', notYet);
     app.post('/score', notYet);
     app.post('/comment', notYet);
+    app.all('/custom', notYet);
+    app.all('/custom/*', notYet);
     return app;
   }
   // Over the limit a client waits for the window to end. A counter that can't be read lets the
-  // request through: the store behind it would be failing too.
-  app.post('/score', async (c, next) => {
+  // request through: the store behind it would be failing too. Publishing a player level and
+  // saving a run of one count against the same limit as scores.
+  const limited = async (c: Context, next: () => Promise<void>) => {
     const hits = await count(`limit:scores:${await sha256(address(c))}`, limits.scores.windowSeconds).catch(() => null);
     if (hits && hits.count > limits.scores.max) {
       c.header('Retry-After', String(hits.retryAfter));
       return c.json(fail('Too many scores saved from here. Try again in a moment.'), 429);
     }
     await next();
-  });
+  };
+  app.post('/score', limited);
+  app.post('/custom', limited);
+  app.post('/custom/:id/run', limited);
   const api = gameApi({
     store,
     site: 'web',

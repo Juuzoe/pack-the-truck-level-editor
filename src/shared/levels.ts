@@ -535,7 +535,17 @@ export const ORIGINAL_JOBS: readonly Job[] = [
  */
 export const CLASSIC_COUNT = 23;
 const NEW_COUNT = 10;
-export type LevelSet = { id: 'classic' | 'new' | 'normal'; first: number; count: number };
+export type LevelSet = { id: 'classic' | 'new' | 'normal' | 'player'; first: number; count: number };
+/**
+ * The level number of the player level being played: a delivery a player built (see custom.ts),
+ * which is not in the list of levels. The game puts its job here with `setCustomJob` first.
+ */
+export const CUSTOM_LEVEL = 1000;
+const PLAYER_SET: LevelSet = { id: 'player', first: CUSTOM_LEVEL, count: 1 };
+let customJob: Job | null = null;
+export function setCustomJob(job: Job | null): void {
+  customJob = job;
+}
 export const LEVEL_SETS: readonly LevelSet[] = [
   { id: 'classic', first: 0, count: CLASSIC_COUNT },
   { id: 'new', first: CLASSIC_COUNT, count: NEW_COUNT },
@@ -591,12 +601,14 @@ export const JOBS: readonly Job[] = ORIGINAL_JOBS.map((job, index) => applyLevel
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */
 export function levelIndex(index: number): number {
+  if (index === CUSTOM_LEVEL) return CUSTOM_LEVEL;
   const n = JOBS.length;
   return ((index % n) + n) % n;
 }
 
 /** The set a level belongs to: the classic deliveries or the new levels. */
 export const setOf = (level: number): LevelSet => {
+  if (level === CUSTOM_LEVEL) return PLAYER_SET;
   const at = levelIndex(level);
   return LEVEL_SETS.find((s) => at >= s.first && at < s.first + s.count) ?? LEVEL_SETS[0]!;
 };
@@ -609,6 +621,8 @@ export function stepLevel(level: number, by: number): number {
 }
 
 export function jobAt(index: number): Job {
+  // The player level, or the first delivery if none was set (a stale link to it, say).
+  if (index === CUSTOM_LEVEL) return customJob ?? JOBS[0]!;
   const job = JOBS[levelIndex(index)];
   if (!job) throw new Error(`No job at ${index}`);
   const at = levelIndex(index), preview = previewLevels[at];

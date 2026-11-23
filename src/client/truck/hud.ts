@@ -134,6 +134,11 @@ export function level(index: number, count: number, name: string, details: strin
   el('details').textContent = details;
 }
 
+/** The header's Leaderboard button, put away on a level that has no leaderboard dialog. */
+export function showLeaderboardButton(show: boolean): void {
+  el('board-open').hidden = !show;
+}
+
 export function reset(): void {
   el('inventory').replaceChildren();
   showInventory(true);

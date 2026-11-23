@@ -1848,9 +1848,192 @@ button.icon[hidden] {
   font-variant-numeric: tabular-nums;
 }
 
+/* A player level has no number: its name and author, then how many trucks it wrecked. */
+.levels-list button.player-level {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.levels-list button.levels-build {
+  display: block;
+  text-align: center;
+  background: var(--sun);
+  font-weight: 800;
+}
+
+.levels-list button.levels-build:hover {
+  background: var(--sun-hover);
+}
+
+.levels-status {
+  padding: 4px 4px 8px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
 .levels-actions {
   display: flex;
   padding: 6px 14px 14px;
+}
+
+/*
+ * The level editor: a paper card like the other dialogs. Each choice is a plain form control
+ * in a white section, and Test drive stays in reach at the bottom.
+ */
+.custom-editor {
+  width: min(660px, calc(100vw - 16px));
+  color-scheme: light;
+  overflow-y: auto;
+}
+
+.custom-editor > p {
+  padding: 0 18px 8px;
+}
+
+.custom-body {
+  display: grid;
+  gap: 12px;
+  padding: 4px 18px 10px;
+}
+
+.custom-section {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.custom-section h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.custom-field {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.custom-field select {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 6px 8px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+}
+
+.custom-field select:focus-visible,
+.custom-check input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.custom-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.custom-check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.custom-cargo {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 6px 18px;
+}
+
+.custom-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tap) 2ch var(--tap);
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.custom-count button {
+  min-width: var(--tap);
+  padding: 0;
+  font-size: 20px;
+}
+
+.custom-count b {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.custom-editor button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.custom-riders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 0 12px;
+}
+
+.custom-road,
+.custom-stop {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.custom-stop {
+  padding-bottom: 10px;
+  border-bottom: 2px solid rgb(23 19 43 / 0.18);
+}
+
+.custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.custom-summary,
+.custom-error {
+  padding: 0 18px;
+  font-weight: 700;
+}
+
+.custom-summary:empty,
+.custom-error:empty {
+  display: none;
+}
+
+.custom-error {
+  color: #a8321e;
+}
+
+.custom-editor .route-actions {
+  margin: 10px 0 0;
+  padding: 10px 18px 12px;
+}
+
+.custom-editor .route-actions button {
+  flex: 1;
+}
+
+/* Publish runs across the result card like Next, and Edit sits beside Try again. */
+.actions button[data-key='publish'] {
+  flex-basis: 100%;
 }
 
 .levels-actions button {

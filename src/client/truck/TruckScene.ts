@@ -5,6 +5,7 @@ import { bindMatter, type Vec } from './core';
 import { bedFor, createDelivery, moveLoad, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
 import * as hud from './hud';
 import { closeLeaderboard } from './leaderboard';
+import { openCustomEditor } from './custom-editor';
 import { openLevelsMenu } from './levels-menu';
 import { Painter } from './painter';
 import { takeOpeningLevel } from './storage';
@@ -142,6 +143,7 @@ export class TruckScene extends Phaser.Scene {
         pairs: () => world.engine.pairs.list,
         restart,
         openLevels: () => openLevelsMenu(this.level, (level) => restart(level)),
+        openEditor: () => openCustomEditor((level) => restart(level)),
         toClient: (p) => {
           const cam = this.cameras.main;
           const box = this.game.canvas.getBoundingClientRect();

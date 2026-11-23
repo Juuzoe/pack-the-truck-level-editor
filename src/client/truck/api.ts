@@ -3,16 +3,23 @@ import { BALANCE_REVISION } from '../../shared/team-balance';
 import {
   errorMessage,
   isCommentResponse,
+  isCustomLevelResponse,
+  isCustomListResponse,
+  isCustomPublishResponse,
+  isCustomRunResponse,
   isDailyResponse,
   isLeaderboardResponse,
   isReplayResponse,
   isScoreResponse,
   needsName,
   type Community,
+  type CustomRunResponse,
+  type CustomSummary,
   type Daily,
   type Leaderboard,
   type RunStats,
 } from '../../shared/api';
+import { parseCustomSpec, type CustomRun, type CustomSpec } from '../../shared/custom';
 import type { Replay } from '../../shared/replay';
 import { parseResult, type DeliveryResult } from '../../shared/score';
 import { currentWebPlayer, madeUpName, setWebPlayerName } from './storage';
@@ -217,6 +224,38 @@ if (typeof window !== 'undefined') window.addEventListener('online', () => void 
 export async function fetchReplay(level: number, username: string, day?: number): Promise<Outcome<Replay>> {
   const res = await call(`/api/replay/${level}/${encodeURIComponent(username)}${day === undefined ? '' : `?day=${day}`}`);
   if (res && isReplayResponse(res.body)) return { ok: true, value: res.body.replay };
+  return failure(res);
+}
+
+/** The newest player levels. `site` says whose names these are, for `handleOf`. */
+export async function fetchCustomList(): Promise<Outcome<{ levels: CustomSummary[]; site: 'web' | undefined }>> {
+  const res = await call('/api/custom');
+  if (res && isCustomListResponse(res.body)) return { ok: true, value: { levels: res.body.levels, site: res.body.site } };
+  return failure(res);
+}
+
+/** One player level, to play it. */
+export async function fetchCustom(id: string): Promise<Outcome<{ level: CustomSummary; spec: CustomSpec; site: 'web' | undefined }>> {
+  const res = await call(`/api/custom/${encodeURIComponent(id)}`);
+  if (res && isCustomLevelResponse(res.body)) {
+    // The guard checked the description; reading it again gives it its type without a cast.
+    const parsed = parseCustomSpec(res.body.spec);
+    if (parsed.ok) return { ok: true, value: { level: res.body.level, spec: parsed.spec, site: res.body.site } };
+  }
+  return failure(res);
+}
+
+/** Publishes a level with the author's own run of it as proof. Returns its id. */
+export async function publishCustom(spec: CustomSpec, proof: CustomRun): Promise<Outcome<string>> {
+  const res = await call('/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, proof }) });
+  if (res && isCustomPublishResponse(res.body)) return { ok: true, value: res.body.id };
+  return failure(res);
+}
+
+/** Saves a run of a player level. */
+export async function submitCustomRun(id: string, run: CustomRun): Promise<Outcome<CustomRunResponse>> {
+  const res = await call(`/api/custom/${encodeURIComponent(id)}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(run) });
+  if (res && isCustomRunResponse(res.body)) return { ok: true, value: res.body };
   return failure(res);
 }
 

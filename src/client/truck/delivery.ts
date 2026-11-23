@@ -19,6 +19,7 @@ import type { Daily, Leaderboard } from '../../shared/api';
 import { currentStreak, dailyLevel, dayOf } from '../../shared/daily';
 import { cleanName } from '../../shared/player';
 import {
+  CUSTOM_LEVEL,
   called,
   calledCap,
   describeJob,
@@ -48,7 +49,9 @@ import {
   heftOf,
   updateCargoBrains,
 } from './animals';
-import { KEPT_SAVED, fetchReplay, inRedditPost, keepForLater, postComment, sendKept, submitScore, type KeptSaved, type Saved } from './api';
+import { provesLevel, type CustomRun } from '../../shared/custom';
+import { KEPT_SAVED, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
+import { currentCustom, markPublished } from './custom-play';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import {
@@ -138,6 +141,8 @@ export type Env = {
   restart: (level: number, blueprint?: Placement[], watch?: Watch) => void;
   /** Opens the list of levels. */
   openLevels: () => void;
+  /** Opens the editor of the player's own level. */
+  openEditor: () => void;
   /** Where a point in game units is on the page, in CSS pixels. */
   toClient: (p: Vec) => Vec;
   /**
@@ -413,7 +418,24 @@ export function createDelivery(
   const set = setOf(level);
   const newLevel = set.id === 'new';
   /** "New level" or "Normal level" for a level outside the classic deliveries. */
-  const setLabel = set.id === 'new' ? 'New level' : set.id === 'normal' ? 'Normal level' : '';
+  /** The player level in the slot, when this delivery is one: a published one or the player's draft. */
+  const custom = level === CUSTOM_LEVEL ? currentCustom() : null;
+  /** What kind of level this is, said in the header: a level outside the classic deliveries is always labelled. */
+  const setLabel = custom
+    ? custom.id
+      ? custom.by
+        ? `Player level by ${custom.by}`
+        : 'Your player level'
+      : 'Your level, not published yet'
+    : set.id === 'new'
+      ? 'New level'
+      : set.id === 'normal'
+        ? 'Normal level'
+        : '';
+  /** The last finished run of a player level, as the server takes it, and whether it proves the level. */
+  let playerRun: { run: CustomRun; proven: boolean } | null = null;
+  /** The player level's id on the server: null for a draft, until it is published from the result card. */
+  let customId = custom?.id ?? null;
   /** On a delivery with more cargo than fits, any load can set off; what stays behind scores nothing. */
   const choosing = !!job.par;
   /** Required pieces on board as the drive began. */
@@ -785,6 +807,8 @@ export function createDelivery(
 
   hud.reset();
   hud.level(level - set.first, set.count, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job));
+  // A player level has no leaderboard dialog: its place is on the result card.
+  hud.showLeaderboardButton(!custom);
   hud.hint(hints.join(' '));
 
   const ed = new Editor({
@@ -1053,6 +1077,8 @@ export function createDelivery(
   }
 
   function showBoard(): void {
+    // A player level's board is the line on its result card.
+    if (custom) return;
     // The board covers the truck: a drive stops until the player resumes it.
     if (st.phase === 'run' && st.sim) togglePause();
     openLeaderboard(level, board, watchPlayer, daily === null ? undefined : { board: dayBoard });
@@ -1601,8 +1627,9 @@ export function createDelivery(
     const stayed = total - loadedAtStart;
     const missed = pastStop + stayed;
     const result: DeliveryResult = { level, delivered: delivered.length, broken, lost, points, bonus, losses: [...losses.values()], ...(missed ? { missed } : {}) };
-    const previous = localBest(level);
-    const improved = recordLocalBest(level, { points, delivered: delivered.length });
+    // A player level keeps no best in this browser: its board is on the server.
+    const previous = custom ? null : localBest(level);
+    const improved = custom ? false : recordLocalBest(level, { points, delivered: delivered.length });
     // Any finished run of the delivery of the day keeps the streak going, whatever arrived.
     if (daily !== null && !customRun) recordLocalDaily(daily);
 
@@ -1667,6 +1694,10 @@ export function createDelivery(
     // A completed mission is worth at least one star; a failed one at most one.
     const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
     wentWell = stars > 0 && (!mission || missionDone);
+    if (custom) {
+      const run: CustomRun = { delivered: delivered.length, broken, lost, missed, points, mission: !mission || missionDone };
+      playerRun = { run, proven: provesLevel(run, job) };
+    }
     // Say how far off the next star is, counted without the bonus as the stars are.
     // What was lost and broken is listed under the photos.
     const next = STAR_AT[earned];
@@ -1771,6 +1802,17 @@ export function createDelivery(
     const last = level === set.first + set.count - 1;
     const replay = myReplay;
     const clip = crash && replay ? { from: Math.max(0, crash.at - 110), to: crash.at + 70 } : null;
+    // A player level has no leaderboard dialog: its place is on the card. A draft that was
+    // finished well enough can be published from here, and any draft can go back to the editor.
+    if (custom) {
+      return [
+        { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
+        ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
+        ...(!customId && playerRun?.proven && !customRun ? [{ key: 'publish', label: 'Publish this level', primary: true, onClick: () => void publish() }] : []),
+        ...(!customId ? [{ key: 'edit', label: 'Edit this level', onClick: env.openEditor }] : []),
+        { key: 'next', label: 'More levels', onClick: env.openLevels },
+      ];
+    }
     return [
       { key: 'board', label: 'Leaderboard', onClick: showBoard },
       { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
@@ -1780,6 +1822,76 @@ export function createDelivery(
         ? { key: 'next', label: 'More levels', onClick: env.openLevels }
         : { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : 'Back to delivery 1') : setLabel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)) },
     ];
+  }
+
+  /** Sends a request that needs a name on the web, with a made-up one if the player has none yet. */
+  async function withName<T>(send: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
+    let outcome = await send();
+    for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
+      setWebPlayerName(madeUpName());
+      outcome = await send();
+    }
+    return outcome;
+  }
+
+  const sorry = (outcome: Failure): string =>
+    outcome.kind === 'unavailable'
+      ? 'Player levels need the leaderboard server, which is not here.'
+      : outcome.kind === 'signed-out'
+        ? 'Log in to Reddit to save runs of player levels.'
+        : outcome.kind === 'offline'
+          ? 'You are offline, so this run was not saved.'
+          : outcome.message;
+
+  /**
+   * After a run of a player level. A published one goes on its board, and the card says where
+   * the player stands and how many trucks the level has wrecked. A draft says whether this run
+   * is good enough to publish it.
+   */
+  async function submitCustom(): Promise<void> {
+    hud.showStanding(null);
+    const done = playerRun;
+    if (!custom || !done) return;
+    if (!customId) {
+      hud.updateResult({
+        note: done.proven
+          ? 'This run shows your level can be done, so you can publish it.'
+          : 'To publish your level, finish it with two stars and its mission complete.',
+      });
+      return;
+    }
+    const id = customId;
+    const outcome = await withName(() => submitCustomRun(id, done.run));
+    if (disposed) return;
+    if (!outcome.ok) {
+      hud.updateResult({ note: sorry(outcome) });
+      return;
+    }
+    const { rank, players, plays, wrecks } = outcome.value;
+    const place = players === 1 ? 'You are the first driver on this player level.' : `You are number ${rank} of ${players} drivers on this player level.`;
+    const tally = plays === 0 ? '' : ` It has wrecked ${wrecks} of ${plays} ${plays === 1 ? 'truck' : 'trucks'}.`;
+    hud.updateResult({ note: place + tally });
+  }
+
+  /** Publishes the player's draft, with the run just finished as proof that it can be done. */
+  let publishing = false;
+  async function publish(): Promise<void> {
+    const done = playerRun;
+    if (!custom || customId || !done?.proven || publishing) return;
+    publishing = true;
+    hud.updateResult({ note: 'Publishing your level…' });
+    const outcome = await withName(() => publishCustom(custom.spec, done.run));
+    publishing = false;
+    if (disposed) return;
+    if (!outcome.ok) {
+      hud.updateResult({ note: sorry(outcome) });
+      return;
+    }
+    customId = outcome.value;
+    markPublished(outcome.value);
+    // Publish and Edit have done their work: the card keeps Try again and More levels.
+    hud.resultActions(resultActions());
+    hud.updateResult({ note: 'Your level is published. Other players will find it under Levels, on the Player levels tab.' });
   }
 
   /** Stops the result card waiting for a score kept for later; the card is gone or has it. */
@@ -1794,6 +1906,10 @@ export function createDelivery(
     if (customRun) {
       hud.showStanding(null);
       hud.updateResult({ note: 'Runs with custom item settings stay in this browser.' });
+      return;
+    }
+    if (custom) {
+      await submitCustom();
       return;
     }
     const heading = daily !== null ? 'Today’s drivers' : 'Drivers on this delivery';

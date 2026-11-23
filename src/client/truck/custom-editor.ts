@@ -1,0 +1,279 @@
+import { ANIMAL_KINDS, CARGO_KINDS, CUSTOM_LIMITS, PLACES, ROAD_PARTS, customLevel, customMaximum, customTitle, parseCustomSpec, type CustomSpec, type RoadPart } from '../../shared/custom';
+import { ITEM_CATALOG } from '../../shared/items';
+import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
+import { playDraft, readDraft, saveDraft } from './custom-play';
+
+/** The truck sizes the editor offers, in bed units (50 per metre). */
+const LENGTHS: [number, string][] = [[240, 'Short, 4.8 m'], [300, 'Medium, 6.0 m'], [360, 'Long, 7.2 m'], [420, 'Extra long, 8.4 m']];
+const HEIGHTS: [number, string][] = [[130, 'Low'], [160, 'Medium'], [190, 'High']];
+
+const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
+const nameOf = (id: string): string => ITEM_CATALOG.get(id)?.name ?? id;
+
+/**
+ * The editor of a player level. The player picks a truck, a load, passengers, up to three stops
+ * and a road, all from lists, and takes it for a test drive. A draft that is finished with two
+ * stars and its mission complete can be published from the result card. The draft is kept in
+ * this browser, so the editor opens where the player left it.
+ */
+export function openCustomEditor(go: (level: number) => void): void {
+  document.getElementById('custom-editor')?.remove();
+  const opener = document.activeElement;
+  const draft: CustomSpec = readDraft();
+
+  const dialog = document.createElement('dialog');
+  dialog.id = 'custom-editor';
+  dialog.className = 'custom-editor';
+  dialog.setAttribute('aria-labelledby', 'custom-title');
+
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] => {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+
+  const header = make('header');
+  const title = make('h2', 'Build a level');
+  title.id = 'custom-title';
+  const close = make('button', '', 'icon');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close the level editor');
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>';
+  header.append(title, close);
+
+  const intro = make('p', 'Pick a truck, a load, stops and a road, then take it for a test drive. Finish it with two stars and you can publish it for other players. Every truck that loses something on your level counts as a wreck for you.');
+  const body = make('div', '', 'custom-body');
+  const summary = make('p', '', 'custom-summary');
+  summary.setAttribute('role', 'status');
+  const error = make('p', '', 'custom-error');
+  error.setAttribute('role', 'alert');
+  const actions = make('div', '', 'route-actions');
+  const drive = make('button', 'Test drive', 'primary');
+  drive.type = 'button';
+  actions.append(drive);
+
+  /** A labelled select. `set` gets the chosen value. */
+  const select = (label: string, options: [string, string][], value: string, set: (v: string) => void): HTMLLabelElement => {
+    const wrap = make('label', '', 'custom-field');
+    const control = make('select');
+    for (const [v, text] of options) control.add(new Option(text, v));
+    control.value = value;
+    control.onchange = () => {
+      set(control.value);
+      render();
+    };
+    wrap.append(make('span', label), control);
+    return wrap;
+  };
+
+  const section = (heading: string, ...children: Node[]): HTMLElement => {
+    const s = make('section', '', 'custom-section');
+    s.append(make('h3', heading), ...children);
+    return s;
+  };
+
+  /** Everything a stop can ask for: the cargo and animals on board that no other stop takes. */
+  const takeable = (index: number): string[] =>
+    [...draft.cargo.map((c) => c.id), ...draft.animals].filter((id) => !draft.stops.some((s, i) => i !== index && s.piece === id));
+
+  /** Drops stops that no longer make sense after a change, and keeps the rest in road order. */
+  const tidy = (): void => {
+    const onBoard = new Set([...draft.cargo.map((c) => c.id), ...draft.animals]);
+    draft.stops = draft.stops
+      .filter((s) => onBoard.has(s.piece))
+      .map((s) => ({ ...s, after: Math.min(s.after, draft.road.length - 1) }))
+      .sort((a, b) => a.after - b.after);
+  };
+
+  function render(): void {
+    tidy();
+    saveDraft(draft);
+    // The control with the focus is rebuilt: remember which one it was.
+    const focused = document.activeElement instanceof HTMLElement && body.contains(document.activeElement) ? document.activeElement.dataset.at : undefined;
+    body.replaceChildren();
+
+    // ---- The truck.
+    const roof = make('label', '', 'custom-check');
+    const roofBox = make('input');
+    roofBox.type = 'checkbox';
+    roofBox.checked = draft.roof;
+    roofBox.onchange = () => {
+      draft.roof = roofBox.checked;
+      render();
+    };
+    roofBox.dataset.at = 'roof';
+    roof.append(roofBox, make('span', 'Closed roof'));
+    const truck = make('div', '', 'custom-road');
+    const fields: [string, HTMLLabelElement][] = [
+      ['length', select('Length', LENGTHS.map(([v, t]) => [String(v), t]), String(draft.w), (v) => (draft.w = Number(v)))],
+      ['height', select('Height', HEIGHTS.map(([v, t]) => [String(v), t]), String(draft.h), (v) => (draft.h = Number(v)))],
+      ['glue', select('Glue', [0, 1, 2, 3].map((n) => [String(n), n === 0 ? 'None' : `${n} ${n === 1 ? 'use' : 'uses'}`]), String(draft.glue), (v) => (draft.glue = Number(v)))],
+    ];
+    for (const [key, field] of fields) {
+      const control = field.querySelector('select');
+      if (control) control.dataset.at = `truck-${key}`;
+      truck.append(field);
+    }
+    body.append(section('Truck', truck, roof));
+
+    // ---- The cargo: a count for each kind, with buttons to take one off or add one.
+    const cargo = make('div', '', 'custom-cargo');
+    for (const id of CARGO_KINDS) {
+      const count = draft.cargo.find((c) => c.id === id)?.count ?? 0;
+      const row = make('div', '', 'custom-count');
+      const most = id === 'statue' ? 1 : CUSTOM_LIMITS.count[1];
+      const change = (by: number) => {
+        const next = Math.max(0, Math.min(most, count + by));
+        draft.cargo = draft.cargo.filter((c) => c.id !== id);
+        if (next > 0) draft.cargo.push({ id, count: next });
+        // Kept in the catalogue's order, so the list reads the same however it was built.
+        draft.cargo.sort((a, b) => (CARGO_KINDS as readonly string[]).indexOf(a.id) - (CARGO_KINDS as readonly string[]).indexOf(b.id));
+        render();
+      };
+      const less = make('button', '−');
+      less.type = 'button';
+      less.disabled = count <= 0;
+      less.dataset.at = `less-${id}`;
+      less.setAttribute('aria-label', `One ${nameOf(id).toLowerCase()} fewer`);
+      less.onclick = () => change(-1);
+      const more = make('button', '+');
+      more.type = 'button';
+      more.disabled = count >= most;
+      more.dataset.at = `more-${id}`;
+      more.setAttribute('aria-label', `One more of ${nameOf(id).toLowerCase()}`);
+      more.onclick = () => change(1);
+      const label = make('span', nameOf(id), 'custom-name');
+      const number = make('b', String(count));
+      number.setAttribute('aria-label', `${count} on board`);
+      row.append(label, less, number, more);
+      cargo.append(row);
+    }
+    body.append(section('Cargo', cargo));
+
+    // ---- The passengers.
+    const riders = make('div', '', 'custom-riders');
+    for (const id of ANIMAL_KINDS) {
+      const wrap = make('label', '', 'custom-check');
+      const box = make('input');
+      box.type = 'checkbox';
+      box.checked = draft.animals.includes(id);
+      box.disabled = !box.checked && draft.animals.length >= CUSTOM_LIMITS.animals;
+      box.dataset.at = `animal-${id}`;
+      box.onchange = () => {
+        draft.animals = box.checked ? [...draft.animals, id] : draft.animals.filter((a) => a !== id);
+        render();
+      };
+      wrap.append(box, make('span', nameOf(id)));
+      riders.append(wrap);
+    }
+    body.append(section(`Passengers, up to ${CUSTOM_LIMITS.animals}`, riders));
+
+    // ---- The road: its parts in order.
+    const road = make('div', '', 'custom-road');
+    const parts: [string, string][] = (Object.keys(ROAD_PARTS) as RoadPart[]).map((p) => [p, ROAD_PARTS[p].label]);
+    draft.road.forEach((part, i) => {
+      const field = select(`Part ${i + 1}`, parts, part, (v) => {
+        const chosen = (Object.keys(ROAD_PARTS) as RoadPart[]).find((p) => p === v);
+        if (chosen) draft.road[i] = chosen;
+      });
+      const control = field.querySelector('select');
+      if (control) control.dataset.at = `road-${i}`;
+      road.append(field);
+    });
+    const roadButtons = make('div', '', 'custom-row');
+    const longer = make('button', 'Add a part');
+    longer.type = 'button';
+    longer.dataset.at = 'road-add';
+    longer.disabled = draft.road.length >= CUSTOM_LIMITS.road[1];
+    longer.onclick = () => {
+      draft.road.push('flat');
+      render();
+    };
+    const shorter = make('button', 'Remove the last part');
+    shorter.type = 'button';
+    shorter.dataset.at = 'road-remove';
+    shorter.disabled = draft.road.length <= CUSTOM_LIMITS.road[0];
+    shorter.onclick = () => {
+      draft.road.pop();
+      render();
+    };
+    roadButtons.append(longer, shorter);
+    body.append(section('Road', road, roadButtons));
+
+    // ---- The stops: where, what is unloaded there, and after which part of the road.
+    const stops = make('div', '', 'custom-stops');
+    const places: [string, string][] = Object.entries(PLACES).map(([key, p]) => [key, cap(p.name.replace(/^the /, ''))]);
+    draft.stops.forEach((stop, i) => {
+      const row = make('div', '', 'custom-stop');
+      const freePlaces = places.filter(([key]) => key === stop.place || !draft.stops.some((s) => s.place === key));
+      const where = select(`Stop ${i + 1}`, freePlaces, stop.place, (v) => (stop.place = v));
+      const what = select('Unloads', takeable(i).map((id) => [id, nameOf(id)]), stop.piece, (v) => (stop.piece = v));
+      const when = select('After', draft.road.map((p, k) => [String(k), `Part ${k + 1}, ${ROAD_PARTS[p].label.toLowerCase()}`]), String(stop.after), (v) => (stop.after = Number(v)));
+      [where, what, when].forEach((field, k) => {
+        const control = field.querySelector('select');
+        if (control) control.dataset.at = `stop-${i}-${k}`;
+      });
+      const drop = make('button', 'Remove this stop');
+      drop.type = 'button';
+      drop.dataset.at = `stop-${i}-drop`;
+      drop.onclick = () => {
+        draft.stops.splice(i, 1);
+        render();
+      };
+      row.append(where, what, when, drop);
+      stops.append(row);
+    });
+    const freePlace = Object.keys(PLACES).find((key) => !draft.stops.some((s) => s.place === key));
+    const freePiece = takeable(-1)[0];
+    const add = make('button', 'Add a stop');
+    add.type = 'button';
+    add.dataset.at = 'stop-add';
+    add.disabled = draft.stops.length >= CUSTOM_LIMITS.stops || !freePlace || !freePiece;
+    add.onclick = () => {
+      if (!freePlace || !freePiece) return;
+      draft.stops.push({ place: freePlace, piece: freePiece, after: draft.stops.at(-1)?.after ?? 0 });
+      render();
+    };
+    body.append(section(`Stops, up to ${CUSTOM_LIMITS.stops}`, stops, add));
+
+    // ---- What it comes to, or what is wrong with it.
+    const checked = parseCustomSpec(draft);
+    if (checked.ok) {
+      const { job } = customLevel(checked.spec);
+      summary.textContent = `${customTitle(checked.spec)}. ${cap(describeJob(job))}, worth up to ${customMaximum(job)} points.`;
+      error.textContent = '';
+    } else {
+      summary.textContent = '';
+      error.textContent = checked.error;
+    }
+    drive.disabled = !checked.ok;
+    if (focused) body.querySelector<HTMLElement>(`[data-at="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  const finish = () => {
+    if (dialog.open) dialog.close();
+    if (!dialog.isConnected) return;
+    dialog.remove();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  };
+  close.onclick = finish;
+  dialog.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    finish();
+  });
+  drive.onclick = () => {
+    const checked = parseCustomSpec(draft);
+    if (!checked.ok) return;
+    saveDraft(checked.spec);
+    playDraft(checked.spec);
+    finish();
+    go(CUSTOM_LEVEL);
+  };
+
+  dialog.append(header, intro, body, summary, error, actions);
+  document.body.append(dialog);
+  render();
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
