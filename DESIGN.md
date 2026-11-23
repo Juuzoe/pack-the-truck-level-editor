@@ -34,8 +34,15 @@ Rule: an interactive element keeps at least two of {border, fill, hover/focus de
 ## Motion
 easing: ease-out for presses, cubic-bezier(0.2, 1.4, 0.4, 1) for pops
 durations: press 70ms, colour 120ms, pop 380ms
-applies to: feedback on action only
+applies to: feedback on action, things arriving (cards, dialogs, the dock, messages), and two slow idle loops that invite a press (the Drive and home buttons), never faster than one cycle a second
 prefers-reduced-motion: honored
+
+## Layout
+one row of chrome: the delivery's name opens the levels, the leaderboard and a menu sit beside it
+the scene gets everything else; status and messages sit on it and only while they matter
+cargo: icon tiles with a count, and only the chosen one shows its name
+dock: tools for the chosen piece on the left, Auto-pack and Drive under the right thumb
+a sentence that isn't needed right now goes in a fold, a menu, an aria-label or nowhere
 
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")

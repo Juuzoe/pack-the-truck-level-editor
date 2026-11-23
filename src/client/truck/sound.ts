@@ -381,7 +381,7 @@ export function bindSound(button: HTMLElement | null): void {
   window.addEventListener('keydown', unlockAudio, { capture: true });
   if (!button) return;
   const paint = () => {
-    button.setAttribute('aria-pressed', String(enabled));
+    button.setAttribute('aria-checked', String(enabled));
     button.querySelector('path')?.setAttribute('d', enabled ? ICON_ON : ICON_OFF);
   };
   button.onclick = () => {

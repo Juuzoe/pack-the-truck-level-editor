@@ -127,10 +127,6 @@ h1 span {
   text-wrap: pretty;
 }
 
-.nowrap {
-  white-space: nowrap;
-}
-
 .truck {
   grid-column: full;
   grid-row: art;
@@ -192,13 +188,6 @@ h1 span {
   text-wrap: balance;
 }
 
-.docket-details {
-  margin-top: 2px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
 .start {
   display: flex;
   align-items: center;
@@ -234,13 +223,6 @@ h1 span {
 .start:focus-visible {
   outline: 3px solid var(--focus-on-paper);
   outline-offset: 3px;
-}
-
-.docket-meta {
-  margin-top: 12px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-soft);
 }
 
 /* The ways into the new levels and the levels from players: quiet links under the day's button. */
@@ -294,6 +276,87 @@ h1 span {
 .docket-streak[hidden],
 .docket-board[hidden] {
   display: none;
+}
+
+/*
+ * The picture is alive: the truck rocks on its springs, the carton keeps slipping off the back,
+ * the clouds drift and the button invites a press. `prefers-reduced-motion` stills all of it.
+ */
+.truck {
+  animation: truck-rock 2.4s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+
+.truck .tumbling {
+  animation: tumble 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.clouds {
+  animation: drift 26s ease-in-out infinite alternate;
+}
+
+.docket {
+  animation: docket-in 460ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.start {
+  animation: start-breathe 1.8s ease-in-out 600ms infinite;
+}
+
+.start:hover,
+.start:active {
+  animation: none;
+}
+
+@keyframes truck-rock {
+  50% {
+    transform: translateY(-3px) rotate(-0.5deg);
+  }
+}
+
+@keyframes tumble {
+  0%,
+  35% {
+    transform: none;
+  }
+  70% {
+    transform: translate(-7px, 5px) rotate(-14deg);
+  }
+  85% {
+    transform: translate(-3px, 2px) rotate(-5deg);
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: translateX(-36px);
+  }
+}
+
+@keyframes docket-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) rotate(2deg) scale(0.96);
+  }
+}
+
+@keyframes start-breathe {
+  50% {
+    transform: translateY(-2px) scale(1.025);
+    box-shadow: 0 7px 0 var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .truck,
+  .truck .tumbling,
+  .clouds,
+  .docket,
+  .start {
+    animation: none;
+  }
 }
 
 /* Wide: words and docket on the left third, the truck on the rest, both standing on one road. */
@@ -378,7 +441,6 @@ h1 span {
   }
 
   .pitch,
-  .docket-meta,
   .docket-board,
   .docket-links {
     display: none;
@@ -405,10 +467,6 @@ h1 span {
 
   .docket h2 {
     font-size: 18px;
-  }
-
-  .docket-details {
-    font-size: 13px;
   }
 
   .start {
@@ -462,7 +520,6 @@ h1 span {
   }
 
   .docket-label,
-  .docket-details,
   .docket-streak {
     display: none;
   }

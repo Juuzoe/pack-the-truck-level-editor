@@ -1,9 +1,9 @@
 import { requestExpandedMode } from '@devvit/web/client';
 import { handleOf, type Daily } from '../shared/api';
 import { DAY_MS, currentStreak, dailyLevel, dayOf } from '../shared/daily';
-import { CLASSIC_COUNT, describeJob, jobAt } from '../shared/levels';
+import { jobAt } from '../shared/levels';
 import { fetchDaily } from './truck/api';
-import { localStreak, requestOpeningLevel, requestOpeningMenu } from './truck/storage';
+import { localStreak, requestOpeningMenu } from './truck/storage';
 
 function fill(id: string, text: string): void {
   const node = document.getElementById(id);
@@ -12,19 +12,16 @@ function fill(id: string, text: string): void {
   node.hidden = !text;
 }
 
-// The delivery of the day comes from the classic deliveries only.
-fill('delivery-count', String(CLASSIC_COUNT));
-
 /** The player's streak, and whether today's truck is already packed. */
 function showStreak(count: number, played: boolean): void {
   fill(
     'today-streak',
     played
       ? count > 1
-        ? `You have packed ${count} days in a row. Come back tomorrow for a new truck.`
-        : 'You have packed today’s truck. Come back tomorrow for a new one.'
+        ? `${count} days in a row. New truck tomorrow.`
+        : 'Done for today. New truck tomorrow.'
       : count > 0
-        ? `Pack it today to make it ${count + 1} days in a row.`
+        ? `Pack it to make it ${count + 1} days in a row.`
         : ''
   );
 }
@@ -32,13 +29,13 @@ function showStreak(count: number, played: boolean): void {
 /** How today's board stands. Left out when there is no server, or its day has moved on. */
 function showBoard(daily: Daily, level: number): void {
   if (daily.level !== level) return;
-  const { players, entries, site } = daily.board;
+  const { entries, site } = daily.board;
   const top = entries[0];
   fill(
     'today-board',
     !top
-      ? 'Nobody has delivered it yet today.'
-      : `${players} ${players === 1 ? 'driver has' : 'drivers have'} delivered it today. The best score is ${top.points}, by ${handleOf(top.username, site)}.`
+      ? 'Nobody has delivered it yet.'
+      : `Best today: ${top.points} by ${handleOf(top.username, site)}.`
   );
   showStreak(daily.streak, daily.played);
 }
@@ -50,9 +47,8 @@ function showBoard(daily: Daily, level: number): void {
 function showDay(today: number): void {
   const level = dailyLevel(today);
   const job = jobAt(level);
-  fill('today-label', `Today’s load, delivery ${level + 1}`);
+  fill('today-label', 'Today’s load');
   fill('today-name', job.name);
-  fill('today-details', describeJob(job));
   fill('today-board', '');
   // This browser's streak straight away, then the account's once the server answers.
   const local = localStreak();
@@ -73,7 +69,7 @@ document.getElementById('start')?.addEventListener('click', (e) => {
   requestExpandedMode(e, 'game');
 });
 
-// The levels from players open the same game with their list showing.
+// The level links open the same game with its list of levels showing.
 document.getElementById('player-levels')?.addEventListener('click', (e) => {
   requestOpeningMenu('player');
   if (!('devvit' in globalThis)) return;
@@ -81,9 +77,8 @@ document.getElementById('player-levels')?.addEventListener('click', (e) => {
   requestExpandedMode(e, 'game');
 });
 
-// The new levels open the same game, which then starts on the first of them.
 document.getElementById('new-levels')?.addEventListener('click', (e) => {
-  requestOpeningLevel(CLASSIC_COUNT);
+  requestOpeningMenu('all');
   if (!('devvit' in globalThis)) return;
   e.preventDefault();
   requestExpandedMode(e, 'game');

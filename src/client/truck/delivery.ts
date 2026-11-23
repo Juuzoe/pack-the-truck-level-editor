@@ -88,7 +88,7 @@ import {
 } from './leaderboard';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
-import { createRoad, overheadsOf, routeLength, speedAt } from './road';
+import { PACE, createRoad, nextPace, overheadsOf, routeLength, speedAt, throttleSide } from './road';
 import { OBSTACLES } from '../../shared/obstacles';
 import { drawObstacles, type RoadView } from './obstacle-art';
 import {
@@ -179,6 +179,10 @@ export type Delivery = {
   up: () => void;
   /** Returns true when the key was used. */
   key: (k: string, fine: boolean) => boolean;
+  /** An arrow key going down or up on a level with a speed control. True when it was used. */
+  throttleKey: (k: string, down: boolean) => boolean;
+  /** Lets go of the speed control, as when the window loses focus. */
+  releaseThrottle: () => void;
   showLeaderboard: () => void;
   /** The load in the truck while the player is packing, or null in any other phase. */
   packing: () => Placement[] | null;
@@ -214,6 +218,14 @@ const ICONS = {
   rotateRight: svg('M16 3l4 4-4 4M20 7h-9a7 7 0 0 0 0 14h4'),
   remove: svg('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'),
   garage: svg('M3 11l9-6 9 6v9H3zM7 20v-6h10v6M7 17h10'),
+  drive: svg('M7 4.5v15l12-7.5z'),
+  pack: svg('M4 20L14 10M15 4v3M15 13v3M19 8.5h3M8 8.5h3M18 5l-1.5 1.5M18 12l-1.5-1.5'),
+  route: svg('M6 19a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8.5 16.5H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5'),
+  settings: svg('M4 7h10M18 7h2M4 17h2M10 17h10M14 4.5h4v5h-4zM6 14.5h4v5H6z'),
+  pause: svg('M8 5v14M16 5v14'),
+  stop: svg('M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5'),
+  slower: svg('M12 6l-6 6 6 6M19 6l-6 6 6 6'),
+  faster: svg('M5 6l6 6-6 6M12 6l6 6-6 6'),
 };
 
 const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
@@ -381,6 +393,9 @@ export function createDelivery(
   let previousOmega = 0;
   let lastJolt = 0;
   let lastAx = 0;
+  /** On a level with a speed control: the multiple of the cruising speed, and what holds it. */
+  let pace = 1;
+  const held = { slower: new Set<string>(), faster: new Set<string>() };
   const spills: Spill[] = [];
   const drops: Drop[] = [];
   const puffs: Puff[] = [];
@@ -436,7 +451,9 @@ export function createDelivery(
       ? 'New level'
       : set.id === 'normal'
         ? 'Normal level'
-        : '';
+        : set.id === 'maksym'
+          ? 'Maksym’s level'
+          : '';
   /** The last finished run of a player level, as the server takes it, and whether it proves the level. */
   let playerRun: { run: CustomRun; proven: boolean } | null = null;
   /** The player level's id on the server: null for a draft, until it is published from the result card. */
@@ -644,6 +661,8 @@ export function createDelivery(
    */
   const countedChip = (done: number, of: number) => `Counted ${done} of ${of} ${of === 1 ? 'piece' : 'pieces'}`;
   function beginScoring(items: Body[]): void {
+    releaseThrottle();
+    hud.paceGauge(null);
     st.sim = false;
     st.phase = 'tally';
     setEngine(null);
@@ -759,13 +778,15 @@ export function createDelivery(
   };
   /** What this delivery asks, in one sentence: the first thing a player reads on it. */
   const briefing = (): string =>
-    stops.length > 1
-      ? `Load the truck so each stop finds its pieces in the blue strip by the open back, first the ones for ${stops[0]?.name ?? 'the first stop'}, then start the delivery.`
+    job.throttle
+      ? 'Hold Faster on the straights and Slower over the crests.'
+      : stops.length > 1
+      ? `Pieces for ${stops[0]?.name ?? 'the first stop'} go in the blue strip.`
       : stops[0]
-        ? `Load the truck with the pieces for ${stops[0].name} in the blue strip by the open back, then start the delivery.`
+        ? `Pieces for ${stops[0].name} go in the blue strip.`
         : choosing
-        ? 'Not everything fits, so choose what to take, then start the delivery.'
-        : 'Load everything inside the dashed lines, then start the delivery.';
+        ? 'Not everything fits. Choose what to take.'
+        : 'Pack everything inside the dashed lines.';
   const replayGrip = () => ({
     pieces: ed.bodies.flatMap((b, i) => (meta(b).gripCoated ? [i] : [])),
     floor: floorGel.map((x) => (x - left) / f),
@@ -1138,24 +1159,48 @@ export function createDelivery(
     hud.setPacking(true);
     ed.refreshInventory();
     controls = hud.setControls([
-      { key: 'start', label: 'Start delivery', primary: true, onClick: start },
-      { key: 'pack', label: 'Auto-pack', onClick: pack },
-      { key: 'route', label: 'View route', onClick: showRoute },
-      ...(showSettings ? [{ key: 'settings', label: 'Items and levels', onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
+      // The tools for the chosen piece on the left, the way forward under the right thumb.
       { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
       { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
       { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },
+      { key: 'pack', label: 'Auto-pack', icon: ICONS.pack, onClick: pack },
+      { key: 'start', label: 'Drive', icon: ICONS.drive, primary: true, onClick: start },
+      { key: 'route', label: 'View route', icon: ICONS.route, menu: true, onClick: showRoute },
       // The paint and the outfits are picked before the drive, like the load.
-      { key: 'garage', label: 'Garage', icon: ICONS.garage, onClick: openGarage },
+      { key: 'garage', label: 'Garage', icon: ICONS.garage, menu: true, onClick: openGarage },
+      ...(showSettings ? [{ key: 'settings', label: 'Items and levels', icon: ICONS.settings, menu: true, onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
     ]);
+  }
+  function holdThrottle(side: keyof typeof held, who: string, down: boolean): void {
+    if (down && (st.phase !== 'run' || !st.sim)) {
+      // Paused: the button must not look held when it does nothing.
+      controls.get(side)?.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    if (down) held[side].add(who);
+    else held[side].delete(who);
+  }
+  function releaseThrottle(): void {
+    held.slower.clear();
+    held.faster.clear();
+    for (const key of ['slower', 'faster']) controls.get(key)?.setAttribute('aria-pressed', 'false');
   }
   function runControls(): void {
     hud.setPacking(false);
     controls = hud.setControls([
-      { key: 'pause', label: 'Pause', onClick: togglePause },
+      ...(job.throttle && !watching
+        ? (['slower', 'faster'] as const).map((side) => ({
+            key: side,
+            label: cap(side),
+            icon: side === 'slower' ? ICONS.slower : ICONS.faster,
+            onClick: () => undefined,
+            onHold: (down: boolean) => holdThrottle(side, 'button', down),
+          }))
+        : []),
+      { key: 'pause', label: 'Pause', icon: ICONS.pause, onClick: togglePause },
       watching
-        ? { key: 'stop', label: 'Stop watching', onClick: () => env.restart(level, watch?.back) }
-        : { key: 'stop', label: 'Stop and repack', onClick: retry },
+        ? { key: 'stop', label: 'Stop watching', icon: ICONS.stop, onClick: () => env.restart(level, watch?.back) }
+        : { key: 'stop', label: 'Stop and repack', icon: ICONS.stop, onClick: retry },
     ]);
   }
 
@@ -1170,6 +1215,8 @@ export function createDelivery(
         ...(bonus ? ['Bonus on board'] : []),
         ...missionChip
       );
+      // Everything aboard: the Drive button says it is time.
+      controls.get('start')?.classList.toggle('ready', choosing ? loadedRequired() > 0 : loadedRequired() === total);
       return;
     }
     if (st.phase === 'tally' || st.phase === 'result') return;
@@ -1421,14 +1468,14 @@ export function createDelivery(
       outOfReach
         ? `Auto-pack couldn't fit every piece for ${stopOf(outOfReach)?.name ?? 'the stop'} in the blue strip. Move them there before you drive.`
         : choosing
-          ? `Auto-pack loaded ${inWords(loadedRequired())} of the ${total} pieces, those worth the most for their room. The rest stay at the warehouse. Check the stack, then start the delivery.`
+          ? `Auto-pack loaded ${inWords(loadedRequired())} of the ${total} pieces, those worth the most for their room. The rest stay at the warehouse.`
           : !allIn
             ? "Auto-pack couldn't fit everything. Rotate pieces into the gaps."
             : repacked
-              ? "The rest didn't fit around your pieces, so Auto-pack repacked the whole truck. Check the stack, then start the delivery."
+              ? "The rest didn't fit around your pieces, so Auto-pack repacked the whole truck."
               : tryFill
-                ? 'Auto-pack added the rest around your pieces. Check the stack, then start the delivery.'
-                : 'Everything is in. Check the stack, then start the delivery.';
+                ? 'Auto-pack added the rest around your pieces.'
+                : 'Everything is in. Press Drive.';
     hud.say(said);
   }
 
@@ -1500,7 +1547,7 @@ export function createDelivery(
     loadedAtStart = ed.bodies.filter(required).length;
     beginDrive();
     trip.wantBefore = true;
-    hud.say('The truck is on the road. Watch the bumps.');
+    hud.say('Watch the bumps.');
     update();
   }
 
@@ -1525,11 +1572,12 @@ export function createDelivery(
   function togglePause(): void {
     if (st.phase !== 'run') return;
     st.sim = !st.sim;
+    releaseThrottle();
     if (!st.sim) setEngine(null);
     const b = controls.get('pause');
     if (b) {
       // The label says what the button does next; a pressed state on top would contradict it.
-      b.textContent = st.sim ? 'Pause' : 'Resume';
+      hud.relabel(b, st.sim ? 'Pause' : 'Resume');
       b.removeAttribute('aria-pressed');
     }
     const what = watching ? 'The replay' : 'The delivery';
@@ -1886,7 +1934,7 @@ export function createDelivery(
       // A set of one level has no next one: the button opens the list of levels instead.
       set.count === 1
         ? { key: 'next', label: 'More levels', onClick: env.openLevels }
-        : { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : 'Back to delivery 1') : setLabel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)) },
+        : { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : set.id === 'maksym' ? 'Back to Maksym’s level 1' : 'Back to delivery 1') : setLabel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)) },
     ];
   }
 
@@ -2590,7 +2638,9 @@ export function createDelivery(
     // The truck pulls away gently, easing in and out over two and a half seconds: a sudden
     // shove tipped tall stacks straight out of the open back before the first bump.
     const t = Math.min(1, age / 150);
-    const cruise = speedAt(travel / f, level) * f * t * t * (3 - 2 * t);
+    if (job.throttle) pace = nextPace(pace, held.faster.size && !held.slower.size ? 1 : held.slower.size && !held.faster.size ? -1 : 0);
+    if (job.throttle && !watching) hud.paceGauge((pace - PACE.slower) / (PACE.faster - PACE.slower));
+    const cruise = speedAt(travel / f, level) * pace * f * t * t * (3 - 2 * t);
     const atStop = stopSpeed(cruise);
     if (atStop !== null) return atStop;
     if (!light) return cruise;
@@ -3445,16 +3495,20 @@ export function createDelivery(
   function planMarkers(P: Painter): void {
     const gate = left - 4 * f;
     P.line(gate, oy, gate, oy - ch, '#c2412b', 3, [8, 6]);
-    P.save();
-    P.translate(gate - 8, oy - ch / 2);
-    P.rotate(-Math.PI / 2);
-    P.text('OPEN BACK', 0, 0, labelSize, '#a8321e', 'center');
-    P.restore();
+    // The signs explain the lines on an empty truck, then leave the picture to the load.
+    const signs = ed.bodies.length === 0;
+    if (signs) {
+      P.save();
+      P.translate(gate - 8, oy - ch / 2);
+      P.rotate(-Math.PI / 2);
+      P.text('OPEN BACK', 0, 0, labelSize, '#a8321e', 'center');
+      P.restore();
+    }
     if (!job.roof) {
       // The same height start() checks against.
       const limit = oy - ch - 3 * f;
       P.line(left, limit, right, limit, '#2b4a5e', 2, [8, 6]);
-      P.text('LOAD LIMIT', right, limit - 8, labelSize, '#2b4a5e', 'right');
+      if (signs) P.text('LOAD LIMIT', right, limit - 8, labelSize, '#2b4a5e', 'right');
     }
     // The lowest thing over the road on the way: anything above this line gets hit.
     if (lowest && lowest.clearance * f < ch + 40 * f) {
@@ -3605,6 +3659,7 @@ export function createDelivery(
       planMarkers(fg);
       paintObstacles(fg, 'front', ox, oy);
       if (spot && coachShowsOutline()) drawSpot(fg, spot);
+      hud.toolsReady(!!ed.selected);
     } else {
       // The camera follows the truck: screen = (tx, ty) + R(angle) * zoom * (world - (ox, oy)).
       const closeup = scoring
@@ -3720,7 +3775,7 @@ export function createDelivery(
     if (quiet) {
       // Only the screen changed shape: the load is where the player left it.
     } else if (savedLoad) {
-      hud.say('Your last load is back. Adjust it or start the delivery again.');
+      hud.say('Your last load is back.');
     } else {
       // One sentence, and the first piece can go in straight away: the route map waits behind
       // View route rather than opening over the truck.
@@ -3775,10 +3830,18 @@ export function createDelivery(
       }
       return !gelMode && ed.key(k, fine);
     },
+    throttleKey(k, down) {
+      const side = throttleSide(k);
+      if (!side || !job.throttle || watching || (down && (st.phase !== 'run' || !st.sim))) return false;
+      holdThrottle(side, k, down);
+      return st.phase === 'run';
+    },
+    releaseThrottle,
     showLeaderboard: showBoard,
     packing: () => (st.phase === 'plan' && !watching ? save() : null),
     dispose: () => {
       disposed = true;
+      releaseThrottle();
       setEngine(null);
       stopWaiting();
       detachCoach();

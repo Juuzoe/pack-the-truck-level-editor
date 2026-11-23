@@ -18,9 +18,8 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   const onTheWay = [job.light ? 'a traffic light' : '', ...stops.map((s) => `a stop at ${s.name}`)].filter(Boolean);
   svg.setAttribute('aria-label', `Map of ${road.profile.name}, from the start to the delivery depot${onTheWay.map((s, i, all) => `${i === 0 ? ', with ' : i === all.length - 1 ? ' and ' : ', '}${s}`).join('')}${onTheWay.length ? ' on the way' : ''}.`);
   const narrow = window.innerWidth < 600;
-  // On a phone the map says it on its own and the briefing has no room to spare, so the road's
-  // description is left to screen readers there.
-  if (narrow) description.className = 'visually-hidden';
+  // The map says it on its own, so the road's description is left to screen readers.
+  description.className = 'visually-hidden';
   // A longer road is drawn in the same space, so its hills come out a little steeper.
   const L = road.profile.length ?? ROUTE;
   const x = (at: number) => narrow ? at < L / 2 ? 40 + at / (L / 2) * 400 : 440 - (at - L / 2) / (L / 2) * 400 : 65 + at / L * 800;
@@ -90,16 +89,20 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   // a player who came in from the feed card has not seen the pitch on the home screen.
   const goal = document.createElement('p');
   goal.className = 'route-goal';
-  goal.textContent = 'Pack the load inside the dashed lines and drive it to the depot. Whatever arrives scores, so keep it low and clear of the open back.';
-  // This truck's tips in full. On a phone the hint under the truck shows only its first three lines.
+  goal.textContent = 'Pack the load, then drive it to the depot. Whatever arrives scores.';
+  // The one thing to know is on the card: the mission, if there is one. The rest folds away.
+  const missionGoal = job.mission?.goal ?? '';
   const tipsText = hintText();
+  const headline = document.createElement('p');
+  headline.className = 'route-mission';
+  headline.textContent = missionGoal;
   const tips = document.createElement('p');
   tips.className = 'route-tips';
-  tips.textContent = tipsText;
+  tips.textContent = missionGoal && tipsText.startsWith(missionGoal) ? tipsText.slice(missionGoal.length).trim() : tipsText;
   const note = document.createElement('p');
   const extra = job.glue
     ? 'Bonus glue is optional and scores no points. Pick it in the cargo list, then tap a piece or the truck floor to make it grip. With the keyboard, select a piece, press G, then Enter.'
-    : `${bonus} is optional. You can start the delivery without it.`;
+    : `${bonus} is optional. You can drive without it.`;
   // The tips already name the mission and the traffic light; without them the note does.
   const light = !tipsText && job.light ? 'The traffic light makes the truck brake hard and pull away fast. ' : '';
   const mission = !tipsText && job.mission ? `${job.mission.goal} ` : '';
@@ -119,7 +122,12 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   // The button stays pinned to the bottom of a card that is taller than a short phone.
   const actions = document.createElement('div'); actions.className = 'route-actions'; actions.append(button);
   dialog.addEventListener('cancel', close);
-  dialog.append(title, ...(job === JOBS[0] || coachActive() ? [goal] : []), description, svg, ...(tipsText ? [tips] : []), note, actions);
+  const more = document.createElement('details');
+  more.className = 'route-more';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Tips for this truck';
+  more.append(summary, ...(tips.textContent ? [tips] : []), note);
+  dialog.append(title, ...(job === JOBS[0] || coachActive() ? [goal] : []), description, svg, ...(missionGoal ? [headline] : []), more, actions);
   document.body.append(dialog); dialog.showModal();
   // Opening focuses the button, which can scroll a tall card to its end: start at the title.
   dialog.scrollTop = 0;

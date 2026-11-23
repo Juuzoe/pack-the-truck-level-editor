@@ -37,6 +37,14 @@ export type Stop = {
   reach: number;
 };
 
+/** What a fixture in a truck's bed is: it sets how the piece looks and grips. */
+export type FixtureKind = 'grip' | 'shelf' | 'canopy' | 'divider' | 'ramp' | 'step' | 'arch';
+/**
+ * One fixture of a bed laid out by hand, in bed units: `x` is its centre measured from the open
+ * back, `y` its centre above the floor. A negative `angle` tips its top towards the open back.
+ */
+export type Fixture = { kind: FixtureKind; x: number; y: number; w: number; h: number; angle?: number };
+
 export type Job = {
   name: string;
   /** Bed length and height in px at 50 px / metre. */
@@ -62,6 +70,10 @@ export type Job = {
   par?: number;
   /** A hot day: ice melts on the way, losing condition and dripping. */
   heat?: boolean;
+  /** The bed's own fixtures, in place of the ones a level gets from its number. */
+  layout?: readonly Fixture[];
+  /** The driver can hold the truck slower or faster than the road's cruising speed. */
+  throttle?: boolean;
   cargo: CargoDef[];
 };
 
@@ -527,6 +539,194 @@ export const ORIGINAL_JOBS: readonly Job[] = [
       furniture('rug', 1, 0.7),
     ],
   },
+  // Maksym's levels: six hard deliveries, each with a bed and a road built for its load. Each
+  // comment gives a load that was driven to the depot on the phone and desktop layouts, and how
+  // many runs still earned the mission and two stars with every piece nudged a little.
+  //
+  // The morning round: four stops, last in, first out. The statue goes against the divider, the
+  // orchid next to it and the books by the open back, with a flour barrel on the books and one on
+  // the statue. The depot's pieces go behind the divider and on the canopy. Three stars on both
+  // layouts, in 23 runs of 24. Auto-pack fails the mission on both.
+  {
+    name: 'The morning round',
+    w: 260,
+    h: 150,
+    roof: true,
+    layout: [
+      { kind: 'grip', x: 92, y: 2, w: 130, h: 4 },
+      { kind: 'divider', x: 165, y: 25, w: 8, h: 50 },
+      { kind: 'canopy', x: 215, y: 95, w: 86, h: 7 },
+      { kind: 'step', x: 243, y: 11, w: 30, h: 22 },
+    ],
+    stops: [
+      { at: 1500, name: 'the bakery', sign: 'BAKERY', pieces: ['flour'], reach: 130 },
+      { at: 2900, name: 'the school', sign: 'SCHOOL', pieces: ['books'], reach: 130 },
+      { at: 4300, name: 'the florist', sign: 'FLORIST', pieces: ['orchid'], reach: 130 },
+      { at: 5600, name: 'the museum', sign: 'MUSEUM', pieces: ['statue'], reach: 130 },
+    ],
+    mission: {
+      kind: 'stop',
+      goal: 'Mission: serve all four stops in order: the bakery, the school, the florist, then the museum.',
+      chip: 'Mission: serve all 4 stops',
+      done: 'Mission complete: all four stops got their deliveries.',
+      failed: 'Mission failed: a stop did not get its whole delivery.',
+    },
+    cargo: [
+      item('flour', 'barrel', 'Flour barrels', 'flour barrel', 2, 0.55, 0.2),
+      item('books', 'box', 'Boxes of books', 'box of books', 2, 0.58, 0.2),
+      orchids(1),
+      { ...item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.5, 60), worth: 900 },
+      suitcases(1, 0.62),
+      mediums(1, 0.66),
+      cartons(3, 0.5),
+      furniture('rug', 1, 0.6),
+    ],
+  },
+  // Glass house: the panels ride in the three slots of the rack, and the orb stays clear of it.
+  // Three stars on both layouts, in 16 runs of 16. With the orb hard against the rack, the
+  // desktop layout lost a panel in 16 runs of 16. Auto-pack fails the mission on both.
+  {
+    name: 'Glass house',
+    w: 300,
+    h: 150,
+    roof: true,
+    layout: [
+      { kind: 'grip', x: 92, y: 2, w: 150, h: 4 },
+      { kind: 'divider', x: 170, y: 45, w: 6, h: 90 },
+      { kind: 'divider', x: 189, y: 45, w: 6, h: 90 },
+      { kind: 'divider', x: 208, y: 45, w: 6, h: 90 },
+      { kind: 'divider', x: 227, y: 45, w: 6, h: 90 },
+      { kind: 'shelf', x: 265, y: 90, w: 70, h: 7 },
+    ],
+    mission: {
+      piece: 'glass',
+      goal: 'Mission: deliver all three glass panels. The gravity orb pulls everything near it, and glass breaks on the first knock.',
+      chip: 'Mission: keep all 3 panels',
+      done: 'Mission complete: every glass panel arrived whole.',
+      failed: 'Mission failed: a glass panel did not make it.',
+    },
+    cargo: [
+      item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28),
+      item('glass', 'glass', 'Glass panels', 'glass panel', 3, 0.75, 0.09),
+      cartons(6, 0.5),
+      mediums(2, 0.7),
+    ],
+  },
+  // Hot potato: the bomb rides on the mat against the low divider, inside the reach of the range,
+  // with two cartons and a suitcase behind it to keep it in on the washboard. Two stars on both
+  // layouts. About half of the loads built that way passed (40 of 83). Auto-pack fails on both.
+  {
+    name: 'Hot potato',
+    w: 300,
+    h: 150,
+    special: passenger('bomb', 'Impact bomb', 0.42, 0.3),
+    layout: [
+      { kind: 'grip', x: 48, y: 2, w: 80, h: 4 },
+      { kind: 'divider', x: 104, y: 14, w: 6, h: 28 },
+      { kind: 'ramp', x: 150, y: 8, w: 60, h: 10, angle: -0.16 },
+      { kind: 'step', x: 260, y: 14, w: 80, h: 28 },
+    ],
+    stops: [{ at: 3900, name: 'the range', sign: 'BOMB RANGE', pieces: ['bomb'], reach: 90 }],
+    mission: {
+      kind: 'stop',
+      goal: 'Mission: hand the bomb over at the range after the washboard. A hard knock sets it off.',
+      chip: 'Mission: hand over the bomb',
+      done: 'Mission complete: the bomb squad has the bomb.',
+      failed: 'Mission failed: the bomb never reached the bomb squad.',
+    },
+    cargo: [furniture('barrel', 2, 0.7), furniture('longcrate', 1, 0.8), cartons(4, 0.52), suitcases(2, 0.62), mediums(2, 0.7)],
+  },
+  // Zoo break: one bay each. Snap on the mat by the open back, Mo and Gus in the middle, Bruno by
+  // the cab with two cartons, and the suitcases on the shelf. Two stars on both layouts, in 9 runs
+  // of 24. Auto-pack also earns two stars here, by losing cargo and keeping the animals.
+  {
+    name: 'Zoo break',
+    w: 360,
+    h: 185,
+    light: true,
+    animals: [
+      passenger('gorilla', 'Gorilla', 0.75, 1.8),
+      passenger('goose', 'Goose', 0.55, 0.12),
+      passenger('sloth', 'Sloth', 0.5, 0.4),
+      passenger('crocodile', 'Crocodile', 0.62, 2.4),
+    ],
+    layout: [
+      { kind: 'grip', x: 70, y: 2, w: 120, h: 4 },
+      { kind: 'divider', x: 140, y: 30, w: 8, h: 60 },
+      { kind: 'divider', x: 250, y: 30, w: 8, h: 60 },
+      { kind: 'shelf', x: 300, y: 100, w: 112, h: 7 },
+    ],
+    mission: {
+      kind: 'animals',
+      goal: 'Mission: every animal must arrive. Keep them apart: Bruno drums, Gus flaps and Mo wakes up grumpy.',
+      chip: 'Mission: keep all 4 animals',
+      done: 'Mission complete: the whole zoo arrived.',
+      failed: 'Mission failed: an animal fell out on the way.',
+    },
+    cargo: [suitcases(2, 0.62), cartons(3, 0.52)],
+  },
+  // Auction on the pass: the mirrors go in the rack, the lamps lie on their sides on the mat, one
+  // orchid rides the ramp, and the bust and a carton take the shelf. The clock stays behind. Two
+  // stars on both layouts, in 11 runs of 16. Auto-pack fails on the phone layout and earns three
+  // stars on desktop.
+  {
+    name: 'Auction on the pass',
+    w: 290,
+    h: 170,
+    par: 5400,
+    layout: [
+      { kind: 'ramp', x: 55, y: 9, w: 90, h: 10, angle: -0.09 },
+      { kind: 'divider', x: 112, y: 45, w: 6, h: 90 },
+      { kind: 'divider', x: 131, y: 45, w: 6, h: 90 },
+      { kind: 'divider', x: 150, y: 45, w: 6, h: 90 },
+      { kind: 'grip', x: 222, y: 2, w: 136, h: 4 },
+      { kind: 'shelf', x: 250, y: 100, w: 80, h: 7 },
+    ],
+    mission: {
+      piece: 'mirror',
+      goal: 'Mission: both gilt mirrors must reach the auction. Not everything fits, so choose what else is worth the climb.',
+      chip: 'Mission: keep both mirrors',
+      done: 'Mission complete: both mirrors reached the auction whole.',
+      failed: 'Mission failed: a gilt mirror did not make it.',
+    },
+    cargo: [
+      { ...item('antique_lamp', 'lamp', 'Antique lamps', 'antique lamp', 2, 0.55, 0.05), worth: 800 },
+      orchids(2),
+      { ...item('mirror', 'glass', 'Gilt mirrors', 'gilt mirror', 2, 0.72, 0.09), worth: 700 },
+      { ...item('bust', 'statue', 'Marble bust', 'marble bust', 1, 0.46, 60), worth: 1000 },
+      { ...item('clock', 'wardrobe', 'Grandfather clock', 'grandfather clock', 1, 0.75, 0.32), worth: 900 },
+      mediums(2, 0.7),
+      cartons(4, 0.5),
+      furniture('rug', 2, 0.7),
+      furniture('barrel', 2, 0.65),
+    ],
+  },
+  // Melting point: the speed control. The ice rides in two rows on the mat under the rug. Hold
+  // Faster on the straights and Slower from just before each run of crests. That earned two stars
+  // on both layouts, in 9 runs of 16, scoring 1469 and 1492. No input scored 784 and 967, always
+  // Faster 575 and 596, and always Slower 1228 with the mission failed, because the ice melts.
+  {
+    name: 'Melting point',
+    w: 290,
+    h: 150,
+    heat: true,
+    throttle: true,
+    layout: [
+      { kind: 'grip', x: 230, y: 2, w: 110, h: 4 },
+      { kind: 'divider', x: 170, y: 20, w: 8, h: 40 },
+      { kind: 'canopy', x: 235, y: 100, w: 100, h: 7 },
+    ],
+    mission: {
+      kind: 'arrive',
+      piece: 'ice',
+      count: 4,
+      goal: 'Mission: deliver at least four ice cubes. Slow melts them, fast throws them.',
+      chip: 'Mission: keep 4 ice cubes',
+      done: 'Mission complete: enough ice arrived.',
+      failed: 'Mission failed: too little ice arrived.',
+    },
+    cargo: [{ ...item('ice', 'ice', 'Ice cubes', 'ice cube', 5, 0.58, 0.18), worth: 200 }, mediums(2, 0.7), suitcases(2, 0.62), cartons(2, 0.5), furniture('rug', 1, 0.7)],
+  },
 ];
 
 /**
@@ -535,7 +735,8 @@ export const ORIGINAL_JOBS: readonly Job[] = [
  */
 export const CLASSIC_COUNT = 23;
 const NEW_COUNT = 10;
-export type LevelSet = { id: 'classic' | 'new' | 'normal' | 'player'; first: number; count: number };
+const NORMAL_COUNT = 1;
+export type LevelSet = { id: 'classic' | 'new' | 'normal' | 'maksym' | 'player'; first: number; count: number };
 /**
  * The level number of the player level being played: a delivery a player built (see custom.ts),
  * which is not in the list of levels. The game puts its job here with `setCustomJob` first.
@@ -549,7 +750,8 @@ export function setCustomJob(job: Job | null): void {
 export const LEVEL_SETS: readonly LevelSet[] = [
   { id: 'classic', first: 0, count: CLASSIC_COUNT },
   { id: 'new', first: CLASSIC_COUNT, count: NEW_COUNT },
-  { id: 'normal', first: CLASSIC_COUNT + NEW_COUNT, count: ORIGINAL_JOBS.length - CLASSIC_COUNT - NEW_COUNT },
+  { id: 'normal', first: CLASSIC_COUNT + NEW_COUNT, count: NORMAL_COUNT },
+  { id: 'maksym', first: CLASSIC_COUNT + NEW_COUNT + NORMAL_COUNT, count: ORIGINAL_JOBS.length - CLASSIC_COUNT - NEW_COUNT - NORMAL_COUNT },
 ];
 
 

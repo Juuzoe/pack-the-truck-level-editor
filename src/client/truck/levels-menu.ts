@@ -11,26 +11,31 @@ const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 /** The sets the menu lists, each on a tab of its own. The classic deliveries are the daily ones. */
 const TABS: { id: LevelSet['id']; label: string; intro: string }[] = [
   {
+    id: 'maksym',
+    label: 'Maksym',
+    intro: 'Six hard deliveries, each with a truck and a road built for its load.',
+  },
+  {
     id: 'new',
-    label: 'New levels',
+    label: 'New',
     intro: 'Ten longer, harder deliveries. Each asks for something new: a stop on the way, more cargo than fits, ice on a hot day or a mission of its own.',
   },
   {
     id: 'normal',
-    label: 'Normal levels',
+    label: 'Normal',
     intro: 'Levels built and played through by hand, each around one idea.',
   },
   {
     id: 'player',
-    label: 'Levels from players',
+    label: 'Players',
     intro: 'Deliveries built by other players. Build one of your own: every truck that loses something on it counts as a wreck for you.',
   },
 ];
 
 /**
- * Levels: the new levels, the normal levels and the player levels on three tabs. A built-in
- * level shows what it asks for and this browser's best; a player level shows who built it and
- * how many trucks it has wrecked. Picking one opens it. From any of them, the last button goes
+ * Levels: Maksym's levels, the new levels, the normal levels and the player levels on four
+ * tabs. A built-in level shows its name and this browser's best; a player level shows who built
+ * it and how many trucks it has wrecked. Picking one opens it. From any of them, the last button goes
  * back to today's delivery.
  */
 export function openLevelsMenu(current: number, go: (level: number) => void, tab?: LevelSet['id']): void {
@@ -227,9 +232,9 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
 
   dialog.append(header, tabs, intro, list, ...(actions.childElementCount ? [actions] : []));
   document.body.append(dialog);
-  // The menu opens on the tab of the level being played, or on the new levels from a classic one.
+  // The menu opens on the tab of the level being played, or on the first tab from a classic one.
   // Or on the tab the caller asked for: the home screen's link to the levels from players.
-  const playing = show(tab && TABS.some((t) => t.id === tab) ? tab : TABS.some((t) => t.id === here) ? here : 'new');
+  const playing = show(tab && TABS.some((t) => t.id === tab) ? tab : TABS.some((t) => t.id === here) ? here : 'maksym');
   dialog.showModal();
   (playing ?? list.querySelector('button'))?.focus();
 }

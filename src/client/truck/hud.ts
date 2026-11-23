@@ -10,23 +10,65 @@ const el = (id: string): HTMLElement => {
   return found;
 };
 
-/** Announced to screen readers through the live region. */
+let toastTimer = 0;
+
+/**
+ * A short message over the scene, gone after long enough to read it. The text stays in the
+ * live region, so screen readers get it once whatever the picture does.
+ */
 export function say(s: string): void {
-  el('msg').textContent = s;
+  const msg = el('msg');
+  msg.textContent = s;
+  window.clearTimeout(toastTimer);
+  msg.classList.remove('show');
+  if (!s) return;
+  // Taken off and put back so a new message pops in even over the last one.
+  void msg.offsetWidth;
+  msg.classList.add('show');
+  toastTimer = window.setTimeout(() => msg.classList.remove('show'), Math.min(7000, 2200 + s.length * 45));
 }
+
+const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12l-3 4 3 4H6" /></svg>';
 
 /** A colour for each status chip, read from its text: losses red, a full load green. */
 function statKind(s: string): string {
   if (/^(Lost|Broken) [1-9]/.test(s)) return 'bad';
   const full = /^(?:Loaded|Arrived) (\d+) of (\d+)$/.exec(s);
   if (full && full[1] === full[2]) return 'good';
-  if (s.startsWith('Route')) return 'route';
-  if (s.startsWith('Bonus')) return 'bonus';
   if (s.startsWith('Mission')) return 'mission';
   // `paused` also lights up the Resume button (see game.css).
-  if (s === 'Paused') return 'tag paused';
-  if (s === 'Replay' || s === 'Custom settings' || s === 'Today’s delivery') return 'tag';
+  if (s === 'Paused') return 'paused';
+  if (s === 'Replay' || s === 'Custom settings') return 'tag';
   return '';
+}
+
+/** What the picture already says, or nobody needs while playing, gets no chip. */
+const chipShown = (s: string) => !/^Route /.test(s) && !/^(Lost|Broken) 0$/.test(s) && s !== 'Today’s delivery' && s !== 'Bonus on board';
+
+/** One chip. A mission is a flag that says what it is when tapped; "Loaded 3 of 9" reads "3 of 9". */
+function chip(s: string, before: Map<string, string>): HTMLElement {
+  const kind = statKind(s);
+  const word = s.split(' ')[0] ?? s;
+  if (kind === 'mission') {
+    const flag = document.createElement('button');
+    flag.type = 'button';
+    flag.className = 'stat mission';
+    flag.dataset.word = word;
+    flag.setAttribute('aria-label', s);
+    flag.innerHTML = FLAG;
+    flag.onclick = () => say(s);
+    return flag;
+  }
+  const item = document.createElement('span');
+  item.className = kind ? `stat ${kind}` : 'stat';
+  item.dataset.word = word;
+  item.dataset.text = s;
+  const loaded = /^Loaded (.+)$/.exec(s);
+  item.textContent = loaded?.[1] ?? s;
+  if (loaded) item.setAttribute('aria-label', s);
+  const was = before.get(word);
+  if (was !== undefined && was !== s) item.classList.add('bump');
+  return item;
 }
 
 export function status(...items: string[]): void {
@@ -34,17 +76,18 @@ export function status(...items: string[]): void {
   const text = items.join('|');
   if (host.dataset.text === text) return;
   host.dataset.text = text;
-  host.replaceChildren(
-    ...items.map((s) => {
-      const item = document.createElement('span');
-      const kind = statKind(s);
-      item.className = kind ? `stat ${kind}` : 'stat';
-      const route = /^Route (\d+)%/.exec(s);
-      if (route) item.style.setProperty('--p', `${route[1]}%`);
-      item.textContent = s;
-      return item;
-    })
-  );
+  const route = items.map((s) => /^Route (\d+)%/.exec(s)).find(Boolean);
+  const bar = el('route-bar');
+  bar.hidden = !route;
+  if (route) {
+    bar.style.setProperty('--p', `${route[1]}%`);
+    bar.setAttribute('aria-valuenow', route[1] ?? '0');
+  }
+  const before = new Map<string, string>();
+  for (const c of host.children) {
+    if (c instanceof HTMLElement && c.dataset.word) before.set(c.dataset.word, c.dataset.text ?? '');
+  }
+  host.replaceChildren(...items.filter(chipShown).map((s) => chip(s, before)));
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -128,10 +171,12 @@ export function hintText(): string {
 }
 
 export function level(index: number, count: number, name: string, details: string): void {
-  el('level').textContent = `${index + 1} of ${count}`;
+  const place = `${index + 1} of ${count}`;
+  el('level').textContent = place;
   // A set of one level has nowhere for the arrows to go.
   el('prev').hidden = el('next').hidden = count < 2;
   el('job').textContent = name;
+  el('levels-open').setAttribute('aria-label', `${name}, ${place}. Choose a level.`);
   el('details').textContent = details;
 }
 
@@ -145,6 +190,7 @@ export function reset(): void {
   showInventory(true);
   setControls([]);
   hideResult();
+  paceGauge(null);
   say('');
 }
 
@@ -161,7 +207,13 @@ export function setPacking(packing: boolean): void {
   const host = el('inventory');
   host.inert = !packing;
   host.classList.toggle('stowed', !packing);
-  el('hint').hidden = !packing;
+}
+
+/** Dims the tools for a placed piece while none is selected. */
+export function toolsReady(ready: boolean): void {
+  const dock = el('controls');
+  if (dock.classList.contains('nothing-selected') === !ready) return;
+  dock.classList.toggle('nothing-selected', !ready);
 }
 
 export type Control = {
@@ -173,8 +225,12 @@ export type Control = {
   lead?: boolean;
   /** Toggle buttons report their state to assistive tech. */
   pressed?: boolean;
-  /** An inline SVG; on narrow screens the button shows only the icon. */
+  /** An inline SVG; in the dock the button shows only the icon, unless it is the main action. */
   icon?: string;
+  /** A button to hold down: called with true on press and false on release. */
+  onHold?: (down: boolean) => void;
+  /** Lives in the header's menu rather than the dock. */
+  menu?: boolean;
 };
 
 export function makeButton(c: Control): HTMLButtonElement {
@@ -192,14 +248,106 @@ export function makeButton(c: Control): HTMLButtonElement {
   if (c.primary) b.classList.add('primary');
   if (c.pressed !== undefined) b.setAttribute('aria-pressed', String(c.pressed));
   b.onclick = c.onClick;
+  if (c.onHold) {
+    const hold = c.onHold;
+    // The pressed state is the one record of the hold, so the game can clear it too.
+    const set = (down: boolean) => {
+      if (b.getAttribute('aria-pressed') === String(down)) return;
+      b.setAttribute('aria-pressed', String(down));
+      hold(down);
+    };
+    const isPress = (e: KeyboardEvent) => e.key === 'Enter' || e.key === ' ';
+    b.setAttribute('aria-pressed', 'false');
+    b.style.touchAction = 'none';
+    b.onpointerdown = () => set(true);
+    b.onpointerup = b.onpointercancel = b.onpointerleave = b.onblur = () => set(false);
+    b.oncontextmenu = (e) => e.preventDefault();
+    b.onkeydown = (e) => {
+      if (!isPress(e)) return;
+      e.preventDefault();
+      set(true);
+    };
+    b.onkeyup = (e) => {
+      if (!isPress(e)) return;
+      e.preventDefault();
+      set(false);
+    };
+  }
   return b;
 }
 
 /** Replaces the control bar. Returns the buttons by key for in-place updates. */
 export function setControls(controls: Control[]): Map<string, HTMLButtonElement> {
   const buttons = new Map(controls.map((c) => [c.key, makeButton(c)]));
-  el('controls').replaceChildren(...buttons.values());
+  const inMenu = controls.filter((c) => c.menu).flatMap((c) => buttons.get(c.key) ?? []);
+  for (const b of inMenu) b.setAttribute('role', 'menuitem');
+  el('menu-actions').replaceChildren(...inMenu);
+  el('controls').replaceChildren(...controls.filter((c) => !c.menu).flatMap((c) => buttons.get(c.key) ?? []));
   return buttons;
+}
+
+let paceShown = -1;
+
+/**
+ * The speed gauge on a level with a speed control, from 0 (slowest) to 1 (fastest), or null to
+ * put it away. Called every frame, so it only touches the page when the needle moves.
+ */
+export function paceGauge(at: number | null): void {
+  const percent = at === null ? -1 : Math.round(at * 100);
+  if (percent === paceShown) return;
+  paceShown = percent;
+  const gauge = el('pace');
+  gauge.hidden = percent < 0;
+  if (percent >= 0) gauge.style.setProperty('--at', `${percent}%`);
+}
+
+/** Changes a button's words, keeping its icon. */
+export function relabel(b: HTMLElement, label: string): void {
+  if (b.hasAttribute('aria-label')) b.setAttribute('aria-label', label);
+  const text = b.querySelector('span');
+  if (text) text.textContent = label;
+  else b.textContent = label;
+}
+
+let menuBound = false;
+
+/** The header's menu: opens under its button, and closes on a pick, Escape or a tap elsewhere. */
+function bindMenu(): void {
+  if (menuBound) return;
+  menuBound = true;
+  const open = el('menu-open');
+  const menu = el('menu');
+  const items = () => [...menu.querySelectorAll('button')];
+  const show = (on: boolean, refocus = false) => {
+    menu.hidden = !on;
+    open.setAttribute('aria-expanded', String(on));
+    if (on) items()[0]?.focus({ preventScroll: true });
+    else if (refocus) open.focus({ preventScroll: true });
+  };
+  open.onclick = () => show(menu.hasAttribute('hidden'));
+  // Sound is a switch: the menu stays open so the player sees it change.
+  menu.addEventListener('click', (e) => {
+    const b = e.target instanceof Element ? e.target.closest('button') : null;
+    if (b && b.id !== 'sound') show(false);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!menu.hidden && e.target instanceof Node && !menu.contains(e.target) && !open.contains(e.target)) show(false);
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      show(false, true);
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const list = items();
+    const at = list.findIndex((b) => b === document.activeElement);
+    const next = (at + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length;
+    list[next]?.focus({ preventScroll: true });
+  });
 }
 
 export type NavHandlers = { restart: () => void; prev: () => void; next: () => void; leaderboard: () => void; levels: () => void };
@@ -210,7 +358,9 @@ export function bindNav(handlers: NavHandlers): void {
   el('prev').onclick = handlers.prev;
   el('next').onclick = handlers.next;
   el('board-open').onclick = handlers.leaderboard;
-  el('levels-open').onclick = handlers.levels;}
+  el('levels-open').onclick = handlers.levels;
+  bindMenu();
+}
 
 export type InventoryItem = { id: string; name: string; note: string; icon: string; count: () => number; emptyLabel?: string };
 /** `select` marks a card as the active one without picking it (after a tool is put away). */
@@ -223,13 +373,14 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'part';
-    b.innerHTML = `${it.icon}<span><span class="part-name">${it.name}</span><small><b class="count"></b></small>${
-      it.note ? `<small class="note">${it.note}</small>` : ''
-    }</span>`;
+    b.innerHTML = `${it.icon}<b class="count" aria-hidden="true"></b><span class="part-text"><span class="part-name">${it.name}</span></span>`;
     b.onclick = () => {
       active = it.id;
       onPick(it.id);
       update();
+      // What the piece does, the moment it matters.
+      if (it.note) say(`${it.name}. ${it.note}.`);
+      b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
     return { b, it, count: b.querySelector('.count') };
   });
@@ -241,7 +392,8 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
       b.classList.toggle('active', active === it.id);
       b.classList.toggle('empty', left <= 0);
       b.setAttribute('aria-pressed', String(active === it.id));
-      if (count) count.textContent = left > 0 ? `${left} left` : (it.emptyLabel ?? 'All loaded');
+      if (count) count.textContent = left > 0 ? String(left) : '✓';
+      b.setAttribute('aria-label', `${it.name}, ${left > 0 ? `${left} left` : (it.emptyLabel ?? 'all loaded')}.${it.note ? ` ${it.note}.` : ''}`);
     }
   }
   update();
@@ -292,6 +444,12 @@ function showSecond(): void {
   if (place) {
     label.textContent = place.today ? 'Place today' : 'Place';
     figure(value, 'saving' in place ? 'Saving…' : `#${place.rank.toLocaleString('en-US')} of ${place.players.toLocaleString('en-US')}`);
+    // The place lands with a little pop once the leaderboard has answered.
+    value.classList.remove('landed');
+    if (!('saving' in place)) {
+      void value.offsetWidth;
+      value.classList.add('landed');
+    }
   } else {
     label.textContent = bestToday ? 'Best today' : 'Your best';
     figure(value, best);
@@ -352,8 +510,7 @@ export function showResult(view: ResultView): void {
   void card.offsetWidth;
   card.style.animation = '';
   if (view.stars === 3) celebrate();
-  const actions = view.actions.map(makeButton);
-  el('result-actions').replaceChildren(...actions);
+  const actions = placeActions(view.actions);
   watchResultScroll(card);
   card.hidden = false;
   // A card opened earlier may have been scrolled; each result starts at its title.
@@ -361,6 +518,18 @@ export function showResult(view: ResultView): void {
   syncResultScroll();
   // Focus starts on the suggested next step (Next delivery after three stars), so Enter takes it.
   (actions.find((b) => b.dataset.lead) ?? actions.find((b) => b.classList.contains('primary')) ?? actions[0])?.focus({ preventScroll: true });
+}
+
+/**
+ * Puts the card's buttons in place: the main ones along the bottom, and a replay of the crash
+ * with the rest of the run under More about this run. Returns the main ones.
+ */
+function placeActions(controls: Control[]): HTMLButtonElement[] {
+  const made = controls.map((c) => ({ c, b: makeButton(c) }));
+  const main = made.filter(({ c }) => c.key !== 'crash').map(({ b }) => b);
+  el('result-actions').replaceChildren(...main);
+  el('result-more-actions').replaceChildren(...made.filter(({ c }) => c.key === 'crash').map(({ b }) => b));
+  return main;
 }
 
 let resultScrollWatched = false;
@@ -802,8 +971,7 @@ export function showMessageCard(title: string, detail: string, actions: Control[
 export function resultActions(actions: Control[]): void {
   const host = el('result-actions');
   const focused = document.activeElement instanceof HTMLElement && host.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
-  const buttons = actions.map(makeButton);
-  host.replaceChildren(...buttons);
+  const buttons = placeActions(actions);
   buttons.find((b) => b.dataset.key === focused)?.focus({ preventScroll: true });
   syncResultScroll();
 }

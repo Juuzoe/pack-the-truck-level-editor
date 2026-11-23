@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { customLevel, type CustomSpec } from '../../shared/custom.ts';
-import { CUSTOM_LEVEL, JOBS, ORIGINAL_JOBS } from '../../shared/levels.ts';
+import { CUSTOM_LEVEL, JOBS, LEVEL_SETS, ORIGINAL_JOBS } from '../../shared/levels.ts';
 import { OBSTACLE_KINDS } from '../../shared/obstacles.ts';
-import { ROUTES, ROUTE, createRoad, overheadsOf, routeHeight, routeLength, setCustomRoute, speedAt } from './road.ts';
+import { PACE, PACE_STEP, ROUTES, ROUTE, createRoad, nextPace, overheadsOf, routeHeight, routeLength, setCustomRoute, speedAt, throttleSide } from './road.ts';
 
 void test('every delivery has a distinct road and a flat loading and finish area', () => {
   assert.equal(ROUTES.length, JOBS.length);
@@ -79,4 +79,69 @@ void test('glue is a limited supply on selected deliveries only', () => {
   assert.deepEqual(ORIGINAL_JOBS.flatMap((job, i) => job.glue ? [i + 1] : []), [4, 6, 11, 14, 17, 20, 27, 32, 34]);
   assert.ok(ORIGINAL_JOBS.filter(job => job.glue).every(job => job.glue! > 0 && job.glue! <= 3));
   assert.equal(ORIGINAL_JOBS[0]!.glue, undefined);
+});
+
+const maksym = LEVEL_SETS.find((set) => set.id === 'maksym')!;
+const maksymLevels = Array.from({ length: maksym.count }, (_, i) => maksym.first + i);
+
+void test("Maksym's six levels come last, each with a road and a bed of its own", () => {
+  assert.equal(maksym.count, 6);
+  assert.equal(maksym.first + maksym.count, ORIGINAL_JOBS.length);
+  assert.equal(ROUTES.length, ORIGINAL_JOBS.length);
+  const beds = new Set<string>();
+  for (const level of maksymLevels) {
+    const job = ORIGINAL_JOBS[level]!;
+    assert.ok(job.layout?.length, job.name);
+    assert.ok(job.mission, job.name);
+    assert.ok(routeLength(level) > ROUTE, job.name);
+    beds.add(JSON.stringify(job.layout));
+    for (const { x, y, w, h } of job.layout ?? []) {
+      assert.ok(x - w / 2 >= 0 && x + w / 2 <= job.w, `${job.name}: a fixture sticks out of the bed`);
+      assert.ok(y - h / 2 >= -1 && y + h / 2 <= job.h, `${job.name}: a fixture sticks out of the bed`);
+    }
+  }
+  assert.equal(beds.size, 6);
+  assert.ok(ORIGINAL_JOBS.slice(0, maksym.first).every((job) => !job.layout && !job.throttle));
+});
+
+void test("the stops on Maksym's levels come in order, on flat road, before the depot", () => {
+  for (const level of maksymLevels) {
+    const job = ORIGINAL_JOBS[level]!;
+    const stops = job.stops ?? [];
+    stops.forEach((stop, i) => {
+      assert.ok(i === 0 || stop.at > stops[i - 1]!.at, `${job.name}: ${stop.name} is out of order`);
+      assert.ok(stop.at < routeLength(level), `${job.name}: ${stop.name} is past the depot`);
+      for (let x = stop.at - job.w - 150; x <= stop.at + 100; x += 10) assert.equal(routeHeight(level, x), 0, `${job.name} at ${x}`);
+    });
+  }
+});
+
+void test('only the last of Maksym\'s levels has the speed control', () => {
+  const withThrottle = ORIGINAL_JOBS.flatMap((job, level) => (job.throttle ? [level] : []));
+  assert.deepEqual(withThrottle, [maksym.first + maksym.count - 1]);
+});
+
+void test('the speed control eases to its limits, returns to cruise and never stops the truck', () => {
+  const hold = (from: number, input: -1 | 0 | 1, steps: number) => {
+    let pace = from;
+    for (let i = 0; i < steps; i++) {
+      const next = nextPace(pace, input);
+      assert.ok(Math.abs(next - pace) <= PACE_STEP + 1e-9);
+      assert.ok(next >= PACE.slower && next <= PACE.faster);
+      pace = next;
+    }
+    return pace;
+  };
+  assert.equal(hold(PACE.cruise, 1, 200), PACE.faster);
+  assert.equal(hold(PACE.cruise, -1, 200), PACE.slower);
+  assert.equal(hold(PACE.faster, 0, 200), PACE.cruise);
+  assert.equal(hold(PACE.slower, 0, 200), PACE.cruise);
+  assert.ok(PACE.slower > 0);
+  assert.ok(nextPace(PACE.cruise, 1) < PACE.faster);
+});
+
+void test('the arrow keys hold the speed control and other keys do not', () => {
+  for (const key of ['ArrowUp', 'ArrowRight']) assert.equal(throttleSide(key), 'faster');
+  for (const key of ['ArrowDown', 'ArrowLeft']) assert.equal(throttleSide(key), 'slower');
+  for (const key of ['Enter', ' ', 'r', 'w']) assert.equal(throttleSide(key), null);
 });

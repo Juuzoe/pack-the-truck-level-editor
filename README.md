@@ -18,9 +18,20 @@ Most deliveries offer an optional bonus piece worth up to 150 points: ice, glass
 
 Every delivery has its own road, and the first is almost flat. Later ones mix long climbs, high summits, valleys and runs of small hills, while bulky animal loads and fragile missions get smoother roads. A delivery opens with one sentence in the message line that says what it asks, so the first piece can go in straight away. View route shows the whole road: hills, bumps, slow zones, any traffic light or stop, and the depot at the end. On the road, a traffic light makes the truck brake hard and pull away fast, and an oil bottle that breaks leaves a slippery puddle.
 
+## Maksym's levels
+
+Six hard deliveries, each with a truck bed and a road built for its load. Auto-pack rarely gets through them, so where things go is up to you.
+
+- **The morning round.** Four stops on one truck, last in, first out.
+- **Glass house.** Rack the glass and keep the gravity orb clear of it.
+- **Hot potato.** Carry an impact bomb over a washboard road and hand it over.
+- **Zoo break.** Give each animal a bay of its own before they start on each other.
+- **Auction on the pass.** More lots than fit, on a mountain road. Save the mirrors and choose the rest.
+- **Melting point.** The speed control. Hold Faster or Slower (or the arrow keys) to change the truck's pace between 0.45 and 1.6 times the road's speed. It never stops, and it drifts back to cruising when you let go. Dawdle and the ice melts, rush the crests and the load takes off.
+
 ## New levels
 
-Levels in the header (and Ten new levels on the home screen) opens a list with three tabs, New levels, Normal levels and Levels from players, each built-in level with this browser's best. New levels holds ten longer, harder deliveries. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
+The delivery's name in the header (and All levels on the home screen) opens a list with four tabs, Maksym, New, Normal and Players, each built-in level with this browser's best. New levels holds ten longer, harder deliveries. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
 
 - **A stop on the way.** The truck pulls in at a post office, a vet, a bomb range or a duck pond, and the workers unload the pieces for it (marked with a blue tag) that are within the blue strip by the open back. A piece out of reach rides on and scores nothing, and taking a piece from under a stack can bring the stack down. So the pieces for the stop have to ride where things fall out.
 - **More cargo than fits.** On Antique fair, Garage sale and The grand tour any load can set off. What stays at the warehouse scores nothing, antiques are worth twice their size, and the stars count against a par score rather than the whole load.

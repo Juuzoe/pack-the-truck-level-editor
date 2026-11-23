@@ -8,7 +8,7 @@ import { closeLeaderboard } from './leaderboard';
 import { openCustomEditor } from './custom-editor';
 import { openLevelsMenu } from './levels-menu';
 import { Painter } from './painter';
-import { takeOpeningLevel, takeOpeningMenu } from './storage';
+import { takeOpeningMenu } from './storage';
 
 /** The play area in game units (the prototype's 1000×680 desktop or 600×810 phone layout) and the pixel ratio. */
 export type View = { W: number; H: number; dpr: number };
@@ -101,7 +101,7 @@ export class TruckScene extends Phaser.Scene {
     const { W, H, dpr } = this.built;
     // The game opens on the delivery of the day, the one the home screen shows, unless the home
     // screen's New levels link asked for one.
-    this.level = levelIndex(data.level ?? takeOpeningLevel() ?? dailyLevel(dayOf(Date.now())));
+    this.level = levelIndex(data.level ?? dailyLevel(dayOf(Date.now())));
     this.acc = 0;
     closeLeaderboard();
 
@@ -188,8 +188,9 @@ export class TruckScene extends Phaser.Scene {
       levels: () => openLevelsMenu(this.level, (level) => restart(level)),
     });
 
-    // The home screen's Levels from players link opens the game with that list showing.
-    if (takeOpeningMenu() === 'player') openLevelsMenu(this.level, (level) => restart(level), 'player');
+    // The home screen's level links open the game with the list of levels showing.
+    const opening = takeOpeningMenu();
+    if (opening) openLevelsMenu(this.level, (level) => restart(level), opening === 'player' ? 'player' : undefined);
 
     const canvas = this.game.canvas;
     canvas.tabIndex = 0;
@@ -226,13 +227,26 @@ export class TruckScene extends Phaser.Scene {
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
       const key = LETTERS[e.code] ?? e.key;
+      // On a level with a speed control the arrows drive the truck wherever the focus is.
+      if (this.delivery.throttleKey(key, true)) {
+        e.preventDefault();
+        return;
+      }
       if (t !== canvas && !PAGE_KEYS.has(key)) return;
       if (this.delivery.key(key, e.shiftKey)) e.preventDefault();
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (this.delivery.throttleKey(e.key, false)) e.preventDefault();
+    };
+    const onBlur = () => this.delivery.releaseThrottle();
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     this.events.once('shutdown', () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.fit, this);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
       this.delivery.dispose();
     });
   }

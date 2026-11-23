@@ -56,6 +56,13 @@ export const ROUTES: readonly RouteProfile[] = [
   { name: 'Grand tour', description: 'Every kind of road: a hill, a red light, bumps, a valley, the post office and a mountain.', length: 6000, hills: [[500, 1400, 70, 0.5], [2350, 2950, -60, 0.5], [4400, 5800, 150, 0.45]], ripples: [[1750, 2300, 20, 5], [3750, 4300, 28, 6]], slow: [3800] },
   // Normal levels. Three doorsteps: each of its three stops has a flat stretch of its own.
   { name: 'High street', description: 'Cobbles to the bakery, a long hill to the school, bumps to the museum, then a dip before the depot.', length: 5300, hills: [[1650, 2400, 60, 0.45], [4450, 5050, -50, 0.5]], ripples: [[520, 1000, 9, 3], [3050, 3800, 24, 5]], slow: [] },
+  // Maksym's levels. Each road is built against its load.
+  { name: 'Morning round', description: 'A hill to the bakery, cobbles to the school, a steep crest to the florist and cobbles to the museum.', length: 6200, hills: [[450, 1050, 46, 0.5], [3050, 3850, 60, 0.3], [5750, 6100, 28, 0.5]], ripples: [[1650, 2450, 14, 5], [4450, 5150, 16, 5]], slow: [] },
+  { name: 'Glazier pass', description: 'Long tilting climbs and dips that keep the glass leaning.', length: 5000, hills: [[500, 1600, 100, 0.42], [1800, 2500, -55, 0.5], [2700, 3500, 80, 0.42], [3700, 4700, -34, 0.5]], ripples: [], slow: [] },
+  { name: 'Range washboard', description: 'Washboard all the way to the range, then a hill to the depot.', length: 5200, hills: [[4100, 4900, 70, 0.4]], ripples: [[600, 3350, 19, 20]], slow: [] },
+  { name: 'Zoo bypass', description: 'Bumps to a red light, a high hill, more bumps and a dip.', length: 5000, hills: [[1800, 2800, 90, 0.4], [4100, 4800, -60, 0.5]], ripples: [[500, 1400, 20, 5], [3000, 4000, 26, 8]], slow: [] },
+  { name: 'Auction pass', description: 'Two long mountain climbs with a valley between them.', length: 5300, hills: [[500, 2200, 125, 0.42], [2400, 3200, -50, 0.5], [3300, 4700, 105, 0.42]], ripples: [], slow: [] },
+  { name: 'Switchback sprint', description: 'Long straights to take fast, then a climb and a run of sharp crests to take slowly, three times over.', length: 8200, hills: [[700, 1500, 105, 0.45], [3300, 4100, 105, 0.42], [5900, 6700, 100, 0.42]], ripples: [[1600, 2500, 38, 4], [4200, 5100, 38, 4], [6800, 7700, 36, 4]], slow: [] },
 ];
 /** The road of the player level being played (see shared/custom.ts), set before it opens. */
 let customRoute: RouteProfile | null = null;
@@ -109,6 +116,21 @@ export function overheadsOf(route: RouteProfile): { kind: ObstacleKind; at: numb
     return o ? [{ kind, at: at + OBSTACLES[kind].length / 2, ...o }] : [];
   });
 }
+
+/** Which way the driver holds the speed control: slower, nothing, or faster. */
+export type Throttle = -1 | 0 | 1;
+/** The speed a held control eases towards, as a multiple of the road's cruising speed. */
+export const PACE = { slower: 0.45, cruise: 1, faster: 1.6 } as const;
+/** How far the multiple moves in one step: about a second and a half from end to end. */
+export const PACE_STEP = 0.014;
+/** Moves the speed multiple one step towards what the control asks for. It never reaches zero. */
+export function nextPace(pace: number, input: Throttle): number {
+  const target = input > 0 ? PACE.faster : input < 0 ? PACE.slower : PACE.cruise;
+  return Math.abs(target - pace) <= PACE_STEP ? target : pace + Math.sign(target - pace) * PACE_STEP;
+}
+/** The side of the speed control an arrow key holds, or null for any other key. */
+export const throttleSide = (key: string): 'slower' | 'faster' | null =>
+  key === 'ArrowUp' || key === 'ArrowRight' ? 'faster' : key === 'ArrowDown' || key === 'ArrowLeft' ? 'slower' : null;
 
 export type Pose = { x: number; y: number; angle: number };
 

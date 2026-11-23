@@ -20,9 +20,10 @@ void test('the arrows go round the classic deliveries and the new levels separat
   assert.equal(stepLevel(CLASSIC_COUNT + 9, 1), CLASSIC_COUNT);
   assert.equal(stepLevel(CLASSIC_COUNT, -1), CLASSIC_COUNT + 9);
   assert.equal(setOf(CLASSIC_COUNT).id, 'new');
-  assert.equal(setOf(JOBS.length - 1).id, 'normal');
+  assert.equal(setOf(CLASSIC_COUNT + 10).id, 'normal');
+  assert.equal(setOf(JOBS.length - 1).id, 'maksym');
   assert.equal(setOf(CLASSIC_COUNT - 1).id, 'classic');
-  assert.deepEqual(LEVEL_SETS.map((s) => [s.id, s.first, s.count]), [['classic', 0, 23], ['new', 23, 10], ['normal', 33, 1]]);
+  assert.deepEqual(LEVEL_SETS.map((s) => [s.id, s.first, s.count]), [['classic', 0, 23], ['new', 23, 10], ['normal', 33, 1], ['maksym', 34, 6]]);
   // A set of one level leads back to itself.
   assert.equal(stepLevel(33, 1), 33);
 });

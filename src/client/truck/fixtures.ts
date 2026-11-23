@@ -1,5 +1,5 @@
 import type * as Phaser from 'phaser';
-import { animalsOf, calledCap, type Job } from '../../shared/levels';
+import { animalsOf, calledCap, type FixtureKind, type Job } from '../../shared/levels';
 import { M, meta, type Body, type BodyOptions } from './core';
 
 export type Bed = { f: number; cw: number; ch: number; ox: number; oy: number; left: number; right: number };
@@ -18,6 +18,17 @@ export function addBody(world: Phaser.Physics.Matter.World, b: Body, color: stri
   world.add(b);
   return b;
 }
+
+/** What each kind of fixture does, said once however many of it a laid-out bed has. */
+const LAYOUT_HINTS: Readonly<Record<FixtureKind, string>> = {
+  grip: 'The green mat stops cargo from sliding.',
+  shelf: 'The shelf holds small pieces, but the gap under it is tight.',
+  canopy: 'The low canopy limits how high you can stack beneath it.',
+  divider: 'The divider keeps pieces apart and stops them sliding.',
+  ramp: 'The ramp tilts towards the open back, so what stands on it creeps out.',
+  step: 'The raised floor can wedge cargo in place.',
+  arch: 'A wheel arch raises part of the floor.',
+};
 
 /**
  * Builds the bed: floor, cab wall, roof on covered trucks, and two interior features per
@@ -40,7 +51,7 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
     const grip = kind === 'grip';
     // The mat is a strong green against the teal bed; the wheel arch and the raised floor are
     // part of the truck, so they share its colour instead of looking like a wooden crate.
-    const color = grip ? '#7cc96b' : kind === 'shelf' ? '#829da1' : kind === 'arch' || kind === 'step' ? '#4f948f' : '#c59a65';
+    const color = grip ? '#7cc96b' : kind === 'shelf' || kind === 'canopy' ? '#829da1' : kind === 'arch' || kind === 'step' ? '#4f948f' : '#c59a65';
     const b = box(x, y, w, h, color, {
       angle,
       friction: grip ? 1 : 0.3,
@@ -48,43 +59,50 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
     });
     // Static friction well above 1 made tall pieces flip off the mat (see delivery.ts).
     b.frictionStatic = grip ? 1.2 : 0.5;
-    meta(b).surface = kind;
+    // A canopy is a shelf overhead: it looks and grips like one.
+    meta(b).surface = kind === 'canopy' ? 'shelf' : kind;
     features.push(b);
     walls.push(b);
   };
 
-  const profile = level % 8;
-  // The first delivery is the gentle one: its mat lies by the open back, where a first stack
-  // tends to slide out, and stops just short of the wheel arch.
-  const gentle = level === 0;
-  const matAt = gentle ? 0.24 : profile === 2 ? 0.27 : profile === 7 ? 0.76 : profile % 2 ? 0.28 : 0.76;
-  fixture('grip', left + cw * matAt, oy - 2 * f, cw * (gentle ? 0.4 : profile === 2 ? 0.45 : 0.5), 4 * f);
   const animals = animalsOf(job);
-  hints.push(animals.length ?'The green mat grips cargo and calms an animal standing on it.' : 'The green mat stops cargo from sliding.');
-
-  if ([0, 3, 5].includes(profile)) {
-    fixture('arch', left + cw * 0.53, oy - 8 * f, Math.min(36, job.w * 0.18) * f, 16 * f);
-    hints.push('A wheel arch raises part of the floor.');
-  } else if ([1, 6].includes(profile)) {
-    fixture('shelf', right - 34 * f, oy - (profile === 6 ? 75 : 68) * f, 68 * f, 7 * f);
-    hints.push('The shelf at the front holds small pieces, but the gap under it is tight.');
-  } else if (profile === 2) {
-    fixture('step', right - 22 * f, oy - 14 * f, 44 * f, 28 * f);
-    hints.push('The raised floor at the front can wedge cargo in place.');
-  } else if (profile === 7) {
-    fixture('divider', right - 55 * f, oy - 18 * f, 8 * f, 36 * f);
-    const canopy = box(right - 28 * f, oy - 62 * f, 56 * f, 7 * f, '#829da1', { friction: 0.8 });
-    meta(canopy).surface = 'shelf';
-    walls.push(canopy);
-    hints.push('The small bay at the front has a stop and a shelf for loose pieces.');
+  if (job.layout) {
+    for (const { kind, x, y, w, h, angle = 0 } of job.layout) fixture(kind, left + x * f, oy - y * f, w * f, h * f, angle);
+    hints.push(...new Set(job.layout.map((p) => (p.kind === 'grip' && animals.length ? 'The green mat grips cargo and calms an animal standing on it.' : LAYOUT_HINTS[p.kind]))));
   } else {
-    fixture('ramp', left + cw * 0.58, oy - 7 * f, 55 * f, 9 * f, -0.17);
-    hints.push('A ramp in the floor makes stacks lean.');
+    const profile = level % 8;
+    // The first delivery is the gentle one: its mat lies by the open back, where a first stack
+    // tends to slide out, and stops just short of the wheel arch.
+    const gentle = level === 0;
+    const matAt = gentle ? 0.24 : profile === 2 ? 0.27 : profile === 7 ? 0.76 : profile % 2 ? 0.28 : 0.76;
+    fixture('grip', left + cw * matAt, oy - 2 * f, cw * (gentle ? 0.4 : profile === 2 ? 0.45 : 0.5), 4 * f);
+    hints.push(animals.length ?'The green mat grips cargo and calms an animal standing on it.' : 'The green mat stops cargo from sliding.');
+
+    if ([0, 3, 5].includes(profile)) {
+      fixture('arch', left + cw * 0.53, oy - 8 * f, Math.min(36, job.w * 0.18) * f, 16 * f);
+      hints.push('A wheel arch raises part of the floor.');
+    } else if ([1, 6].includes(profile)) {
+      fixture('shelf', right - 34 * f, oy - (profile === 6 ? 75 : 68) * f, 68 * f, 7 * f);
+      hints.push('The shelf at the front holds small pieces, but the gap under it is tight.');
+    } else if (profile === 2) {
+      fixture('step', right - 22 * f, oy - 14 * f, 44 * f, 28 * f);
+      hints.push('The raised floor at the front can wedge cargo in place.');
+    } else if (profile === 7) {
+      fixture('divider', right - 55 * f, oy - 18 * f, 8 * f, 36 * f);
+      const canopy = box(right - 28 * f, oy - 62 * f, 56 * f, 7 * f, '#829da1', { friction: 0.8 });
+      meta(canopy).surface = 'shelf';
+      walls.push(canopy);
+      hints.push('The small bay at the front has a stop and a shelf for loose pieces.');
+    } else {
+      fixture('ramp', left + cw * 0.58, oy - 7 * f, 55 * f, 9 * f, -0.17);
+      hints.push('A ramp in the floor makes stacks lean.');
+    }
   }
 
   if (job.roof) {
     walls.push(box(ox, oy - ch - 5 * f, cw + 10 * f, 10 * f, '#5aa6a0', { friction: 0.2 }));
-    hints.unshift('The roof is fixed, so turn tall pieces on their side.');
+    // A laid-out bed has racks for tall pieces, so this advice would point the wrong way there.
+    if (!job.layout) hints.unshift('The roof is fixed, so turn tall pieces on their side.');
   }
 
   // Most important first: on phones the hint is clamped to three lines.
@@ -99,6 +117,7 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   } else if (first) {
     hints.unshift(`${calledCap(first)} stays put while you pack and starts moving once you drive. Leave it some room.`);
   }
+  if (job.throttle) hints.unshift('Hold Slower or Faster while you drive, or use the arrow keys. The truck never stops.');
   if (job.heat) hints.unshift('It is a hot day. Ice melts on the way, twice as fast with nothing over it.');
   if (job.par) hints.unshift('Not everything fits. Whatever stays at the warehouse scores nothing, so take what is worth the most and will arrive whole.');
   const stops = job.stops ?? [];

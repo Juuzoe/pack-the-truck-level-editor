@@ -107,7 +107,7 @@ const STEPS: Step[] = [
     id: 'start',
     anchor: () => control('start'),
     side: 'top',
-    say: () => 'Everything is aboard. Start the delivery and watch the bumps.',
+    say: () => 'Everything is aboard. Press Drive and watch the bumps.',
     shows: (v) => v.phase === 'plan' && v.loaded >= v.total,
     over: (v) => v.phase !== 'plan',
   },
