@@ -1,4 +1,5 @@
 import { ITEM_CATALOG, itemBasePoints } from './items.ts';
+import { PEDAL_SECONDS, clockWorth, loadPoints, roadPedals } from './clock.ts';
 import { bonusOf, piecesOf, totalPieces, type CargoDef, type Job, type Passenger, type Stop } from './levels.ts';
 import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
 
@@ -78,6 +79,9 @@ export type CustomSpec = {
   road: RoadPart[];
   /** Missing on levels made before there were obstacles. */
   obstacles?: CustomObstacle[];
+  /** Seconds of each pedal. Without them the level gets what its road's length suggests. */
+  faster?: number;
+  slower?: number;
 };
 
 /** The road of a player level, in the shape road.ts uses for the built-in ones. */
@@ -158,7 +162,18 @@ export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } 
     blocks.push({ kind: o.kind, part: o.part, at: o.at });
   }
   if (blocks.length > L.obstacles) return no(`A road has ${L.obstacles} obstacles at most.`);
-  return { ok: true, spec: { v: 1, w, h, roof, glue, cargo: load, animals: riders, stops: calls, road: way, ...(blocks.length ? { obstacles: blocks } : {}) } };
+  const { faster, slower } = input;
+  const isSeconds = (v: unknown): v is number | undefined => v === undefined || isInt(v, PEDAL_SECONDS[0], PEDAL_SECONDS[1]);
+  if (!isSeconds(faster) || !isSeconds(slower)) return no('The pedal times are not valid.');
+  return {
+    ok: true,
+    spec: {
+      v: 1, w, h, roof, glue, cargo: load, animals: riders, stops: calls, road: way,
+      ...(blocks.length ? { obstacles: blocks } : {}),
+      ...(faster === undefined ? {} : { faster }),
+      ...(slower === undefined ? {} : { slower }),
+    },
+  };
 }
 
 const listed = (names: string[]) => names.reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
@@ -247,10 +262,13 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
   route.obstacles = blocks.map((o) => [o.kind, obstacleStart(route.parts, o)]);
 
   const names = stops.map((s) => s.name);
+  const pedals = roadPedals(route.length);
   const job: Job = {
     name,
     w: spec.w,
     h: spec.h,
+    faster: spec.faster ?? pedals.faster,
+    slower: spec.slower ?? pedals.slower,
     ...(spec.roof ? { roof: true } : {}),
     ...(spec.glue ? { glue: spec.glue } : {}),
     ...(animals.length ? { animals } : {}),
@@ -272,7 +290,7 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
 }
 
 /** A finished run of a player level, as the game reports it. */
-export type CustomRun = { delivered: number; broken: number; lost: number; missed: number; points: number; mission: boolean };
+export type CustomRun = { delivered: number; broken: number; lost: number; missed: number; points: number; mission: boolean; time?: number };
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
@@ -281,12 +299,15 @@ export function parseCustomRun(input: unknown, job: Job): { ok: true; run: Custo
   if (!isRecord(input)) return { ok: false, error: 'The game sent no result.' };
   const { delivered, broken, lost, points, mission } = input;
   const missed = input.missed ?? 0;
+  const time = input.time ?? 0;
   if (!isCount(delivered) || !isCount(broken) || !isCount(lost) || !isCount(missed) || !isCount(points) || typeof mission !== 'boolean') {
     return { ok: false, error: 'The result is not valid.' };
   }
+  const worth = clockWorth(job);
+  if (typeof time !== 'number' || !Number.isInteger(time) || Math.abs(time) > worth) return { ok: false, error: 'The result is not valid.' };
   if (delivered + broken + lost + missed !== totalPieces(job)) return { ok: false, error: 'The result does not add up to this delivery’s pieces.' };
-  if (points > customMaximum(job)) return { ok: false, error: 'The score is higher than this delivery is worth.' };
-  return { ok: true, run: { delivered, broken, lost, missed, points, mission } };
+  if (loadPoints(points, time) > customMaximum(job)) return { ok: false, error: 'The score is higher than this delivery is worth.' };
+  return { ok: true, run: { delivered, broken, lost, missed, points, mission, ...(time ? { time } : {}) } };
 }
 
 /** Everything a level's load is worth, the bonus piece included. */
@@ -300,6 +321,6 @@ export const isWreck = (run: CustomRun): boolean => run.broken + run.lost + run.
 
 /**
  * Whether a run proves the level can be done, which publishing asks of its author: the
- * mission complete, and two stars' worth of the load delivered.
+ * mission complete, and two stars' worth of the load delivered, whatever the clock said.
  */
-export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && run.points >= 0.65 * customRequired(job);
+export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && loadPoints(run.points, run.time ?? 0) >= 0.65 * customRequired(job);

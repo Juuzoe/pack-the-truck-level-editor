@@ -117,7 +117,6 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   } else if (first) {
     hints.unshift(`${calledCap(first)} stays put while you pack and starts moving once you drive. Leave it some room.`);
   }
-  if (job.throttle) hints.unshift('Hold Slower or Faster while you drive, or use the arrow keys. The truck never stops.');
   if (job.heat) hints.unshift('It is a hot day. Ice melts on the way, twice as fast with nothing over it.');
   if (job.par) hints.unshift('Not everything fits. Whatever stays at the warehouse scores nothing, so take what is worth the most and will arrive whole.');
   const stops = job.stops ?? [];
@@ -129,6 +128,7 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   }
   // A special mission comes before everything else.
   if (job.mission) hints.unshift(job.mission.goal);
+  if (job.faster || job.slower) hints.push('Hold Faster or Slower while you drive, or use the arrow keys. The sooner the truck arrives, the more it scores.');
 
   return { walls, features, hints };
 }

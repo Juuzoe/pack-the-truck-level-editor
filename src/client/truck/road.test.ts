@@ -101,7 +101,7 @@ void test("Maksym's six levels come last, each with a road and a bed of its own"
     }
   }
   assert.equal(beds.size, 6);
-  assert.ok(ORIGINAL_JOBS.slice(0, maksym.first).every((job) => !job.layout && !job.throttle));
+  assert.ok(ORIGINAL_JOBS.slice(0, maksym.first).every((job) => !job.layout));
 });
 
 void test("the stops on Maksym's levels come in order, on flat road, before the depot", () => {
@@ -114,11 +114,6 @@ void test("the stops on Maksym's levels come in order, on flat road, before the 
       for (let x = stop.at - job.w - 150; x <= stop.at + 100; x += 10) assert.equal(routeHeight(level, x), 0, `${job.name} at ${x}`);
     });
   }
-});
-
-void test('only the last of Maksym\'s levels has the speed control', () => {
-  const withThrottle = ORIGINAL_JOBS.flatMap((job, level) => (job.throttle ? [level] : []));
-  assert.deepEqual(withThrottle, [maksym.first + maksym.count - 1]);
 });
 
 void test('the speed control eases to its limits, returns to cruise and never stops the truck', () => {

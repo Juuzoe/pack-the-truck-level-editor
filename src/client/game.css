@@ -1787,7 +1787,7 @@ body:has(#coach:not([hidden])) .msg {
 }
 
 /* The result card says it all, so the status and the message step aside for it. */
-#app:has(#result:not([hidden])) :is(.stats, .route-bar, .msg, .pace) {
+#app:has(#result:not([hidden])) :is(.stats, .route-bar, .msg, .clock) {
   visibility: hidden;
 }
 
@@ -1867,12 +1867,17 @@ body:has(#coach:not([hidden])) .msg {
 
 /*
  * The speed pedals, one under each thumb with Pause and Stop between them. Held down they sink
- * and stay down, like a real pedal.
+ * and stay down, like a real pedal. Each one is its own tank: the colour drains towards the
+ * middle of the dock as it is held, and an empty pedal is plain paper.
  */
-.controls :is([data-key='slower'], [data-key='faster']) {
+.controls button:is([data-key='slower'], [data-key='faster']) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   flex: 1 1 0;
   max-width: 240px;
   min-height: 52px;
+  background: var(--paper);
   color: var(--ink);
   font-size: 16px;
   font-weight: 800;
@@ -1881,28 +1886,61 @@ body:has(#coach:not([hidden])) .msg {
   -webkit-touch-callout: none;
 }
 
-.controls button[data-key='slower'] {
-  order: -1;
-  background: var(--sky);
+.controls button:is([data-key='slower'], [data-key='faster']):hover {
+  background: var(--paper);
 }
 
-.controls button[data-key='slower']:hover {
-  background: #86d8ff;
+.controls .tank {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: scaleX(var(--fill, 1));
+  transition: transform 90ms linear;
+}
+
+.controls button[data-key='slower'] {
+  order: -1;
+}
+
+.controls [data-key='slower'] .tank {
+  background: var(--sky);
+  transform-origin: right;
 }
 
 .controls button[data-key='faster'] {
   order: 1;
-  background: var(--leaf);
 }
 
-.controls button[data-key='faster']:hover {
-  background: #9fe694;
+.controls [data-key='faster'] .tank {
+  background: var(--leaf);
+  transform-origin: left;
+}
+
+.controls .left {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .controls button:is([data-key='slower'], [data-key='faster'])[aria-pressed='true'] {
   transform: translateY(3px);
   box-shadow: 0 1px 0 var(--ink);
-  filter: brightness(1.08);
+}
+
+.controls button.empty:is([data-key='slower'], [data-key='faster']) {
+  color: var(--ink-soft);
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: translateY(3px);
+}
+
+@media (max-width: 430px) {
+  .controls button:is([data-key='slower'], [data-key='faster']).labelled span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .controls:has([data-key='faster']) {
@@ -1913,34 +1951,105 @@ body:has(#coach:not([hidden])) .msg {
   margin-left: 0;
 }
 
-/* The speed gauge: slow to fast, with a tick at the road's own speed and a needle on it. */
-.pace {
+/*
+ * The clock: seconds down to the earliest possible arrival, beside the speed points. Sun while
+ * the points are full, paper once they start to fall, coral when they have become a penalty.
+ */
+.clock {
   position: absolute;
-  top: 17px;
+  top: 14px;
   right: 10px;
   z-index: 3;
-  width: 124px;
-  height: 14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 7px;
   border: 2.5px solid var(--ink);
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--sky) 0 47.8%, var(--paper) 47.8% 52%, var(--leaf) 52%);
+  background: var(--sun);
+  color: var(--ink);
   box-shadow: 0 2px 0 var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: background-color 120ms;
 }
 
-.pace[hidden] {
+.clock[hidden] {
   display: none;
 }
 
-.pace i {
-  position: absolute;
-  top: -6px;
-  left: var(--at, 48%);
-  width: 8px;
-  height: 22px;
-  margin-left: -4px;
+.clock svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.clock b {
+  min-width: 4ch;
+  text-align: right;
+}
+
+.clock span {
+  min-width: 4.5ch;
+  padding-left: 6px;
+  border-left: 2px solid rgb(23 19 43 / 0.35);
+  text-align: right;
+}
+
+.clock.late {
+  background: var(--paper);
+}
+
+.clock.losing {
+  background: var(--coral);
+}
+
+/* The status chips wrap beside the clock instead of running under it. */
+#app:has(.clock:not([hidden])) .stats {
+  right: 150px;
+}
+
+/* How long the drive took and what the clock made of it, under the score. */
+.result-time {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-time[hidden] {
+  display: none;
+}
+
+.result-time svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.result-time b {
+  padding: 2px 8px;
   border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--sun);
+  border-radius: 99px;
+  background: var(--leaf);
+}
+
+.result-time.losing b {
+  background: var(--coral);
 }
 
 .controls :is([data-key='left'], [data-key='right'], [data-key='remove']) {
@@ -2657,6 +2766,10 @@ button.icon[hidden] {
 .custom-count b {
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.custom-count.seconds {
+  grid-template-columns: minmax(0, 1fr) var(--tap) 4ch var(--tap);
 }
 
 .custom-editor button:disabled {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { PEDAL_SECONDS, clockWorth, roadPedals } from './clock.ts';
 import { CUSTOM_LIMITS, customLevel, customMaximum, customRequired, customTitle, isWreck, obstacleSpot, obstacleStart, parseCustomRun, parseCustomSpec, provesLevel, type CustomObstacle, type CustomSpec } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
@@ -108,6 +109,37 @@ void test('each obstacle changes the road smoothly and ends where it started', (
   assert.ok(obstacleSpeed('stopsign', 20) < -4);
   assert.ok(obstacleSpeed('ice', 130) > 2);
   assert.equal(obstacleSpeed('log', 25), 0);
+});
+
+void test('a level sets its own seconds of each pedal, and an older level gets them from its road', () => {
+  const parsed = parseCustomSpec({ ...SPEC, faster: 12, slower: 0 });
+  assert.ok(parsed.ok);
+  assert.deepEqual([parsed.spec.faster, parsed.spec.slower], [12, 0]);
+  const set = customLevel(parsed.spec).job;
+  assert.deepEqual([set.faster, set.slower], [12, 0]);
+  const old = parseCustomSpec(SPEC);
+  assert.ok(old.ok && !('faster' in old.spec) && !('slower' in old.spec));
+  const { job, route } = customLevel(SPEC);
+  assert.deepEqual({ faster: job.faster, slower: job.slower }, roadPedals(route.length));
+  for (const bad of [-1, PEDAL_SECONDS[1] + 1, 2.5, '5', null]) {
+    assert.equal(parseCustomSpec({ ...SPEC, faster: bad }).ok, false, `faster ${String(bad)}`);
+    assert.equal(parseCustomSpec({ ...SPEC, slower: bad }).ok, false, `slower ${String(bad)}`);
+  }
+});
+
+void test('the clock counts in a run but never proves a level on its own', () => {
+  const { job } = customLevel(SPEC);
+  const worth = clockWorth(job);
+  const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, mission: true };
+  const fast = parseCustomRun({ ...clean, points: customMaximum(job) + worth, time: worth }, job);
+  assert.ok(fast.ok);
+  assert.equal(fast.run.time, worth);
+  assert.equal(parseCustomRun({ ...clean, points: customMaximum(job) + worth + 1, time: worth }, job).ok, false);
+  assert.equal(parseCustomRun({ ...clean, points: 100, time: worth + 1 }, job).ok, false);
+  const need = Math.ceil(0.65 * customRequired(job));
+  assert.equal(provesLevel({ ...clean, points: need - 1 + worth, time: worth }, job), false, 'speed points are not load');
+  assert.equal(provesLevel({ ...clean, points: need - worth, time: -worth }, job), true, 'a slow careful run still proves it');
+  assert.equal(provesLevel({ ...clean, points: 0, time: -worth }, job), false);
 });
 
 void test('the player level has a slot of its own among the levels', () => {

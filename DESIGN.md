@@ -47,6 +47,9 @@ a sentence that isn't needed right now goes in a fold, a menu, an aria-label or 
 ## Lost flyer
 A lost animal gets a lost-pet flyer on the result card: copier paper in a palette colour, LOST in heavy condensed lettering, a black and white photocopied close-up with dots for shading, and the paper's colour as its one spot colour. It is taped up at a slight angle, with tear-off tabs and one already gone.
 
+## Pedals and clock
+Each pedal is its own tank: sky for Slower and leaf for Faster, draining towards the middle of the dock, with the seconds left on it. An empty pedal is plain paper and stays down. The clock is one sticker at the top right: sun while the speed points are full, paper once they fall, coral when they are a penalty.
+
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
 banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless

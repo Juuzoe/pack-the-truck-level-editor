@@ -2,7 +2,7 @@ import { parseCrashReport, type CrashReport, type DayCrash, type Leaderboard, ty
 import { dailyLevel } from '../../shared/daily.ts';
 import { JOBS, jobAt, totalPieces } from '../../shared/levels.ts';
 import { isReplay, type Replay } from '../../shared/replay.ts';
-import { maxPoints, pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score.ts';
+import { bestPoints, pointsFromRankScore, rankScore, type DeliveryResult } from '../../shared/score.ts';
 import { runPlace, runSpread, spreadOf, type RunTally, type Spread } from '../../shared/spread.ts';
 import { pack, unpack } from './packed.ts';
 import type { Store } from './store.ts';
@@ -232,14 +232,14 @@ async function readBoard(store: Store, keys: BoardKeys, level: number, username:
     const tallyKey = keys.runs ?? keys.bests;
     const tally: RunTally = tallyKey ? await store.hGetAll(tallyKey) : {};
     if (Object.keys(tally).length) {
-      spread = runSpread(tally, maxPoints(level));
+      spread = runSpread(tally, bestPoints(level));
       if (options.points !== undefined) run = runPlace(tally, options.points);
     } else {
       // A small board is all in its top already; a big one needs a longer read.
       const scored = players <= TOP ? top : await store.zTop(key, Math.min(players, SPREAD_SAMPLE));
       spread = spreadOf(
         scored.map((t) => pointsFromRankScore(t.score)),
-        maxPoints(level),
+        bestPoints(level),
         players
       );
     }

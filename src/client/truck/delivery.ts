@@ -90,7 +90,9 @@ import {
 import { lostFlyer } from './lost-flyer';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
-import { PACE, createRoad, nextPace, overheadsOf, routeLength, speedAt, throttleSide } from './road';
+import { LIGHT_AT, createDrive, planClock, type Light, type StopState } from './drive';
+import { createRoad, overheadsOf, routeLength, throttleSide, type Throttle } from './road';
+import { STEPS_PER_SECOND, clockPoints, pedalsOf } from '../../shared/clock';
 import { OBSTACLES } from '../../shared/obstacles';
 import { drawObstacles, type RoadView } from './obstacle-art';
 import {
@@ -192,11 +194,7 @@ export type Delivery = {
 };
 
 const STEP_MS = 1000 / 60;
-/** Where the traffic light's stop line is, in route units. */
-const LIGHT_AT = 1600;
 const LIGHT_CODES = { green: 0, amber: 1, red: 2 } as const;
-/** How long the truck stands at a stop while its pieces are unloaded, in steps. */
-const STOP_WAIT = 110;
 /** How long an unloaded piece takes to be carried off the back, in steps. */
 const HANDOVER = 45;
 /** A crash plays back at this fraction of its speed. */
@@ -312,14 +310,6 @@ type Fish = { x: number; y: number; phase: number; color: string };
 /** One passenger's verdict on the ride, out of five stars. */
 type Review = { who: string; stars: number; quote: string };
 type Drop = { x: number; y: number; vx: number; vy: number; life: number; color?: string };
-type Light = {
-  state: keyof typeof LIGHT_CODES;
-  since: number;
-  stoppedAt: number | null;
-  done: boolean;
-};
-/** The truck at a stop: before it, braking for it, standing while it is unloaded, then gone. */
-type StopState = { state: 'ahead' | 'braking' | 'unloading' | 'gone'; since: number };
 /** A little cloud of dust where something lands hard. */
 type Puff = {
   x: number;
@@ -394,8 +384,7 @@ export function createDelivery(
   let previousOmega = 0;
   let lastJolt = 0;
   let lastAx = 0;
-  /** On a level with a speed control: the multiple of the cruising speed, and what holds it. */
-  let pace = 1;
+  /** What is holding each pedal down: the button, an arrow key or both. */
   const held = { slower: new Set<string>(), faster: new Set<string>() };
   const spills: Spill[] = [];
   const drops: Drop[] = [];
@@ -420,8 +409,6 @@ export function createDelivery(
   /** The stops on the way, in the order the truck reaches them, and where it is with each. */
   const stops = job.stops ?? [];
   const stopStates: StopState[] = stops.map(() => ({ state: 'ahead', since: 0 }));
-  /** Set while the truck pulls away from a stop, until it is back at cruising speed. */
-  let pullingAway = false;
   /** Which stop a kind of piece is for, counted from 0, or -1 when it rides to the depot. */
   const stopIndexOf = (kind: string | undefined) => stops.findIndex((s) => s.pieces.includes(kind ?? ''));
   /** The stop a piece is for, if any. */
@@ -663,7 +650,6 @@ export function createDelivery(
   const countedChip = (done: number, of: number) => `Counted ${done} of ${of} ${of === 1 ? 'piece' : 'pieces'}`;
   function beginScoring(items: Body[]): void {
     releaseThrottle();
-    hud.paceGauge(null);
     st.sim = false;
     st.phase = 'tally';
     setEngine(null);
@@ -779,15 +765,14 @@ export function createDelivery(
   };
   /** What this delivery asks, in one sentence: the first thing a player reads on it. */
   const briefing = (): string =>
-    job.throttle
-      ? 'Hold Faster on the straights and Slower over the crests.'
-      : stops.length > 1
+    job.brief ??
+    (stops.length > 1
       ? `Pieces for ${stops[0]?.name ?? 'the first stop'} go in the blue strip.`
       : stops[0]
         ? `Pieces for ${stops[0].name} go in the blue strip.`
         : choosing
         ? 'Not everything fits. Choose what to take.'
-        : 'Pack everything inside the dashed lines.';
+        : 'Pack everything inside the dashed lines.');
   const replayGrip = () => ({
     pieces: ed.bodies.flatMap((b, i) => (meta(b).gripCoated ? [i] : [])),
     floor: floorGel.map((x) => (x - left) / f),
@@ -1173,8 +1158,8 @@ export function createDelivery(
     ]);
   }
   function holdThrottle(side: keyof typeof held, who: string, down: boolean): void {
-    if (down && (st.phase !== 'run' || !st.sim)) {
-      // Paused: the button must not look held when it does nothing.
+    if (down && (st.phase !== 'run' || !st.sim || drive.left[side] <= 0)) {
+      // Paused or used up: the button must not look held when it does nothing.
       controls.get(side)?.setAttribute('aria-pressed', 'false');
       return;
     }
@@ -1189,11 +1174,12 @@ export function createDelivery(
   function runControls(): void {
     hud.setPacking(false);
     controls = hud.setControls([
-      ...(job.throttle && !watching
-        ? (['slower', 'faster'] as const).map((side) => ({
+      ...(!watching
+        ? (['slower', 'faster'] as const).filter((side) => pedals[side] > 0).map((side) => ({
             key: side,
             label: cap(side),
             icon: side === 'slower' ? ICONS.slower : ICONS.faster,
+            meter: true,
             onClick: () => undefined,
             onHold: (down: boolean) => holdThrottle(side, 'button', down),
           }))
@@ -1548,7 +1534,7 @@ export function createDelivery(
     loadedAtStart = ed.bodies.filter(required).length;
     beginDrive();
     trip.wantBefore = true;
-    hud.say('Watch the bumps.');
+    hud.say(pedals.faster || pedals.slower ? 'Faster scores more, and Slower costs points.' : 'Watch the bumps.');
     update();
   }
 
@@ -1568,6 +1554,7 @@ export function createDelivery(
     addOverheads();
     st.sim = true;
     runControls();
+    showDrive();
   }
 
   function togglePause(): void {
@@ -1717,15 +1704,17 @@ export function createDelivery(
     const pieces = arrived.filter(required);
     const crate = arrived.find((b) => !required(b));
     const bonus = crate ? pointsFor(crate) : 0;
-    const points =
-      pieces.reduce((s, b) => s + pointsFor(b), 0) + unloadedPoints() + bonus;
+    const load = pieces.reduce((s, b) => s + pointsFor(b), 0) + unloadedPoints() + bonus;
+    // The clock adds to what the load earned or takes from it, down to zero at most.
+    const time = clockPoints(age, clock);
+    const points = Math.max(0, load + time);
     // Delivered means where it was going: the depot, or the stop on the way. A piece carried
     // past its stop, or left at the warehouse, is missed.
     const delivered = [...pieces.filter((b) => !meta(b).missed), ...unloaded.filter(required)];
     const pastStop = pieces.filter((b) => meta(b).missed).length;
     const stayed = total - loadedAtStart;
     const missed = pastStop + stayed;
-    const result: DeliveryResult = { level, delivered: delivered.length, broken, lost, points, bonus, losses: [...losses.values()], ...(missed ? { missed } : {}) };
+    const result: DeliveryResult = { level, delivered: delivered.length, broken, lost, points, bonus, losses: [...losses.values()], ...(missed ? { missed } : {}), ...(time ? { time } : {}) };
     // A player level keeps no best in this browser: its board is on the server.
     const previous = custom ? null : localBest(level);
     const improved = custom ? false : recordLocalBest(level, { points, delivered: delivered.length });
@@ -1783,11 +1772,12 @@ export function createDelivery(
               : passengers.filter((p) => p.shape !== 'bomb').every((p) => ofKind(p.id) === p.limit);
     const missionView = mission ? { done: missionDone, text: missionDone ? mission.done : mission.failed } : undefined;
     hud.say(`${title}. ${missionView ? `${missionView.text} ` : ''}${detail}`);
-    // Stars rate the required load only, so three are possible without the bonus crate. Where
+    // Stars rate the required load only, so three are possible without the bonus crate or the
+    // clock, and a slow careful run keeps them. Where
     // not everything fits, they rate it against what a well-chosen load scores.
     // A failed mission caps them at one.
     const starScale = job.par ?? requiredMaximum;
-    const share = (points - bonus) / Math.max(1, starScale);
+    const share = (load - bonus) / Math.max(1, starScale);
     const STAR_AT = [0.35, 0.65, 0.9];
     const earned = STAR_AT.filter((at) => share >= at).length;
     // A completed mission is worth at least one star; a failed one at most one.
@@ -1795,13 +1785,13 @@ export function createDelivery(
     wentWell = stars > 0 && (!mission || missionDone);
     playStars(stars);
     if (custom) {
-      const run: CustomRun = { delivered: delivered.length, broken, lost, missed, points, mission: !mission || missionDone };
+      const run: CustomRun = { delivered: delivered.length, broken, lost, missed, points, mission: !mission || missionDone, ...(time ? { time } : {}) };
       playerRun = { run, proven: provesLevel(run, job) };
     }
     // Say how far off the next star is, counted without the bonus as the stars are.
     // What was lost and broken is listed under the photos.
     const next = STAR_AT[earned];
-    const gap = next === undefined ? 0 : Math.max(1, Math.ceil(next * starScale) - (points - bonus));
+    const gap = next === undefined ? 0 : Math.max(1, Math.ceil(next * starScale) - (load - bonus));
     const starLine =
       next !== undefined && stars === earned
         ? ` ${['One star', 'A second star', 'A third star'][earned]} is ${gap} ${gap === 1 ? 'point' : 'points'} away.`
@@ -1830,8 +1820,9 @@ export function createDelivery(
         ...(missionView ? { mission: missionView } : {}),
         reviews: reviews(),
         // Where not everything fits, the whole load can't be had: the score is out of the par.
-        score: { points, max: job.par ?? maximum },
-        points: `${points} of ${job.par ?? maximum}`,
+        score: { points, max: (job.par ?? maximum) + clock.reward },
+        points: `${points} of ${(job.par ?? maximum) + clock.reward}`,
+        ...(clock.reward || clock.penalty ? { time: { seconds: age / STEPS_PER_SECOND, points: time } } : {}),
         best: String(Math.max(points, previous?.points ?? 0)),
         note: improved && previous ? 'That’s a new personal best.' : '',
         stats: localLines,
@@ -2653,93 +2644,42 @@ export function createDelivery(
 
   // ---------------------------------------------------------------- the road
 
-  /** The truck's speed for this step: cruising, braking for the red light, or pulling away. */
+  const pedals = pedalsOf(job);
+  const clock = planClock(job, road.profile);
+  const drive = createDrive({
+    route: road.profile,
+    f,
+    cabFront,
+    light,
+    stops,
+    stopStates,
+    pedals,
+    on: { say: (words) => announce(words), brake: () => playBrake(), unload: (stop) => unload(stop) },
+  });
+
+  /** The truck's speed for this step, with what the driver is holding. */
   function driveSpeed(): number {
-    // The truck pulls away gently, easing in and out over two and a half seconds: a sudden
-    // shove tipped tall stacks straight out of the open back before the first bump.
-    const t = Math.min(1, age / 150);
-    if (job.throttle) pace = nextPace(pace, held.faster.size && !held.slower.size ? 1 : held.slower.size && !held.faster.size ? -1 : 0);
-    if (job.throttle && !watching) hud.paceGauge((pace - PACE.slower) / (PACE.faster - PACE.slower));
-    const cruise = speedAt(travel / f, level) * pace * f * t * t * (3 - 2 * t);
-    const atStop = stopSpeed(cruise);
-    if (atStop !== null) return atStop;
-    if (!light) return cruise;
-    const toLine = LIGHT_AT * f - (travel + cabFront);
-    const set = (s: Light['state']) => {
-      light.state = s;
-      light.since = age;
-    };
-    if (light.state === 'green' && !light.done && toLine < 210 * f) {
-      set('amber');
-      announce('The light ahead is turning red.');
-    }
-    if (light.state === 'amber' && age - light.since > 24) {
-      set('red');
-      announce('The light turns red, and the truck brakes hard.');
-      playBrake();
-    }
-    if (light.state === 'red') {
-      if (speed <= 0.05 * f) {
-        light.stoppedAt ??= age;
-        if (age - light.stoppedAt > 100) {
-          set('green');
-          light.done = true;
-          announce('The light turns green, and the truck pulls away fast.');
-        }
-        return 0;
-      }
-      const need = (speed * speed) / (2 * Math.max(3 * f, toLine));
-      return Math.max(0, speed - clamp(need, 0.03 * f, 0.15 * f));
-    }
-    if (light.state === 'amber') return Math.max(0, speed - 0.02 * f);
-    if (light.done) return Math.min(cruise, speed + 0.075 * f);
-    return cruise;
+    const want: Throttle = held.faster.size && !held.slower.size ? 1 : held.slower.size && !held.faster.size ? -1 : 0;
+    const next = drive.next(age, travel, speed, want);
+    showDrive();
+    return next;
   }
 
-  /**
-   * The truck's speed around the stop on the way, or null away from it. It brakes in good time,
-   * as a driver pulling in does (not hard, as for the red light), stands while the pieces for
-   * the stop are unloaded, then pulls away gently.
-   */
-  function stopSpeed(cruise: number): number | null {
-    // The next stop the truck has not left yet.
-    const i = stopStates.findIndex((s) => s.state !== 'gone');
-    const stop = stops[i];
-    const at = stopStates[i];
-    if (stop && at) {
-      const toLine = stop.at * f - (travel + cabFront);
-      if (at.state === 'ahead' && toLine <= 260 * f) {
-        at.state = 'braking';
-        at.since = age;
-        pullingAway = false;
-        announce(`The truck is pulling in at ${stop.name}.`);
-      }
-      if (at.state === 'braking') {
-        if (speed <= 0.05 * f) {
-          at.state = 'unloading';
-          at.since = age;
-          unload(stop);
-          return 0;
-        }
-        const need = (speed * speed) / (2 * Math.max(3 * f, toLine));
-        return Math.max(0, speed - clamp(need, 0.02 * f, 0.09 * f));
-      }
-      if (at.state === 'unloading') {
-        if (age - at.since < STOP_WAIT) return 0;
-        at.state = 'gone';
-        at.since = age;
-        pullingAway = true;
-        announce(`The truck sets off for ${stops[i + 1]?.name ?? 'the depot'}.`);
+  /** The clock and what is left in each pedal. A pedal that runs out lets go by itself. */
+  function showDrive(): void {
+    if (watching) return;
+    if (clock.reward || clock.penalty) hud.clock({ seconds: (clock.earliest - age) / STEPS_PER_SECOND, points: clockPoints(age, clock) });
+    for (const side of ['slower', 'faster'] as const) {
+      const b = controls.get(side);
+      if (!b) continue;
+      const left = drive.left[side];
+      hud.pedal(b, left / (pedals[side] * STEPS_PER_SECOND), Math.ceil(left / STEPS_PER_SECOND));
+      if (left <= 0 && held[side].size) {
+        held[side].clear();
+        b.setAttribute('aria-pressed', 'false');
+        announce(`${cap(side)} has run out.`);
       }
     }
-    // Pulling away, until it is back at cruising speed: from then on the road sets the speed
-    // again (and a red light can stop the truck).
-    if (!pullingAway) return null;
-    if (speed >= cruise - 0.01 * f) {
-      pullingAway = false;
-      return null;
-    }
-    return Math.min(cruise, speed + 0.03 * f);
   }
 
   /**
@@ -3852,7 +3792,7 @@ export function createDelivery(
     },
     throttleKey(k, down) {
       const side = throttleSide(k);
-      if (!side || !job.throttle || watching || (down && (st.phase !== 'run' || !st.sim))) return false;
+      if (!side || !pedals[side] || watching || (down && (st.phase !== 'run' || !st.sim))) return false;
       holdThrottle(side, k, down);
       return st.phase === 'run';
     },

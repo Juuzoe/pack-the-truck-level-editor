@@ -190,7 +190,7 @@ export function reset(): void {
   showInventory(true);
   setControls([]);
   hideResult();
-  paceGauge(null);
+  clock(null);
   say('');
 }
 
@@ -229,6 +229,8 @@ export type Control = {
   icon?: string;
   /** A button to hold down: called with true on press and false on release. */
   onHold?: (down: boolean) => void;
+  /** A pedal: the button is its own tank, which empties as it is held. See `pedal`. */
+  meter?: boolean;
   /** Lives in the header's menu rather than the dock. */
   menu?: boolean;
 };
@@ -241,7 +243,7 @@ export function makeButton(c: Control): HTMLButtonElement {
   if (c.icon) {
     b.className = 'icon labelled';
     b.setAttribute('aria-label', c.label);
-    b.innerHTML = `${c.icon}<span>${c.label}</span>`;
+    b.innerHTML = `${c.meter ? '<i class="tank" aria-hidden="true"></i>' : ''}${c.icon}<span>${c.label}</span>${c.meter ? '<b class="left" aria-hidden="true"></b>' : ''}`;
   } else {
     b.textContent = c.label;
   }
@@ -286,19 +288,47 @@ export function setControls(controls: Control[]): Map<string, HTMLButtonElement>
   return buttons;
 }
 
-let paceShown = -1;
+/** Points with their sign, using a true minus: +180, 0 or −40. */
+const signed = (points: number) => (points > 0 ? `+${points}` : points < 0 ? `−${-points}` : '0');
+
+let clockShown = '';
 
 /**
- * The speed gauge on a level with a speed control, from 0 (slowest) to 1 (fastest), or null to
- * put it away. Called every frame, so it only touches the page when the needle moves.
+ * The clock on the road: seconds down to the earliest possible arrival, then the seconds past it,
+ * beside the speed points the truck would get if it arrived now. Called every step, so it only
+ * touches the page when something it shows has changed.
  */
-export function paceGauge(at: number | null): void {
-  const percent = at === null ? -1 : Math.round(at * 100);
-  if (percent === paceShown) return;
-  paceShown = percent;
-  const gauge = el('pace');
-  gauge.hidden = percent < 0;
-  if (percent >= 0) gauge.style.setProperty('--at', `${percent}%`);
+export function clock(view: { seconds: number; points: number } | null): void {
+  const node = el('clock');
+  if (!view) {
+    node.hidden = true;
+    clockShown = '';
+    return;
+  }
+  const late = view.seconds < 0;
+  const tenths = Math.round(Math.abs(view.seconds) * 10);
+  const shown = `${late}:${tenths}:${view.points}`;
+  if (shown === clockShown) return;
+  clockShown = shown;
+  node.hidden = false;
+  el('clock-time').textContent = `${late ? '+' : ''}${(tenths / 10).toFixed(1)}`;
+  el('clock-points').textContent = signed(view.points);
+  node.classList.toggle('late', late);
+  node.classList.toggle('losing', view.points < 0);
+}
+
+/** How full a pedal's tank is, from 0 to 1, and the whole seconds left in it. */
+export function pedal(b: HTMLElement, share: number, seconds: number): void {
+  const fill = (Math.round(share * 200) / 200).toFixed(3);
+  if (b.style.getPropertyValue('--fill') !== fill) b.style.setProperty('--fill', fill);
+  const left = b.querySelector('.left');
+  const text = `${seconds}s`;
+  if (left && left.textContent !== text) left.textContent = text;
+  const empty = seconds <= 0;
+  if (b.classList.contains('empty') === empty) return;
+  b.classList.toggle('empty', empty);
+  if (empty) b.setAttribute('aria-disabled', 'true');
+  else b.removeAttribute('aria-disabled');
 }
 
 /** Changes a button's words, keeping its icon. */
@@ -426,6 +456,8 @@ export type ResultView = {
   reviews?: { who: string; stars: number; quote: string }[];
   /** The score as numbers, so it can count up. `points` is used when this is missing. */
   score?: { points: number; max: number };
+  /** How long the drive took, and what the clock added or took away. */
+  time?: { seconds: number; points: number };
   /** What this run earned for the garage: "New paint for your truck: Sky blue." */
   unlock?: string;
 };
@@ -472,6 +504,13 @@ export function showResult(view: ResultView): void {
     const n = view.stars;
     stars.setAttribute('aria-label', `${n} of 3 stars`);
     stars.querySelectorAll('svg').forEach((s, i) => s.classList.toggle('on', i < n));
+  }
+  const time = el('result-time');
+  time.hidden = !view.time;
+  time.classList.toggle('losing', (view.time?.points ?? 0) < 0);
+  if (view.time) {
+    el('result-time-taken').textContent = `${view.time.seconds.toFixed(1)}s`;
+    el('result-time-points').textContent = signed(view.time.points);
   }
   const mission = el('result-mission');
   mission.hidden = !view.mission;

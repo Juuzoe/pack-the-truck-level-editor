@@ -101,8 +101,10 @@ function routeSigns(level: number) {
   return [...route.hills.filter(h => Math.abs(h[2]) > 10).map(h => ({ at: h[0], label: h[2] > 0 ? 'HILL' : 'DIP' })),
     ...route.ripples.map(r => ({ at: r[0], label: 'BUMPS' })), ...route.slow.map(at => ({ at, label: 'SLOW' }))].sort((a, b) => a.at - b.at);
 }
-export function speedAt(distance: number, level = 0): number {
-  const route = routeAt(level);
+export const speedAt = (distance: number, level = 0): number => profileSpeed(routeAt(level), distance);
+
+/** The road's own cruising speed at a distance along it. */
+export function profileSpeed(route: RouteProfile, distance: number): number {
   const speed = route.slow.reduce((speed, at) => speed - 1.8 * Math.exp(-(((distance - at) / 100) ** 2)), 4.8);
   if (!route.obstacles?.length) return speed;
   // A stop sign brakes almost to a stop, never quite: the truck always gets going again.

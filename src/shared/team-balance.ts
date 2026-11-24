@@ -3,7 +3,7 @@ import type { ItemSettings } from './items.ts';
 import type { GripSettings } from './specials.ts';
 
 export type PieceBalance = { limit: number; scale: number };
-export type LevelBalance = { name?: string; w?: number; h?: number; roof?: boolean; light?: boolean; glue?: number; pieces?: Record<string, PieceBalance> };
+export type LevelBalance = { name?: string; w?: number; h?: number; roof?: boolean; light?: boolean; glue?: number; faster?: number; slower?: number; pieces?: Record<string, PieceBalance> };
 export type TeamBalance = { version: 1; items: Record<string, Partial<ItemSettings>>; levels: Record<string, LevelBalance>; glue: Partial<GripSettings> };
 export const ITEM_RANGES = {
   weight: [0.001, 200], score: [0, 100000], size: [0.1, 4], maxHealth: [1, 10000], resistance: [0.05, 100],
@@ -37,15 +37,15 @@ export function parseTeamBalance(input: unknown): TeamBalance {
     out.items[id] = item;
   }
   for (const [id, raw] of Object.entries(input.levels)) {
-    if (!/^(0|[1-9][0-9]{0,2})$/.test(id) || !isRecord(raw) || !keysOnly(raw, ['name', 'w', 'h', 'roof', 'light', 'glue', 'pieces'])) throw new Error('A delivery setting is invalid.');
+    if (!/^(0|[1-9][0-9]{0,2})$/.test(id) || !isRecord(raw) || !keysOnly(raw, ['name', 'w', 'h', 'roof', 'light', 'glue', 'faster', 'slower', 'pieces'])) throw new Error('A delivery setting is invalid.');
     const level: LevelBalance = {};
     if (raw.name !== undefined) {
       if (typeof raw.name !== 'string' || raw.name.trim().length < 1 || raw.name.length > 80) throw new Error('A delivery needs a short name.');
       level.name = raw.name.trim();
     }
-    for (const [key, min, max] of [['w', 100, 800], ['h', 80, 450], ['glue', 0, 10]] as const) {
+    for (const [key, min, max] of [['w', 100, 800], ['h', 80, 450], ['glue', 0, 10], ['faster', 0, 60], ['slower', 0, 60]] as const) {
       if (raw[key] === undefined) continue;
-      if (!between(raw[key], min, max) || key === 'glue' && !Number.isInteger(raw[key])) throw new Error('A truck setting is outside its allowed range.');
+      if (!between(raw[key], min, max) || (key === 'glue' || key === 'faster' || key === 'slower') && !Number.isInteger(raw[key])) throw new Error('A truck setting is outside its allowed range.');
       level[key] = raw[key];
     }
     for (const key of ['roof', 'light'] as const) {

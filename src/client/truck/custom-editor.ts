@@ -1,6 +1,8 @@
 import { ANIMAL_KINDS, CARGO_KINDS, CUSTOM_LIMITS, PLACES, ROAD_PARTS, customLevel, customMaximum, customTitle, parseCustomSpec, type CustomSpec, type RoadPart } from '../../shared/custom';
 import { ITEM_CATALOG } from '../../shared/items';
+import { PEDAL_SECONDS, STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
+import { planClock } from './drive';
 import { playDraft, readDraft, saveDraft } from './custom-play';
 import { createRoadMap } from './road-map';
 
@@ -95,8 +97,10 @@ export function openCustomEditor(go: (level: number) => void): void {
   const check = (): void => {
     const checked = parseCustomSpec(draft);
     if (checked.ok) {
-      const { job } = customLevel(checked.spec);
-      summary.textContent = `${customTitle(checked.spec)}. ${cap(describeJob(job))}, worth up to ${customMaximum(job)} points.`;
+      const { job, route } = customLevel(checked.spec);
+      const clock = planClock(job, route);
+      const best = (clock.earliest / STEPS_PER_SECOND).toFixed(1);
+      summary.textContent = `${customTitle(checked.spec)}. ${cap(describeJob(job))}, worth up to ${customMaximum(job) + clock.reward} points. The earliest it can arrive is ${best} seconds.`;
       error.textContent = '';
     } else {
       summary.textContent = '';
@@ -265,6 +269,36 @@ export function openCustomEditor(go: (level: number) => void): void {
       render();
     };
     body.append(section(`Stops, up to ${CUSTOM_LIMITS.stops}`, stops, add));
+
+    // ---- The pedals: how many seconds of each the driver gets on this level.
+    const given = customLevel(draft).job;
+    const pedals = make('div', '', 'custom-cargo');
+    for (const side of ['faster', 'slower'] as const) {
+      const word = cap(side);
+      const value = draft[side] ?? given[side] ?? 0;
+      const row = make('div', '', 'custom-count seconds');
+      const change = (by: number) => {
+        draft[side] = Math.max(PEDAL_SECONDS[0], Math.min(PEDAL_SECONDS[1], value + by));
+        render();
+      };
+      const less = make('button', '−');
+      less.type = 'button';
+      less.disabled = value <= PEDAL_SECONDS[0];
+      less.dataset.at = `less-${side}`;
+      less.setAttribute('aria-label', `One second less of ${word}`);
+      less.onclick = () => change(-1);
+      const more = make('button', '+');
+      more.type = 'button';
+      more.disabled = value >= PEDAL_SECONDS[1];
+      more.dataset.at = `more-${side}`;
+      more.setAttribute('aria-label', `One second more of ${word}`);
+      more.onclick = () => change(1);
+      const number = make('b', `${value}s`);
+      number.setAttribute('aria-label', `${value} ${value === 1 ? 'second' : 'seconds'} of ${word}`);
+      row.append(make('span', word, 'custom-name'), less, number, more);
+      pedals.append(row);
+    }
+    body.append(section('Speed pedals', pedals));
 
     check();
     if (focused) body.querySelector<HTMLElement>(`[data-at="${focused}"]`)?.focus({ preventScroll: true });

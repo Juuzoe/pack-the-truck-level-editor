@@ -27,7 +27,15 @@ Six hard deliveries, each with a truck bed and a road built for its load. Auto-p
 - **Hot potato.** Carry an impact bomb over a washboard road and hand it over.
 - **Zoo break.** Give each animal a bay of its own before they start on each other.
 - **Auction on the pass.** More lots than fit, on a mountain road. Save the mirrors and choose the rest.
-- **Melting point.** The speed control. Hold Faster or Slower (or the arrow keys) to change the truck's pace between 0.45 and 1.6 times the road's speed. It never stops, and it drifts back to cruising when you let go. Dawdle and the ice melts, rush the crests and the load takes off.
+- **Melting point.** Built around the pedals, with far more Slower than any other level. Dawdle and the ice melts, rush the crests and the load takes off.
+
+## Pedals and the clock
+
+Every delivery has a Faster and a Slower pedal, held with a thumb or the arrow keys, that take the truck between 0.45 and 1.6 times the road's speed. It never stops, and it drifts back to cruising when you let go. Each level gives a set number of seconds of each. A pedal is its own fuel gauge: its colour drains while it is held, it shows the seconds left, and when it is empty it pops up and does nothing. It spends nothing while the truck is braking, standing at a stop or waiting at a red light.
+
+The clock counts down from the earliest time the truck can arrive on that level, worked out by driving the real speed rules with Faster held. Until it reaches zero the speed points stay full, a quarter of what the load is worth. After that they fall, past zero at the time of a run with no pedals, and into a penalty that grows faster the later the truck gets, as far as minus a quarter of the load. The score never goes below zero. Stars and missions count the load only, so a slow, careful run keeps its stars and just scores less on the leaderboard.
+
+The seconds per level are in `PEDALS` in `src/shared/levels.ts`. The level editor has a stepper for each pedal, and "Items and levels" can change them on any built-in level. The rules are in `src/shared/clock.ts` and `src/client/truck/drive.ts`.
 
 ## New levels
 
@@ -50,9 +58,9 @@ The second tab holds levels built around one idea and played through by hand unt
 
 The third tab holds deliveries built by players, and the home screen has a link straight to it. Every one is labelled as such: the header reads "Player level by u/name" (or "Your level, not published yet" on a test drive), and the list signs each with its author.
 
-**Build a level** opens the editor. The player picks everything from lists: the truck's length and height, a roof, glue, how many of each of 18 kinds of cargo, any of the eight animals, up to three stops (a place, what is unloaded there, and after which part of the road), and two to six parts of road (flat, hill, mountain, valley, bumps, washboard). Nothing is free text, so a published level carries no words of its author's own; its name is made from its stops ("Post office and vet run"). The draft is kept in the browser.
+**Build a level** opens the editor. The player picks everything from lists: the truck's length and height, a roof, glue, how many of each of 18 kinds of cargo, any of the eight animals, up to three stops (a place, what is unloaded there, and after which part of the road), two to six parts of road (flat, hill, mountain, valley, bumps, washboard), and up to 60 seconds of each speed pedal. Nothing is free text, so a published level carries no words of its author's own; its name is made from its stops ("Post office and vet run"). The draft is kept in the browser.
 
-**Obstacles** go on the road map in the editor: a side view of the whole road, in close-up (it scrolls) or fitted to the width. The player picks one of 20 obstacles and taps the road to put it there, or taps one to select, move or remove it; with the keyboard, the arrow keys move a marker or the selected obstacle, Enter puts one down, `[` and `]` select, and Delete removes. A road takes up to 40, and nothing stops ten in a row, but the level still has to be finished with two stars before it can be published. The drive stays hands-off, so each obstacle acts on the truck or the load by itself:
+**Obstacles** go on the road map in the editor: a side view of the whole road, in close-up (it scrolls) or fitted to the width. The player picks one of 20 obstacles and taps the road to put it there, or taps one to select, move or remove it; with the keyboard, the arrow keys move a marker or the selected obstacle, Enter puts one down, `[` and `]` select, and Delete removes. A road takes up to 40, and nothing stops ten in a row, but the level still has to be finished with two stars before it can be published. Each obstacle acts on the truck or the load by itself:
 
 - The shape of the road: speed bump, pothole, log, rock, railway crossing, cattle grid, tree roots, kerb, steps, ditch, ramp (the truck takes off) and humpback bridge.
 - The truck's speed: a stop sign brakes it almost to a stop, mud and roadworks slow it down, ice speeds it up.

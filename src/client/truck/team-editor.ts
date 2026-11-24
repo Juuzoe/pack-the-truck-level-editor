@@ -42,7 +42,7 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
     const job = applyLevelBalance(base, patch, index);
     const name = document.createElement('input'); name.type = 'text'; name.required = true; name.maxLength = 80; name.value = job.name;
     name.oninput = () => { draftLevel().name = name.value; };
-    body.append(label('Delivery name', name), number('Truck bed length', job.w, 100, 800, '1', v => { draftLevel().w = v; }), number('Truck bed height', job.h, 80, 450, '1', v => { draftLevel().h = v; }), number('Glue applications', job.glue ?? 0, 0, 10, '1', v => { draftLevel().glue = v; }));
+    body.append(label('Delivery name', name), number('Truck bed length', job.w, 100, 800, '1', v => { draftLevel().w = v; }), number('Truck bed height', job.h, 80, 450, '1', v => { draftLevel().h = v; }), number('Glue applications', job.glue ?? 0, 0, 10, '1', v => { draftLevel().glue = v; }), number('Seconds of Faster', job.faster ?? 0, 0, 60, '1', v => { draftLevel().faster = v; }), number('Seconds of Slower', job.slower ?? 0, 0, 60, '1', v => { draftLevel().slower = v; }));
     for (const [key, text] of [['roof', 'Roof over the truck'], ['light', 'Traffic light on the route']] as const) {
       const input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!job[key]; input.onchange = () => { draftLevel()[key] = input.checked; }; body.append(label(text, input));
     }

@@ -57,7 +57,11 @@
         <div id="game-container"></div>
         <div id="route-bar" class="route-bar" role="progressbar" aria-label="Route" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i></i></div>
         <div id="stats" class="stats" role="group" aria-label="Delivery status"></div>
-        <div id="pace" class="pace" aria-hidden="true" hidden><i></i></div>
+        <div id="clock" class="clock" role="timer" aria-label="Time and speed points" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" /><path d="M12 14V10M9.5 3h5M12 3v3.5" /></svg>
+          <b id="clock-time"></b>
+          <span id="clock-points"></span>
+        </div>
         <p id="msg" class="msg" role="status" aria-live="polite"></p>
         <p class="keys-tip" aria-hidden="true">Enter places the chosen piece. The arrow keys move it, Q and R turn it, and Escape cancels.</p>
         <section id="result" class="result" aria-labelledby="result-title" hidden>
@@ -72,6 +76,11 @@
             <div><dt>Score</dt><dd id="result-points"></dd></div>
             <div id="result-second" class="place-cell" aria-live="polite" aria-atomic="true"><dt id="result-second-label">Your best</dt><dd id="result-best"></dd></div>
           </dl>
+          <p id="result-time" class="result-time" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" /><path d="M12 14V10M9.5 3h5M12 3v3.5" /></svg>
+            <span id="result-time-taken"></span>
+            <b id="result-time-points"></b>
+          </p>
           <p id="result-note" class="note"></p>
           <div id="result-unlock" class="unlock" hidden>
             <p id="result-unlock-text"></p>
@@ -147,7 +156,7 @@
       <div id="board-body" class="board-body" aria-live="polite"></div>
       <p class="muted">
         Delivered pieces score by size and remaining condition. Most deliveries also have an optional bonus piece worth
-        up to 150 points. Ties go to whoever got there first.
+        up to 150 points. Arriving sooner scores more, and arriving late costs points. Ties go to whoever got there first.
       </p>
     </dialog>
 

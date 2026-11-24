@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { isLeaderboard } from './api.ts';
 import { CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
-import { maxPoints, parseResult, piecePoints, pointsFromRankScore, rankScore } from './score.ts';
+import { clockWorth } from './clock.ts';
+import { bestPoints, maxPoints, parseResult, piecePoints, pointsFromRankScore, rankScore } from './score.ts';
 
 const baseJobAt = (index: number) => ORIGINAL_JOBS[levelIndex(index)]!;
 
@@ -142,6 +143,24 @@ void test('impossible results are rejected under the currently committed balance
     { level: 0, delivered: total, broken: 0, lost: 0, points: 0, bonus: 1 },
   ];
   for (const input of bad) assert.equal(parseResult(input).ok, false, JSON.stringify(input));
+});
+
+void test('the clock can add to a score or take from it, within what it is worth', () => {
+  const job = jobAt(0);
+  const worth = clockWorth(job);
+  const whole = { level: 0, delivered: totalPieces(job), broken: 0, lost: 0, bonus: 0 };
+  const load = maxPoints(0) - itemBasePoints(bonusOf(job));
+  assert.equal(bestPoints(0), maxPoints(0) + worth);
+  assert.equal(parseResult({ ...whole, points: load + worth, time: worth }).ok, true);
+  assert.equal(parseResult({ ...whole, points: load - worth, time: -worth }).ok, true);
+  assert.equal(parseResult({ ...whole, points: load + worth + 1, time: worth }).ok, false, 'more than the load and the clock');
+  assert.equal(parseResult({ ...whole, points: load + worth + 1, time: worth + 1 }).ok, false, 'more than the clock is worth');
+  assert.equal(parseResult({ ...whole, points: 10, time: 1.5 }).ok, false);
+  assert.equal(parseResult({ ...whole, points: 10, time: '5' }).ok, false);
+  assert.equal(parseResult({ ...whole, points: 5, time: 10 }).ok, false, 'the clock gave more than the total');
+  // A penalty bigger than what the load earned stops the score at zero.
+  const wreck = { level: 0, delivered: 0, broken: 0, lost: totalPieces(job), bonus: 0 };
+  assert.equal(parseResult({ ...wreck, points: 0, time: -worth }).ok, true);
 });
 
 void test('piece points are clamped to 0-100', () => {

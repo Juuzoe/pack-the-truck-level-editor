@@ -5,10 +5,10 @@ import { JOBS, ORIGINAL_JOBS, applyLevelBalance, bonusOf, getPreviewLevels, jobA
 
 const empty = () => ({ version: 1, items: {}, levels: {}, glue: {} });
 void test('balance downloads reject invalid numbers, switches, unknown fields and fractional cargo counts', () => {
-  for (const input of [null, [], { ...empty(), version: 2 }, { ...empty(), items: { carton: { weight: Infinity } } }, { ...empty(), items: { carton: { bounce: 2 } } }, { ...empty(), items: { carton: { invulnerable: 'yes' } } }, { ...empty(), items: { carton: { typo: 2 } } }, { ...empty(), levels: { 0: { pieces: { carton: { limit: 1.5, scale: 1 } } } } }, { ...empty(), levels: { 0: { w: 0 } } }, { ...empty(), glue: { applications: 2.5 } }]) assert.throws(() => parseTeamBalance(input));
+  for (const input of [null, [], { ...empty(), version: 2 }, { ...empty(), items: { carton: { weight: Infinity } } }, { ...empty(), items: { carton: { bounce: 2 } } }, { ...empty(), items: { carton: { invulnerable: 'yes' } } }, { ...empty(), items: { carton: { typo: 2 } } }, { ...empty(), levels: { 0: { pieces: { carton: { limit: 1.5, scale: 1 } } } } }, { ...empty(), levels: { 0: { w: 0 } } }, { ...empty(), levels: { 0: { faster: 61 } } }, { ...empty(), levels: { 0: { slower: 1.5 } } }, { ...empty(), glue: { applications: 2.5 } }]) assert.throws(() => parseTeamBalance(input));
 });
 void test('valid item, truck and glue changes round-trip as JSON data', () => {
-  const input = { ...empty(), items: { carton: { weight: 2, invulnerable: true } }, levels: { 0: { w: 260, pieces: { carton: { limit: 4, scale: 0.6 } } } }, glue: { applications: 2 } };
+  const input = { ...empty(), items: { carton: { weight: 2, invulnerable: true } }, levels: { 0: { w: 260, faster: 9, slower: 0, pieces: { carton: { limit: 4, scale: 0.6 } } } }, glue: { applications: 2 } };
   assert.deepEqual(parseTeamBalance(JSON.parse(JSON.stringify(input))), input);
 });
 void test('a level edit changes cargo and passengers without mutating the original or its bonus index', () => {

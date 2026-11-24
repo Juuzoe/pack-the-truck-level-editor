@@ -72,8 +72,11 @@ export type Job = {
   heat?: boolean;
   /** The bed's own fixtures, in place of the ones a level gets from its number. */
   layout?: readonly Fixture[];
-  /** The driver can hold the truck slower or faster than the road's cruising speed. */
-  throttle?: boolean;
+  /** How many seconds of the Faster and Slower pedals the driver gets. Zero hides a pedal. */
+  faster?: number;
+  slower?: number;
+  /** The first sentence on the packing screen, in place of the usual one. */
+  brief?: string;
   cargo: CargoDef[];
 };
 
@@ -157,7 +160,7 @@ export const PET_NAMES: Readonly<Record<string, string>> = {
 /** Extra points for delivering the optional bonus crate in one piece. */
 export const BONUS_POINTS = 150;
 
-export const ORIGINAL_JOBS: readonly Job[] = [
+const BASE_JOBS: readonly Job[] = [
   {
     name: 'Rabbit relocation',
     w: 195,
@@ -710,7 +713,7 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     w: 290,
     h: 150,
     heat: true,
-    throttle: true,
+    brief: 'Hold Faster on the straights and Slower over the crests.',
     layout: [
       { kind: 'grip', x: 230, y: 2, w: 110, h: 4 },
       { kind: 'divider', x: 170, y: 20, w: 8, h: 40 },
@@ -728,6 +731,58 @@ export const ORIGINAL_JOBS: readonly Job[] = [
     cargo: [{ ...item('ice', 'ice', 'Ice cubes', 'ice cube', 5, 0.58, 0.18), worth: 200 }, mediums(2, 0.7), suitcases(2, 0.62), cartons(2, 0.5), furniture('rug', 1, 0.7)],
   },
 ];
+
+/**
+ * Each delivery's seconds of Faster and Slower, in level order. Smooth roads get more Faster and
+ * rough ones more Slower. "Items and levels" and the team balance can change them.
+ */
+const PEDALS: readonly (readonly [faster: number, slower: number])[] = [
+  [5, 3], // Classic deliveries
+  [5, 3],
+  [4, 3],
+  [4, 3],
+  [5, 3],
+  [5, 3],
+  [5, 3],
+  [4, 4],
+  [4, 3],
+  [4, 3],
+  [3, 5],
+  [4, 4],
+  [4, 4],
+  [4, 3],
+  [4, 4],
+  [4, 4],
+  [4, 4],
+  [4, 4],
+  [4, 4],
+  [4, 4],
+  [4, 4],
+  [4, 3],
+  [3, 4],
+  [6, 5], // New levels
+  [5, 6],
+  [6, 5],
+  [6, 5],
+  [6, 5],
+  [6, 5],
+  [6, 6],
+  [6, 6],
+  [4, 8],
+  [8, 7],
+  [8, 6], // Normal levels
+  [9, 7], // Maksym's levels
+  [7, 5],
+  [6, 7],
+  [6, 6],
+  [7, 6],
+  [8, 27], // Melting point needs Slower over all three runs of crests
+];
+
+export const ORIGINAL_JOBS: readonly Job[] = BASE_JOBS.map((job, level) => {
+  const [faster, slower] = PEDALS[level] ?? [0, 0];
+  return { ...job, faster, slower };
+});
 
 /**
  * The classic deliveries: the daily rotation and the first set in the game. After them come

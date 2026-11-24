@@ -115,7 +115,7 @@ const STEPS: Step[] = [
     id: 'drive',
     anchor: () => [...document.querySelectorAll('#stats .stat')].find((chip) => chip.textContent?.startsWith('Lost')) ?? byId('stats'),
     side: 'bottom-start',
-    say: () => 'Keep an eye on the open back. Lost counts what falls out, and Broken counts what breaks.',
+    say: () => 'Hold Faster to score more, or Slower to protect the load. Lost counts what falls out, and Broken counts what breaks.',
     shows: (v) => v.phase === 'run' && performance.now() - runSince < DRIVE_TIP_MS,
     over: (v) => v.phase === 'tally' || v.phase === 'result',
   },
