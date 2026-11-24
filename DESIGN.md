@@ -48,7 +48,7 @@ a sentence that isn't needed right now goes in a fold, a menu, an aria-label or 
 A lost animal gets a lost-pet flyer on the result card: copier paper in a palette colour, LOST in heavy condensed lettering, a black and white photocopied close-up with dots for shading, and the paper's colour as its one spot colour. It is taped up at a slight angle, with tear-off tabs and one already gone.
 
 ## Pedals and clock
-Each pedal is its own tank: sky for Slower and leaf for Faster, draining towards the middle of the dock, with the seconds left on it. An empty pedal is plain paper and stays down. The clock is one sticker at the top right: sun while the speed points are full, paper once they fall, coral when they are a penalty.
+Each pedal is its own tank: sky for Slower and leaf for Faster, draining towards the middle of the dock, with the seconds left on it. Where there is a keyboard it carries its key, A or D, as a small paper keycap, and a pedal held by its key sinks like one held by a finger. An empty pedal is plain paper and stays down. The clock is one sticker at the top right: sun while the speed points are full, paper once they fall, coral when they are a penalty.
 
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
@@ -60,3 +60,4 @@ banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless
 3. SIGNATURE ASSET: ink outline with a solid offset shadow, on the title letters, the docket and the button.
 4. THE DECISION COMPETITORS WOULD NOT MAKE: the home screen is the game's own world, not a dark page with a screenshot.
 5. NAMED EXCEPTION: the docket for today's load is the only element set at an angle (-2deg), slapped on like a sticker.
+6. THE DOCKET: a tear-off calendar sheet with the day, the job's name, the streak as a flame sticker (a tick once today's is done), one sun button for today's truck, and two paper buttons under it, Tutorial with Sam's face and Levels. No other words on the screen but the title.

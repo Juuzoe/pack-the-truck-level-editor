@@ -135,8 +135,8 @@ void test('the speed control eases to its limits, returns to cruise and never st
   assert.ok(nextPace(PACE.cruise, 1) < PACE.faster);
 });
 
-void test('the arrow keys hold the speed control and other keys do not', () => {
-  for (const key of ['ArrowUp', 'ArrowRight']) assert.equal(throttleSide(key), 'faster');
-  for (const key of ['ArrowDown', 'ArrowLeft']) assert.equal(throttleSide(key), 'slower');
-  for (const key of ['Enter', ' ', 'r', 'w']) assert.equal(throttleSide(key), null);
+void test('D, A and the arrow keys hold the speed control and other keys do not', () => {
+  for (const key of ['d', 'D', 'ArrowUp', 'ArrowRight']) assert.equal(throttleSide(key), 'faster');
+  for (const key of ['a', 'A', 'ArrowDown', 'ArrowLeft']) assert.equal(throttleSide(key), 'slower');
+  for (const key of ['Enter', ' ', 'r', 'w', 's']) assert.equal(throttleSide(key), null);
 });

@@ -453,14 +453,14 @@ export function createDelivery(
   /** The cab's front bumper, relative to the truck's centre. */
   const cabFront = right + 110 * f - ox;
   /**
-   * The truck and the room above its bed: from the open back's label to the driver, and from
-   * above the load limit (or the cab, on a low bed) down to the road under the wheels. Room
-   * enough to lift a piece by keyboard (40 above the bed) stays in view.
+   * The truck and the room above its bed: from the open back's label to the front bumper, so the
+   * whole truck shows, and from above the load limit (or the cab, on a low bed) down to the road
+   * under the wheels. Room enough to lift a piece by keyboard (40 above the bed) stays in view.
    */
   const frame: Bounds = {
     x0: Math.min(left - 18 * f, left - 4 * f - 8 - labelSize) - 10,
     y0: Math.min(oy - 69 * f, oy - ch - (job.roof ? 0 : 3 * f + 8 + labelSize)) - Math.max(44, 24 * f),
-    x1: right + 64 * f,
+    x1: right + 120 * f,
     y1: oy + 92 * f,
   };
 
@@ -1165,11 +1165,16 @@ export function createDelivery(
     }
     if (down) held[side].add(who);
     else held[side].delete(who);
+    // A pedal held by its key sinks like one held by a finger.
+    controls.get(side)?.classList.toggle('held', held[side].size > 0);
   }
   function releaseThrottle(): void {
     held.slower.clear();
     held.faster.clear();
-    for (const key of ['slower', 'faster']) controls.get(key)?.setAttribute('aria-pressed', 'false');
+    for (const key of ['slower', 'faster']) {
+      controls.get(key)?.setAttribute('aria-pressed', 'false');
+      controls.get(key)?.classList.remove('held');
+    }
   }
   function runControls(): void {
     hud.setPacking(false);
@@ -1180,6 +1185,7 @@ export function createDelivery(
             label: cap(side),
             icon: side === 'slower' ? ICONS.slower : ICONS.faster,
             meter: true,
+            keycap: side === 'slower' ? 'A' : 'D',
             onClick: () => undefined,
             onHold: (down: boolean) => holdThrottle(side, 'button', down),
           }))
@@ -1534,8 +1540,13 @@ export function createDelivery(
     loadedAtStart = ed.bodies.filter(required).length;
     beginDrive();
     trip.wantBefore = true;
-    hud.say(pedals.faster || pedals.slower ? 'Faster scores more, and Slower costs points.' : 'Watch the bumps.');
+    hud.say(pedals.faster || pedals.slower ? pedalTip() : 'Watch the bumps.');
     update();
+  }
+
+  /** How to drive, said as the truck sets off. */
+  function pedalTip(): string {
+    return hud.pedalHelp(pedals.faster > 0, pedals.slower > 0, hud.hasKeyboard());
   }
 
   function beginDrive(): void {
@@ -2677,6 +2688,7 @@ export function createDelivery(
       if (left <= 0 && held[side].size) {
         held[side].clear();
         b.setAttribute('aria-pressed', 'false');
+        b.classList.remove('held');
         announce(`${cap(side)} has run out.`);
       }
     }

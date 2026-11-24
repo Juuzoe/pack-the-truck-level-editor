@@ -2,7 +2,7 @@
 
 A physics packing game for Reddit, built with Devvit Web for Reddit's Game of the Day hackathon.
 
-Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 23 classic deliveries uses a different truck, and New levels adds ten longer, harder ones. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Pack Today's Truck button.
+Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 23 classic deliveries uses a different truck, and New levels adds ten longer, harder ones. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Today's truck button. Tutorial beside it opens the first delivery with Sam's tips from the start, and Levels opens the list of levels.
 
 ## The delivery of the day
 
@@ -31,7 +31,7 @@ Six hard deliveries, each with a truck bed and a road built for its load. Auto-p
 
 ## Pedals and the clock
 
-Every delivery has a Faster and a Slower pedal, held with a thumb or the arrow keys, that take the truck between 0.45 and 1.6 times the road's speed. It never stops, and it drifts back to cruising when you let go. Each level gives a set number of seconds of each. A pedal is its own fuel gauge: its colour drains while it is held, it shows the seconds left, and when it is empty it pops up and does nothing. It spends nothing while the truck is braking, standing at a stop or waiting at a red light.
+Every delivery has a Faster and a Slower pedal, held with a thumb, with D and A, or with the arrow keys, that take the truck between 0.45 and 1.6 times the road's speed. It never stops, and it drifts back to cruising when you let go. Each level gives a set number of seconds of each. A pedal is its own fuel gauge: its colour drains while it is held, it shows the seconds left, and when it is empty it pops up and does nothing. It spends nothing while the truck is braking, standing at a stop or waiting at a red light.
 
 The clock counts down from the earliest time the truck can arrive on that level, worked out by driving the real speed rules with Faster held. Until it reaches zero the speed points stay full, a quarter of what the load is worth. After that they fall, past zero at the time of a run with no pedals, and into a penalty that grows faster the later the truck gets, as far as minus a quarter of the load. The score never goes below zero. Stars and missions count the load only, so a slow, careful run keeps its stars and just scores less on the leaderboard.
 
@@ -39,7 +39,7 @@ The seconds per level are in `PEDALS` in `src/shared/levels.ts`. The level edito
 
 ## New levels
 
-The delivery's name in the header (and All levels on the home screen) opens a list with four tabs, Maksym, New, Normal and Players, each built-in level with this browser's best. New levels holds ten longer, harder deliveries. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
+The delivery's name in the header (and Levels on the home screen) opens a list with four tabs, Maksym, New, Normal and Players, each built-in level with this browser's best. New levels holds ten longer, harder deliveries. Their roads run 4,200 to 6,000 instead of 3,000, and the arrows and Next level go round the ten of them. Auto-pack knows their rules: it puts the pieces for a stop in the blue strip first and stacks nothing on them, and where not everything fits it loads what is worth most for its room and leaves the rest at the warehouse, keeping any pieces the player already chose. Each asks for a choice the classic deliveries don't:
 
 - **A stop on the way.** The truck pulls in at a post office, a vet, a bomb range or a duck pond, and the workers unload the pieces for it (marked with a blue tag) that are within the blue strip by the open back. A piece out of reach rides on and scores nothing, and taking a piece from under a stack can bring the stack down. So the pieces for the stop have to ride where things fall out.
 - **More cargo than fits.** On Antique fair, Garage sale and The grand tour any load can set off. What stays at the warehouse scores nothing, antiques are worth twice their size, and the stars count against a par score rather than the whole load.
@@ -56,7 +56,7 @@ The second tab holds levels built around one idea and played through by hand unt
 
 ## Levels from players
 
-The third tab holds deliveries built by players, and the home screen has a link straight to it. Every one is labelled as such: the header reads "Player level by u/name" (or "Your level, not published yet" on a test drive), and the list signs each with its author.
+The third tab holds deliveries built by players. Every one is labelled as such: the header reads "Player level by u/name" (or "Your level, not published yet" on a test drive), and the list signs each with its author.
 
 **Build a level** opens the editor. The player picks everything from lists: the truck's length and height, a roof, glue, how many of each of 18 kinds of cargo, any of the eight animals, up to three stops (a place, what is unloaded there, and after which part of the road), two to six parts of road (flat, hill, mountain, valley, bumps, washboard), and up to 60 seconds of each speed pedal. Nothing is free text, so a published level carries no words of its author's own; its name is made from its stops ("Post office and vet run"). The draft is kept in the browser.
 
@@ -106,7 +106,7 @@ Pick a piece, tap inside the truck to place it, and drag any loaded piece to mov
 
 A new player is shown round their first delivery by Sam, the driver: one tip at a time, next to what it is about, starting with a dotted "Tap here" outline in the truck. Each tip moves on when the player does what it says, keyboard players get the keys instead of taps, and Skip turns the tips off. The first finished delivery ends them with confetti. They show once per browser, only for players with no finished delivery, and `?tips` in the address (for example http://localhost:5199/game.html?tips) shows them again.
 
-The game also works from the keyboard alone. Focus the truck, press Enter to place a piece, move it with the arrow keys (Shift for small steps), and press Enter again to drop it. Escape cancels, and [ and ] select pieces already loaded.
+The game also works from the keyboard alone. Focus the truck, press Enter to place a piece, move it with the arrow keys (Shift for small steps), and press Enter again to drop it. Escape cancels, and [ and ] select pieces already loaded. On the road, hold D for Faster and A for Slower; the pedals show the keys on their buttons.
 
 ## Developing
 

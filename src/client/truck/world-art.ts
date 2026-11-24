@@ -66,19 +66,22 @@ export function illustratedTruck(
     INK,
     3
   );
+  // The lit upper half of the cab, an even margin inside the outline, down to the window sill.
   poly(
     P,
     [
-      [18, -57],
-      [72, -60],
-      [87, -35],
-      [90, -18],
-      [18, -18],
+      [18.5, -61.7],
+      [69.4, -65.4],
+      [84.4, -58.4],
+      [99, -29.3],
+      [104.5, -21],
+      [18.5, -21],
     ],
     paint.light,
-    paint.light,
-    0
+    null
   );
+  // A highlight down the cab's back pillar, inside the lit panel.
+  P.line(21.8, -57, 21.8, -26, paint.shine, 1.6);
   box(P, 27, -59, 57, 38, '#b9d9ce', 5, 2.7);
   // Seat and lower torso anchor the driver behind the door, below the sill.
   poly(
@@ -169,8 +172,8 @@ export function illustratedTruck(
     4,
     '#e3b58a'
   );
-  // The door overlaps the body, so the driver sits inside the cab.
-  P.rect(27, -20, 57, 6, paint.body);
+  // The door overlaps the body, so the driver sits inside the cab; it covers his jacket to below the sill.
+  P.rect(27, -20, 57, 8, paint.body);
   P.line(28, -21, 83, -21, INK, 2);
   P.line(32, -54, 32, -38, '#f5f4d6', 3);
   P.line(35, -55, 39, -55, '#f5f4d6', 2);
@@ -202,15 +205,6 @@ export function illustratedTruck(
   P.line(103, 1, 108, 1, '#fff0c5', 1);
   box(P, 99, 20, 17, 7, '#9eaa98', 2, 1.8);
   P.line(101, 22, 113, 22, '#d9dcc3', 1);
-  P.polyline(
-    [
-      { x: 18, y: -67 },
-      { x: 50, y: -70 },
-      { x: 72, y: -68 },
-    ],
-    2,
-    paint.shine
-  );
   box(P, 86, -51, 10, 14, '#788e85', 2, 1.5);
   P.line(88, -49, 90, -42, '#cfe3d3', 1.3);
   P.restore();

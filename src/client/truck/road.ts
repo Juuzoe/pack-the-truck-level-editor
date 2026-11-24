@@ -130,9 +130,12 @@ export function nextPace(pace: number, input: Throttle): number {
   const target = input > 0 ? PACE.faster : input < 0 ? PACE.slower : PACE.cruise;
   return Math.abs(target - pace) <= PACE_STEP ? target : pace + Math.sign(target - pace) * PACE_STEP;
 }
-/** The side of the speed control an arrow key holds, or null for any other key. */
+/** The keys that hold each pedal: D and the right or up arrow for Faster, A and the left or down arrow for Slower. */
+const FASTER_KEYS = new Set(['d', 'D', 'ArrowRight', 'ArrowUp']);
+const SLOWER_KEYS = new Set(['a', 'A', 'ArrowLeft', 'ArrowDown']);
+/** The side of the speed control a key holds, or null for any other key. */
 export const throttleSide = (key: string): 'slower' | 'faster' | null =>
-  key === 'ArrowUp' || key === 'ArrowRight' ? 'faster' : key === 'ArrowDown' || key === 'ArrowLeft' ? 'slower' : null;
+  FASTER_KEYS.has(key) ? 'faster' : SLOWER_KEYS.has(key) ? 'slower' : null;
 
 export type Pose = { x: number; y: number; angle: number };
 

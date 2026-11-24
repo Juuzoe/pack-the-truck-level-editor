@@ -8,7 +8,8 @@ import { closeLeaderboard } from './leaderboard';
 import { openCustomEditor } from './custom-editor';
 import { openLevelsMenu } from './levels-menu';
 import { Painter } from './painter';
-import { takeOpeningMenu } from './storage';
+import { takeOpeningMenu, takeTutorial } from './storage';
+import { startTipsAgain } from './coach';
 
 /** The play area in game units (the prototype's 1000×680 desktop or 600×810 phone layout) and the pixel ratio. */
 export type View = { W: number; H: number; dpr: number };
@@ -16,6 +17,8 @@ export type View = { W: number; H: number; dpr: number };
 type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch; quiet?: boolean };
 
 const STEP_MS = 1000 / 60;
+/** The delivery the tutorial runs on: the first and simplest. */
+const TUTORIAL_LEVEL = 0;
 /** Keys that also work while focus is on the page rather than the truck. */
 const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G']);
 
@@ -50,7 +53,7 @@ export class TruckScene extends Phaser.Scene {
 
   /**
    * What the camera should frame. On the tall phone layout the play area is mostly sky while
-   * packing, so it shows just the truck, which comes out 1.5 to 1.7 times as large. The drive,
+   * packing, so it shows just the truck, bumper to open back, as large as fits. The drive,
    * the count and the result show the whole play area.
    */
   private aim(): Bounds {
@@ -101,7 +104,10 @@ export class TruckScene extends Phaser.Scene {
     const { W, H, dpr } = this.built;
     // The game opens on the delivery of the day, the one the home screen shows, unless the home
     // screen's New levels link asked for one.
-    this.level = levelIndex(data.level ?? dailyLevel(dayOf(Date.now())));
+    // The home screen's Tutorial opens the first delivery, with Sam's tips from the start.
+    const tutorial = data.level === undefined && takeTutorial();
+    if (tutorial) startTipsAgain();
+    this.level = levelIndex(data.level ?? (tutorial ? TUTORIAL_LEVEL : dailyLevel(dayOf(Date.now()))));
     this.acc = 0;
     closeLeaderboard();
 
@@ -219,8 +225,8 @@ export class TruckScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
 
     // Letter shortcuts go by the key's place on the keyboard, not the letter it types, so R,
-    // Q and G work in any layout (with a Russian layout the R key types "к").
-    const LETTERS: Record<string, string> = { KeyR: 'r', KeyQ: 'q', KeyG: 'g' };
+    // Q, G and the A and D pedals work in any layout (with a Russian layout the R key types "к").
+    const LETTERS: Record<string, string> = { KeyR: 'r', KeyQ: 'q', KeyG: 'g', KeyA: 'a', KeyD: 'd' };
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (document.querySelector('dialog[open]')) return;
@@ -236,7 +242,7 @@ export class TruckScene extends Phaser.Scene {
       if (this.delivery.key(key, e.shiftKey)) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (this.delivery.throttleKey(e.key, false)) e.preventDefault();
+      if (this.delivery.throttleKey(LETTERS[e.code] ?? e.key, false)) e.preventDefault();
     };
     const onBlur = () => this.delivery.releaseThrottle();
     window.addEventListener('keydown', onKey);

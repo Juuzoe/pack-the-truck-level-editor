@@ -84,6 +84,35 @@ export function takeOpeningMenu(): string | null {
 }
 
 /**
+ * The home screen's Tutorial button: the game opens on the first delivery with Sam's tips from
+ * the start. On the web the link's `?tutorial` does the same where storage is blocked. Taken once,
+ * so a restart afterwards opens as usual.
+ */
+const TUTORIAL_KEY = 'pack-the-truck:tutorial:v1';
+let tutorialTaken = false;
+
+export function requestTutorial(): void {
+  try {
+    localStorage.setItem(TUTORIAL_KEY, '1');
+  } catch {
+    // The web link carries ?tutorial; in the Reddit post the game opens on today's truck.
+  }
+}
+
+export function takeTutorial(): boolean {
+  if (tutorialTaken) return false;
+  tutorialTaken = true;
+  let asked = false;
+  try {
+    asked = localStorage.getItem(TUTORIAL_KEY) !== null;
+    if (asked) localStorage.removeItem(TUTORIAL_KEY);
+  } catch {
+    // Blocked storage: only the address can ask.
+  }
+  return asked || new URLSearchParams(window.location.search).has('tutorial');
+}
+
+/**
  * How far the first-run tips got: the tip to show next, or "done" once they are finished or
  * skipped. Kept in memory too, for browsers that block storage.
  */

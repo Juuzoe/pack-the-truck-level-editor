@@ -231,6 +231,8 @@ export type Control = {
   onHold?: (down: boolean) => void;
   /** A pedal: the button is its own tank, which empties as it is held. See `pedal`. */
   meter?: boolean;
+  /** The letter key that does the same, shown on the button where there is a keyboard. */
+  keycap?: string;
   /** Lives in the header's menu rather than the dock. */
   menu?: boolean;
 };
@@ -243,7 +245,9 @@ export function makeButton(c: Control): HTMLButtonElement {
   if (c.icon) {
     b.className = 'icon labelled';
     b.setAttribute('aria-label', c.label);
-    b.innerHTML = `${c.meter ? '<i class="tank" aria-hidden="true"></i>' : ''}${c.icon}<span>${c.label}</span>${c.meter ? '<b class="left" aria-hidden="true"></b>' : ''}`;
+    const cap = c.keycap ? `<kbd class="cap" aria-hidden="true">${c.keycap}</kbd>` : '';
+    b.innerHTML = `${c.meter ? '<i class="tank" aria-hidden="true"></i>' : ''}${cap}${c.icon}<span>${c.label}</span>${c.meter ? '<b class="left" aria-hidden="true"></b>' : ''}`;
+    if (c.keycap) b.setAttribute('aria-keyshortcuts', c.keycap);
   } else {
     b.textContent = c.label;
   }
@@ -286,6 +290,18 @@ export function setControls(controls: Control[]): Map<string, HTMLButtonElement>
   el('menu-actions').replaceChildren(...inMenu);
   el('controls').replaceChildren(...controls.filter((c) => !c.menu).flatMap((c) => buttons.get(c.key) ?? []));
   return buttons;
+}
+
+/** Whether the page is used with a mouse, and so most likely a keyboard: the pedals' A and D are worth naming. */
+export const hasKeyboard = (): boolean => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/** How to use the pedals a level gives: by key where there is a keyboard, by button on a touch screen. */
+export function pedalHelp(faster: boolean, slower: boolean, keys: boolean): string {
+  const go = keys ? 'Hold D to go faster and score more' : 'Hold Faster to score more';
+  const ease = keys ? 'A to slow down over the bumps' : 'Slower to protect the load';
+  if (faster && slower) return `${go}, or ${ease}.`;
+  if (faster) return `${go}.`;
+  return `Hold ${ease}.`;
 }
 
 /** Points with their sign, using a true minus: +180, 0 or −40. */

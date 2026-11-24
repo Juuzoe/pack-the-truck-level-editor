@@ -7,7 +7,7 @@
 
 import { arrow, autoUpdate, computePosition, flip, offset, shift, type Placement, type VirtualElement } from '@floating-ui/dom';
 import type { Phase } from './delivery';
-import { celebrate } from './hud';
+import { celebrate, hasKeyboard, pedalHelp } from './hud';
 import { coachStep, playedBefore, saveCoachStep } from './storage';
 
 /** What the guide needs to know about the delivery on screen. */
@@ -112,10 +112,15 @@ const STEPS: Step[] = [
     over: (v) => v.phase !== 'plan',
   },
   {
+    // On a level with pedals the tip points at them, and names A and D where there is a keyboard.
     id: 'drive',
-    anchor: () => [...document.querySelectorAll('#stats .stat')].find((chip) => chip.textContent?.startsWith('Lost')) ?? byId('stats'),
-    side: 'bottom-start',
-    say: () => 'Hold Faster to score more, or Slower to protect the load. Lost counts what falls out, and Broken counts what breaks.',
+    anchor: () =>
+      control('faster') ?? control('slower') ?? [...document.querySelectorAll('#stats .stat')].find((chip) => chip.textContent?.startsWith('Lost')) ?? byId('stats'),
+    side: 'top',
+    say: () =>
+      control('faster') || control('slower')
+        ? `${pedalHelp(!!control('faster'), !!control('slower'), keyboard || hasKeyboard())} Lost counts what falls out.`
+        : 'Lost counts what falls out, and Broken counts what breaks.',
     shows: (v) => v.phase === 'run' && performance.now() - runSince < DRIVE_TIP_MS,
     over: (v) => v.phase === 'tally' || v.phase === 'result',
   },
@@ -326,7 +331,7 @@ function refresh(): void {
 function startOnce(): void {
   if (started) return;
   started = true;
-  const again = new URLSearchParams(window.location.search).has('tips');
+  const again = fromStart || new URLSearchParams(window.location.search).has('tips');
   step = again ? 0 : playedBefore() ? null : coachStep();
   if (step === null) return;
   // Tips name the keys for keyboard players and the taps for everyone else.
@@ -398,6 +403,19 @@ export function coachPicked(): void {
 /** Whether the first tip is the current one, so the delivery works out where the outline goes. */
 export function coachWantsOutline(): boolean {
   return step !== null && STEPS[step]?.id === 'place';
+}
+
+/** Set by the home screen's Tutorial: the tips run from the first one, even for a player who has seen them. */
+let fromStart = false;
+
+export function startTipsAgain(): void {
+  fromStart = true;
+  if (!started) return;
+  step = 0;
+  picked = false;
+  finishShown = false;
+  saveCoachStep(0);
+  schedule();
 }
 
 /** Whether the outline is drawn: while the first tip is up, and not for keyboard players, who don't tap. */
