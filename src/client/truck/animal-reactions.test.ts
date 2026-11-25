@@ -1,3 +1,4 @@
+import { ELEPHANT_NOSTRIL } from './animal-art.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -161,7 +162,7 @@ await test('elephant ignores body cargo and a momentary nostril intrusion', () =
   const c = cargo(0, -50);
   for (let age = 60; age < 100; age++) tick(b, [b, c], age);
   assert.equal(meta(b).brain?.state, 'look');
-  body.setPosition(c, reactionPoint(b, 75, 45));
+  body.setPosition(c, reactionPoint(b, ELEPHANT_NOSTRIL.x, ELEPHANT_NOSTRIL.y));
   for (let age = 100; age < 110; age++) tick(b, [b, c], age);
   body.setPosition(c, { x: -100, y: -50 });
   for (let age = 110; age < 250; age++) tick(b, [b, c], age);
@@ -170,8 +171,8 @@ await test('elephant ignores body cargo and a momentary nostril intrusion', () =
 
 await test('elephant visibly inhales before one directional sneeze', () => {
   const b = passenger('elephant');
-  const c = cargo(75, 45);
-  const front = cargo(115, 35);
+  const c = cargo(ELEPHANT_NOSTRIL.x, ELEPHANT_NOSTRIL.y);
+  const front = cargo(ELEPHANT_NOSTRIL.x + 40, ELEPHANT_NOSTRIL.y - 10);
   const behind = cargo(-100, 0);
   for (let age = 60; age <= 77; age++) tick(b, [b, c, front, behind], age);
   assert.equal(meta(b).brain?.state, 'inhale');

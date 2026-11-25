@@ -24,6 +24,7 @@ function load(path) {
   }, performance: { now: () => 1000 }, console, Math, Set, Map }, { filename: path });
   return exports;
 }
+modules['./animal-art'] = load('src/client/truck/animal-art.ts');
 const { drawIllustratedCargo } = load('src/client/truck/cargo-art.ts');
 const { drawAnimal } = load('src/client/truck/animals.ts');
 const { SvgArt, glueArtIcon } = load('src/client/truck/svg-art.ts');
@@ -116,3 +117,25 @@ for (const [kind, poses] of Object.entries(states)) {
 }
 writeFileSync('test-artifacts/animal-poses.svg', sheet(animalCells, 600, 1000));
 console.log('Cutout art checks passed: 22 cargo skins, matching SVGs and all five animal reaction families.');
+
+const portraitCells = [];
+const portraits = ['elephant', 'crocodile', 'sloth', 'sheep', 'tortoise'];
+const portraitViews = {
+  elephant: [-72, -52, 190, 125],
+  crocodile: [-100, -29, 195, 76],
+  sloth: [-43, -43, 125, 95],
+  sheep: [-58, -45, 130, 105],
+  tortoise: [-46, -37, 120, 86],
+};
+for (const [i, kind] of portraits.entries()) {
+  const b = body(kind);
+  b.plugin.brain.state = 'look';
+  const svg = new SvgArt(); drawAnimal(svg.pen(), b);
+  const x = i < 3 ? i * 512 : (i - 3) * 512 + 256;
+  const y = i < 3 ? 0 : 512;
+  portraitCells.push('<g transform="translate(' + x + ' ' + y + ')">' +
+    svg.svg(portraitViews[kind]).replace('<svg ', '<svg x="12" y="24" width="488" height="420" ') +
+    '<text x="256" y="477" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="bold" fill="#493527">' +
+    kind.toUpperCase() + '</text></g>');
+}
+writeFileSync('test-artifacts/approved-animals.svg', sheet(portraitCells, 1536, 1024));

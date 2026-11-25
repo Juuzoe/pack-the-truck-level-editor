@@ -373,7 +373,7 @@ export function shapeIcon(kind: string): string {
   }
   const b = makeShape(kind, 0, 0, 1);
   const bb = b.bounds;
-  const margin = kind === 'sloth' ? 24 : 9;
+  const margin = ['elephant', 'sloth'].includes(kind) ? 32 : 12;
   const view = [
     bb.min.x - margin,
     bb.min.y - margin,
