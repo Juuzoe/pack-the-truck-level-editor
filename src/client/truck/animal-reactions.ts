@@ -1,3 +1,4 @@
+import { ELEPHANT_NOSTRIL } from './animal-art.ts';
 import { M, clamp, meta, type Body, type Brain, type Pair, type Vec } from './core.ts';
 
 export const REACTIVE_ANIMALS = new Set(['sheep', 'tortoise', 'sloth', 'crocodile', 'elephant']);
@@ -160,7 +161,7 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
     }
     q.label = q.state === 'hide' ? 'hiding after a bump on the head' : q.state === 'emerge' ? 'peeking out again' : 'head out and relaxed';
   } else if (k === 'elephant') {
-    const tip = reactionPoint(b, 79, 45);
+    const tip = reactionPoint(b, ELEPHANT_NOSTRIL.x, ELEPHANT_NOSTRIL.y);
     const obstruction = atPoint(bodies, b, tip);
     if (q.state === 'look') {
       r.tickle = obstruction && age >= r.readyAt ? (r.tickle ?? 0) + 1 : 0;

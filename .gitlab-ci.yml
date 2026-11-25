@@ -69,3 +69,23 @@ cutout-art:
     expire_in: 7 days
     paths:
       - test-artifacts/
+
+approved-animal-redraw:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "art/faithful-animal-redraw"'
+  script:
+    - npm ci
+    - node tools/check-animal-project.mjs
+    - node tools/check-cutout-art.mjs
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - node tools/render-animal-review.mjs
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-animal-ui.mjs
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-artifacts/
