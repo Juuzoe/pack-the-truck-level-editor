@@ -1,3 +1,5 @@
+import { animalOutcome, animalPoster } from './animal-posters';
+import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
 import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
 import {
   illustratedTruck,
@@ -87,7 +89,6 @@ import {
   openLeaderboard,
 } from './leaderboard';
 import { lostFlyer } from './lost-flyer';
-import { animalOutcome, animalPoster } from './animal-posters';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
 import { LIGHT_AT, createDrive, planClock, type Light, type StopState } from './drive';
@@ -206,7 +207,7 @@ const DANCE_MS = 2000;
 const INK = C.ink;
 const MAX_PUFFS = 70;
 /** The grip mat's static friction. */
-const MAT_STATIC = 1.2;
+const MAT_STATIC = 0.8;
 /** A saved load lists each glue patch on the floor as a placement with this id. */
 const FLOOR_GLUE = '__grip_floor';
 
@@ -813,7 +814,7 @@ export function createDelivery(
         // Tall, top-heavy pieces get extra resistance to turning: on the grippy mat, Matter's
         // solver otherwise spins them on landing and they flip over for no visible reason.
         if (d.shape === 'plant' || d.shape === 'lamp')
-          M.Body.setInertia(b, b.inertia * 3);
+          M.Body.setInertia(b, b.inertia * 1.35);
         // Grip and bounce default to what the piece is made of (shared/materials.ts).
         b.friction = tuning.friction;
         b.frictionStatic = tuning.staticFriction;
@@ -2288,22 +2289,21 @@ export function createDelivery(
 
   // ---------------------------------------------------------------- damage and oil
 
-  /** `crush` is slow damage from the weight on top: no hit flash, its own message. */
-  function damage(b: Body, amount: number, crush = false): void {
+  function damage(b: Body, amount: number): void {
     const m = meta(b);
     if (m.dead || m.lost || settingsFor(b).invulnerable || amount <= 0) return;
     const tuning = settingsFor(b);
     // Resistance starts from the piece's material (shared/items.ts).
     const strength = tuning.resistance * (tuning.fragile ? 2 / 3 : 1);
-    m.health = tuning.shatterOnImpact && !crush ? 0 : (m.health ?? 100) - amount / strength;
+    m.health = tuning.shatterOnImpact ? 0 : (m.health ?? 100) - amount / strength;
     // A new flash starts at most three times a second, however often the piece is hit.
     const now = performance.now();
-    if (!crush && now - (m.hitFlashAt ?? -Infinity) >= 334) {
+    if (now - (m.hitFlashAt ?? -Infinity) >= 334) {
       m.hitFlashAt = now;
       m.hitFlashUntil = now + 200;
     }
-    // A hit sounds like its force and its weight; slow crushing is silent until something gives.
-    if (!crush) playKnock(amount / 25, heftOf(tuning.weight));
+    // A hit sounds like its force and its weight.
+    playKnock(amount / 25, heftOf(tuning.weight));
     if (m.health <= 0) {
       m.health = 0;
       m.dead = true;
@@ -2329,7 +2329,6 @@ export function createDelivery(
       else if (m.cargo === 'oil') announce('The oil bottle broke. Oil is spreading across the floor.');
       else if (m.cargo === 'cake') announce('The wedding cake was squashed. There is cream everywhere.');
       else if (m.cargo === 'aquarium') announce('The aquarium broke. Water and fish are all over the floor.');
-      else if (crush) event(b, 'crushed', `${ed.calledCap(b)} was crushed under the load.`, '{n} {name} were crushed under the load.');
       else event(b, 'broke', `${ed.calledCap(b)} broke.`, '{n} {name} broke.');
     }
   }
@@ -2397,37 +2396,6 @@ export function createDelivery(
     }
   }
 
-  /**
-   * Weight crushes what is underneath: each crushable piece (cartons, the wicker basket,
-   * the cake) carries so much, and more than that slowly squashes it. Weight passes down
-   * a stack, shared between the pieces something rests on.
-   */
-  function crush(): void {
-    const below = new Map<Body, Body[]>();
-    for (const pair of env.pairs()) {
-      if (!pair.isActive || pair.isSensor || Math.abs(pair.collision.normal.y) < 0.6) continue;
-      const a = pair.bodyA.parent;
-      const c = pair.bodyB.parent;
-      const [top, under] = a.position.y < c.position.y ? [a, c] : [c, a];
-      if (!ed.bodies.includes(top) || !ed.bodies.includes(under) || meta(top).animal) continue;
-      const list = below.get(top) ?? [];
-      if (!list.includes(under)) list.push(under);
-      below.set(top, list);
-    }
-    const load = new Map<Body, number>();
-    // Top of the stack first, so each piece passes on its own weight plus what it carries.
-    for (const top of [...below.keys()].sort((a, c) => a.position.y - c.position.y)) {
-      const unders = below.get(top) ?? [];
-      const share = (top.mass + (load.get(top) ?? 0)) / Math.max(1, unders.length);
-      for (const u of unders) load.set(u, (load.get(u) ?? 0) + share);
-    }
-    for (const [b, weight] of load) {
-      const extra = weight - materialFor(b).carries;
-      // Gentle enough that a carton under a little too much weight survives a short trip.
-      if (extra > 0) damage(b, Math.min(0.25, extra * 0.6), true);
-    }
-  }
-
   /** A broken piece splashes its neighbours and starts a puddle on the floor below. */
   function spill(b: Body, kind: SpillKind): void {
     const size = kind === 'water' ? 1.3 : kind === 'cream' ? 0.6 : 1;
@@ -2478,11 +2446,6 @@ export function createDelivery(
           .sort((a, c) => SPILLS[a.kind].friction - SPILLS[c.kind].friction)[0]
       : undefined;
 
-  const relativeSpeed = (pair: Pair) =>
-    M.Vector.magnitude(
-      M.Vector.sub(pair.bodyA.parent.velocity, pair.bodyB.parent.velocity)
-    );
-
   world.on('beforeupdate', () => {
     for (const b of ed.bodies) {
       const m = meta(b);
@@ -2530,61 +2493,46 @@ export function createDelivery(
       // Static friction far above 1 made tall compound pieces (the potted plant) flip and
       // fly off the mat, so the mat grips hard but stays within what Matter handles well.
       const tuning = settingsFor(b);
-      b.friction = onMat ? Math.max(1.05, tuning.friction) : tuning.friction;
+      b.friction = onMat ? Math.max(0.65, tuning.friction) : tuning.friction;
       b.frictionStatic = onMat
         ? Math.max(MAT_STATIC, tuning.staticFriction)
         : tuning.staticFriction;
     }
   });
 
+  const impacts = createImpactTracker<Body>();
+
+  function contactDamage(part: Body, other: Body, speed: number): number {
+    if (!ed.bodies.includes(part) || meta(part).dead || meta(part).lost) return 0;
+    const cushion = meta(other).shape === 'sheep' && part.position.y < other.position.y ? 0.15 :
+      meta(other).surface === 'grip' ? 0.25 :
+      ed.bodies.includes(other) && !meta(other).animal ? materialFor(other).cushion : 1;
+    const tuning = settingsFor(part);
+    return cushion * Math.max(0, speed - tuning.safeImpact) * tuning.impactDamage *
+      impactMassFactor(part.mass, other.mass, other.isStatic);
+  }
+
+  // Keep the passengers' specific reactions at contact start, before the solver runs.
   world.on('collisionstart', (ev: { pairs: Pair[] }) => {
     if (st.phase !== 'run' || watching) return;
-    const touched = new Set<Body>();
     for (const pair of ev.pairs) {
-      const a = pair.bodyA.parent;
-      const b = pair.bodyB.parent;
-      recordAnimalImpact(pair, age);
-      const impact = relativeSpeed(pair) / f;
-      if (impact > 4) {
-        const at = pair.collision.supports?.[0] ?? {
-          x: (a.position.x + b.position.x) / 2,
-          y: Math.max(a.bounds.max.y, b.bounds.max.y),
-        };
-        puff(at.x, at.y, 2, Math.min(1.6, impact / 6));
-      }
-      if (meta(a).debris || meta(b).debris) continue;
-      for (const [part, other] of [
-        [a, b],
-        [b, a],
-      ] as const) {
-        if (!ed.bodies.includes(part) || touched.has(part)) continue;
-        // Landing on the grip mat, a rug or an armchair hurts much less than on metal or glass.
-        const cushion =
-          meta(other).shape === 'sheep' && part.position.y < other.position.y
-            ? 0.15
-            : meta(other).surface === 'grip'
-            ? 0.25
-            : ed.bodies.includes(other) && !meta(other).animal
-              ? materialFor(other).cushion
-              : 1;
-        const tuning = settingsFor(part);
-        damage(
-          part,
-          cushion *
-            Math.max(0, impact - tuning.safeImpact) *
-            tuning.impactDamage *
-            Math.min(2, Math.sqrt(other.mass / part.mass || 1))
-        );
-        touched.add(part);
-      }
+      if (!pair.isSensor && !meta(pair.bodyA.parent).debris && !meta(pair.bodyB.parent).debris)
+        recordAnimalImpact(pair, age);
     }
   });
 
   // Contacts with their own friction, set inside Matter's pair update so they take effect in
   // the same step (the collisionactive event comes after the step is solved).
-  const contacts = (pair: Tunable, a: Body, b: Body) => {
+  const contacts = (pair: Tunable, a: Body, b: Body, collision: Pair['collision']) => {
+    // Pair.update runs before both solvers, for new AND continuing contacts.
+    if (st.phase === 'run' && !watching && !a.isSensor && !b.isSensor &&
+        !pair.isSensor && !meta(a).dead && !meta(b).dead && !meta(a).lost && !meta(b).lost &&
+        !meta(a).debris && !meta(b).debris && !meta(a).trunk && !meta(b).trunk) {
+      const speed = impactSpeed(a, b, collision, f);
+      impacts.record(a.id + ':' + b.id, a, b, speed, contactDamage(a, b, speed), contactDamage(b, a, speed));
+    }
     if (meta(a).surface === 'grip' || meta(b).surface === 'grip') {
-      pair.friction = 0.95;
+      pair.friction = 0.65;
       pair.frictionStatic = MAT_STATIC;
       pair.restitution = 0.02;
     }
@@ -2604,26 +2552,6 @@ export function createDelivery(
     }
   };
   setContactRule(contacts);
-
-  world.on('collisionactive', (ev: { pairs: Pair[] }) => {
-    if (st.phase !== 'run' || watching) return;
-    for (const pair of ev.pairs) {
-      const a = pair.bodyA.parent;
-      const b = pair.bodyB.parent;
-      const animal = meta(a).animal ? a : meta(b).animal ? b : null;
-      const other = animal === a ? b : a;
-      // Cargo under an animal's feet takes slow, steady damage.
-      if (
-        animal &&
-        !REACTIVE_ANIMALS.has(meta(animal).shape ?? '') &&
-        ed.bodies.includes(other) &&
-        other.bounds.max.y > animal.bounds.max.y - 8 * f &&
-        other.position.y > animal.position.y + 24 * f
-      ) {
-        damage(other, 0.25);
-      }
-    }
-  });
 
   // ---------------------------------------------------------------- the elephant's trunk
 
@@ -3252,6 +3180,8 @@ export function createDelivery(
       else if (roofed.length > 1) hud.say(`${roofed.length} pieces can't ride on the roof and went back to your cargo.`);
     }
     if (st.phase === 'run') {
+      // All compound contacts have now been measured, before any piece is marked lost.
+      for (const [b, amount] of impacts.flush(age)) damage(b, amount);
       for (const b of ed.bodies) {
         const m = meta(b);
         if (m.dead || m.lost) continue;
@@ -3278,7 +3208,6 @@ export function createDelivery(
         }
       }
       if (age % REPLAY_STEP === 0) record();
-      crush();
       noteTrips();
     }
     // Something happened: the status chips change with the message, not up to 30 steps later.

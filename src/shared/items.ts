@@ -49,15 +49,15 @@ export function originalItemSettings(id: string): ItemSettings {
   const material = materialOf(id, d.shape);
   const round = (v: number) => Math.round(v * 1000) / 1000;
   return {
-    weight: d.mass, score: ['gravityorb', 'glue'].includes(d.shape) ? 0 : d.bonus ? BONUS_POINTS : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
+    weight: d.shape === 'statue' ? 12 : d.mass, score: ['gravityorb', 'glue'].includes(d.shape) ? 0 : d.bonus ? BONUS_POINTS : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
     size: 1, maxHealth: 100, resistance: round(strengthOf(id, d.shape) / (fragile ? 2 / 3 : 1)),
-    safeImpact: d.shape === 'glass' ? GLASS_IMPACT : 3, impactDamage: 9,
+    safeImpact: d.shape === 'glass' ? GLASS_IMPACT : fragile ? 2.8 : 3.5, impactDamage: 9,
     friction: d.shape === 'ice' ? ICE_FRICTION : animal ? 0.55 : material.friction,
     // Paws grip less than a crate's corners: an animal can be shoved or slide on a slope.
     staticFriction: d.shape === 'ice' ? 0 : animal ? 0.45 : material.frictionStatic,
     bounce: d.shape === 'ice' || d.shape === 'glass' ? 0 : animal ? 0.06 : material.restitution,
-    // Animals had ten times the air drag of cargo, so bumps hardly moved them: now half that.
-    airDrag: ANIMALS.has(d.shape) ? 0.02 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
+    // Low air drag lets passengers slide and bounce instead of stopping in midair.
+    airDrag: ANIMALS.has(d.shape) ? 0.008 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
     pullRadius: 145, pullStrength: 0.00003,
     explosionRadius: 130, explosionDamage: 45, explosionPush: 0.006,
     anchored: false, shatterOnImpact: d.shape === 'glass',
