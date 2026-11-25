@@ -1,0 +1,22 @@
+image: node:24
+
+stages:
+  - check
+
+animal-mechanics:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/preventable-animal-mechanics"'
+  script:
+    - npm ci
+    - node tools/check-animal-project.mjs
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-animal-ui.mjs
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-artifacts/
