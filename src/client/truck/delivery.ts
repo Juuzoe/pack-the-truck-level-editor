@@ -87,6 +87,7 @@ import {
   openLeaderboard,
 } from './leaderboard';
 import { lostFlyer } from './lost-flyer';
+import { animalOutcome, animalPoster } from './animal-posters';
 import { autoPack } from './packer';
 import { measure, type Painter } from './painter';
 import { LIGHT_AT, createDrive, planClock, type Light, type StopState } from './drive';
@@ -1916,10 +1917,18 @@ export function createDelivery(
   /** The photos and what was lost, on the result card; again as each photo comes in. */
   function showTrip(): void {
     if (disposed || watching || st.phase !== 'result') return;
-    // Each lost animal stands to the side, cross, under a rain cloud.
+    // Only placed passengers are in ed.bodies. A stop unload is a successful arrival,
+    // even though its body is marked lost to keep it out of the remaining simulation.
     const animals = ed.bodies
-      .filter((b) => meta(b).animal && meta(b).lost && !meta(b).dropped)
-      .map((b, i) => ({ name: ed.calledCap(b), ...lostFlyer(meta(b).shape ?? '', i) }));
+      .filter((b) => meta(b).animal)
+      .flatMap<hud.TripView['animals'][number]>((b, i) => {
+        const m = meta(b);
+        const outcome = animalOutcome({ lost: !!m.lost, dead: !!m.dead, unloaded: unloaded.includes(b) });
+        const poster = animalPoster(m.shape ?? '', outcome);
+        // Keep the existing lost flyers for species outside the approved five.
+        if (poster) return [{ name: ed.calledCap(b), ...poster }];
+        return outcome === 'lost' ? [{ name: ed.calledCap(b), ...lostFlyer(m.shape ?? '', i), outcome, completePoster: false }] : [];
+      });
     hud.showTrip({ before: trip.before, after: trip.after, animals, losses: lossLines() });
   }
 

@@ -3385,3 +3385,41 @@ button.icon[hidden] {
 .team-status:empty { display: none; }
 .item-settings .team-status { padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); }
 .item-settings .animal-guard[hidden] { display: none; }
+
+/* Approved animal posters already include the printed frame, tape and tabs. */
+.trip-animals.trip-animal-results {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 18px 12px;
+  padding: 4px 2px 10px;
+}
+.trip-animal-results .flyer {
+  width: min(156px, calc(50% - 6px));
+}
+.flyer-illustrated {
+  filter: none;
+}
+.flyer-illustrated::before {
+  content: none;
+}
+.flyer-illustrated .flyer-art {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.animal-poster-crop {
+  display: block;
+  position: relative;
+  overflow: hidden;
+}
+.animal-poster-crop img {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+.flyer-illustrated figcaption {
+  padding: 4px 2px 0;
+  border: 0;
+  background: transparent;
+}
