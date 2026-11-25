@@ -20,3 +20,21 @@ animal-mechanics:
     expire_in: 7 days
     paths:
       - test-artifacts/
+
+animal-posters:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/approved-animal-posters"'
+  script:
+    - npm ci
+    - node tools/check-animal-project.mjs
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-animal-posters.mjs
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-artifacts/

@@ -895,8 +895,8 @@ export type TripLoss = { icon: string; text: string };
 export type TripView = {
   before: string | null;
   after: string | null;
-  /** Lost animals, each with its flyer (an SVG) and the colour of the paper. */
-  animals: { name: string; art: string; paper: string }[];
+  /** Each passenger's result; completePoster artwork already contains tape and tabs. */
+  animals: { name: string; art: string; paper: string; outcome?: 'arrived' | 'lost'; completePoster?: boolean }[];
   losses: TripLoss[];
 };
 
@@ -923,8 +923,8 @@ function photoCard(url: string, alt: string, caption: string): HTMLElement {
 }
 
 /**
- * Shows the load as it set off next to what reached the depot, then what was lost: each lost
- * animal on a lost-pet flyer, and a line for each kind of piece. Null hides it.
+ * Shows the load as it set off next to what reached the depot, each animal's outcome,
+ * and the other pieces lost on the way. Null hides it.
  */
 export function showTrip(view: TripView | null): void {
   const host = el('result-trip');
@@ -937,40 +937,39 @@ export function showTrip(view: TripView | null): void {
     if (view.after) photos.append(photoCard(view.after, 'The truck as it reached the depot.', 'Finish'));
     parts.push(heading('Before and after'), photos);
   }
-  if (view && (view.animals.length || view.losses.length)) {
+  if (view?.animals.length) {
+    parts.push(heading('Animal passengers'));
+    const row = document.createElement('div');
+    row.className = 'trip-animals trip-animal-results';
+    for (const a of view.animals) {
+      const card = document.createElement('figure');
+      card.className = a.completePoster ? 'flyer flyer-illustrated' : 'flyer';
+      card.dataset.outcome = a.outcome ?? 'lost';
+      card.style.setProperty('--flyer', a.paper);
+      card.innerHTML = `<span class="flyer-art" role="img">${a.art}</span><figcaption></figcaption>${
+        a.completePoster ? '' : `<span class="flyer-tabs" aria-hidden="true">${'<i></i>'.repeat(7)}</span>`
+      }`;
+      const arrived = a.outcome === 'arrived';
+      card.querySelector('.flyer-art')?.setAttribute('aria-label',
+        `${arrived ? 'An arrived' : 'A lost'} poster for ${a.name}. ${arrived ? 'Arrived safely.' : 'Lost on the way.'}`);
+      const caption = card.querySelector('figcaption');
+      if (caption) caption.textContent = a.name;
+      row.append(card);
+    }
+    parts.push(row);
+  }
+  if (view?.losses.length) {
     parts.push(heading('Lost on the way'));
-    // The lost animals stand to the side of the list of pieces.
-    const lost = document.createElement('div');
-    // Several animals line up in a row of their own, over the list.
-    lost.className = view.animals.length > 1 ? 'trip-lost-row many' : 'trip-lost-row';
-    parts.push(lost);
-    if (view.animals.length) {
-      const row = document.createElement('div');
-      row.className = 'trip-animals';
-      for (const a of view.animals) {
-        const card = document.createElement('figure');
-        card.className = 'flyer';
-        card.style.setProperty('--flyer', a.paper);
-        card.innerHTML = `<span class="flyer-art" role="img">${a.art}</span><figcaption></figcaption><span class="flyer-tabs" aria-hidden="true">${'<i></i>'.repeat(7)}</span>`;
-        card.querySelector('.flyer-art')?.setAttribute('aria-label', `A lost poster for ${a.name}, with a silly close-up of its face.`);
-        const caption = card.querySelector('figcaption');
-        if (caption) caption.textContent = a.name;
-        row.append(card);
-      }
-      lost.append(row);
+    const list = document.createElement('ul');
+    list.className = 'trip-lost';
+    for (const loss of view.losses) {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="trip-icon" aria-hidden="true">${loss.icon}</span><span></span>`;
+      const text = li.lastElementChild;
+      if (text) text.textContent = loss.text;
+      list.append(li);
     }
-    if (view.losses.length) {
-      const list = document.createElement('ul');
-      list.className = 'trip-lost';
-      for (const loss of view.losses) {
-        const li = document.createElement('li');
-        li.innerHTML = `<span class="trip-icon" aria-hidden="true">${loss.icon}</span><span></span>`;
-        const text = li.lastElementChild;
-        if (text) text.textContent = loss.text;
-        list.append(li);
-      }
-      lost.append(list);
-    }
+    parts.push(list);
   }
   host.replaceChildren(...parts);
   host.hidden = !parts.length;
