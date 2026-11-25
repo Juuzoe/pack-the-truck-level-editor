@@ -156,38 +156,13 @@ export class SvgArt {
   }
 }
 
+/** Same flat cutout language as the cargo skins. */
 export function glueArtIcon(): string {
   const P = new SvgArt();
-  P.poly(
-    [
-      { x: 32, y: 7 },
-      { x: 48, y: 7 },
-      { x: 46, y: 27 },
-      { x: 34, y: 27 },
-    ],
-    '#bf7958',
-    '#302b29',
-    2.5
-  );
-  P.rect(30, 22, 20, 7, '#887653', 2);
-  P.poly(
-    [
-      { x: 26, y: 29 },
-      { x: 54, y: 29 },
-      { x: 61, y: 69 },
-      { x: 56, y: 74 },
-      { x: 23, y: 74 },
-      { x: 19, y: 68 },
-    ],
-    '#d6b879',
-    '#302b29',
-    2.8
-  );
-  P.rect(25, 41, 30, 23, '#f6e8c2', 3);
-  P.strokeRect(26, 42, 28, 21, '#b08f60', 1);
-  P.text('GLUE', 40, 56, 10, '#4a4235', 'center');
-  P.line(25, 34, 23, 53, '#f2dba0', 2);
-  P.line(27, 68, 51, 68, '#ac8a58', 1);
-  for (const x of [35, 40, 45]) P.line(x, 8, x, 18, '#e5a575', 1);
+  const ink = '#302b29';
+  P.poly([{ x: 34, y: 5 }, { x: 46, y: 5 }, { x: 49, y: 23 }, { x: 31, y: 23 }], '#d6a154', ink, 2.5);
+  P.poly([{ x: 29, y: 23 }, { x: 51, y: 23 }, { x: 51, y: 32 }, { x: 59, y: 38 }, { x: 59, y: 72 }, { x: 21, y: 72 }, { x: 21, y: 38 }, { x: 29, y: 32 }], '#f4e4c9', ink, 2.7);
+  P.rect(27, 42, 26, 23, '#9da66b', 1);
+  P.poly([{ x: 40, y: 45 }, { x: 34, y: 55 }, { x: 35, y: 59 }, { x: 40, y: 62 }, { x: 45, y: 59 }, { x: 46, y: 55 }], '#f4e4c9');
   return P.svg([0, 0, 80, 80]);
 }

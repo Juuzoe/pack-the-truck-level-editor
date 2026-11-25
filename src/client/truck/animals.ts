@@ -581,7 +581,8 @@ export function drawAnimal(P: Painter, b: Body): void {
     } else if (t % 4.6 > 4.35) P.line(x - 3, y, x + 3, y, '#182b2b', 2);
     else {
       P.ellipse(x, y, 2.5, 3.4, INK);
-      P.line(x - 4, y - 7, x + 3, y - 5, INK, 2.2);
+      if (!['elephant', 'crocodile', 'sloth', 'sheep', 'tortoise'].includes(k ?? ''))
+        P.line(x - 4, y - 7, x + 3, y - 5, INK, 2.2);
     }
   };
   // Where the feet are in drawing units, so squash and dance keep them on the floor.
@@ -937,157 +938,61 @@ export function drawAnimal(P: Painter, b: Body): void {
     P.line(-41 - gait, 79, -29 - gait, 79, '#79583f', 5);
     P.line(19 + gait, 79, 30 + gait, 79, '#79583f', 5);
   } else if (k === 'sheep') {
-    cut(
-      [
-        [-35, 22],
-        [-30, 46],
-        [-20, 46],
-        [-17, 23],
-        [15, 23],
-        [18, 46],
-        [29, 46],
-        [30, 20],
-      ],
-      '#665d51'
-    );
-    cut(
-      [
-        [-44, 15],
-        [-53, 4],
-        [-50, -13],
-        [-40, -18],
-        [-34, -30],
-        [-17, -33],
-        [-9, -38],
-        [8, -35],
-        [17, -30],
-        [31, -28],
-        [42, -15],
-        [43, 7],
-        [33, 24],
-        [16, 29],
-        [-5, 25],
-        [-22, 28],
-        [-36, 22],
-      ],
-      cream
-    );
-    cut(
-      [
-        [26, -8],
-        [34, -16],
-        [49, -13],
-        [63, -3],
-        [64, 13],
-        [55, 23],
-        [40, 20],
-        [32, 9],
-      ],
-      '#6e6659'
-    );
-    cut(
-      [
-        [34, -11],
-        [21, -18],
-        [18, -13],
-        [27, -4],
-      ],
-      '#6e6659'
-    );
-    eye(52 + look, 1);
-    P.circle(61, 11, 2, INK);
-    if (activity === 'compress' || activity === 'rebound') P.ellipse(60, 17, 4, 5, '#514338');
-    P.line(-30, 45, -20, 45, INK, 4);
-    P.line(19, 45, 28, 45, INK, 4);
+    // Broad fleece tufts remain one contour when the reaction squashes the body.
+    for (const [x, shift] of [[-14, gait], [30, -gait]] as const)
+      cut([[x - 5, 20], [x + 5, 20], [x + 4 + shift, 44], [x - 5 + shift, 44]], '#786453');
+    for (const [x, shift] of [[-28, -gait], [19, gait]] as const)
+      cut([[x - 7, 20], [x + 7, 20], [x + 6 + shift, 46], [x - 6 + shift, 46]], '#635247');
+    cut([[-50, 15], [-54, 3], [-48, -9], [-45, -18], [-34, -21], [-28, -32], [-14, -31], [-5, -38], [10, -35], [19, -28], [31, -28], [42, -16], [41, 8], [34, 20], [21, 28], [7, 25], [-4, 31], [-19, 27], [-29, 30], [-40, 22]], cream);
+    cut([[-45, 9], [-33, 20], [-17, 19], [-4, 25], [10, 20], [24, 23], [33, 17], [24, 28], [7, 25], [-4, 31], [-19, 27], [-29, 30], [-40, 22]], '#e4d0a5', null);
+    cut([[28, -13], [45, -18], [60, -8], [65, 3], [63, 16], [54, 23], [40, 19], [32, 7]], '#806a56');
+    cut([[29, -16], [19, -17], [16, -6], [22, 0], [32, -9]], '#947a60');
+    eye(52 + look, 0);
+    cut([[60, 8], [65, 9], [61, 12]], INK, null);
+    if (activity === 'compress' || activity === 'rebound') P.ellipse(59, 17, 3, 4, '#514338');
   } else if (k === 'elephant') {
     const tickle = activity === 'inhale' ? Math.sin(t * 22) * 2.5 : 0;
-    cut(
-      [
-        [-50, -10],
-        [-65, 2],
-        [-64, 28],
-        [-59, 30],
-        [-58, 8],
-        [-47, 1],
-      ],
-      '#96a9b0'
-    );
-    cut(
-      [
-        [-51, -22],
-        [-34, -32],
-        [21, -32],
-        [38, -39],
-        [62, -37],
-        [74, -25],
-        [76, -5],
-        [87 + tickle, 18],
-        [83 + tickle, 39],
-        [81 + tickle, 48],
-        [70 + tickle, 49],
-        [68 + tickle, 42],
-        [75 + tickle, 35],
-        [73 + tickle, 23],
-        [65, 14],
-        [61, 1],
-        [50, 4],
-        [46, 32],
-        [44 + gait, 65],
-        [28 + gait, 65],
-        [25, 30],
-        [-24, 30],
-        [-26 - gait, 65],
-        [-42 - gait, 65],
-        [-44, 27],
-        [-54, 13],
-      ],
-      '#96a9b0'
-    );
-    // One broad ear fold, not a ring of nested skin seams.
-    cut(
-      [
-        [28, -25],
-        [12, -25],
-        [5, -12],
-        [9, 10],
-        [23, 22],
-        [35, 13],
-        [39, -8],
-      ],
-      '#b2bec0'
-    );
-    P.ellipse(75 + tickle, 45, 4, 2.5, '#526769');
+    // The nostril stays at (75,45), the mechanic's contact and sneeze origin.
+    cut([[-50, -10], [-64, 1], [-65, 26], [-60, 30], [-58, 7], [-47, 1]], '#909ba6');
+    for (const [x, shift] of [[-16, gait], [43, -gait]] as const)
+      cut([[x - 6, 22], [x + 7, 22], [x + 7 + shift, 63], [x - 6 + shift, 63]], '#77818e');
+    cut([[-53, -18], [-40, -29], [5, -33], [30, -40], [55, -38], [72, -26], [76, -6],
+      [88 + tickle, 17], [88 + tickle, 34], [82 + tickle, 48], [70 + tickle, 49],
+      [68 + tickle, 42], [75 + tickle, 35], [75 + tickle, 24], [64, 12], [60, 1],
+      [49, 6], [45, 33], [43 + gait, 65], [27 + gait, 65], [24, 30], [-24, 30],
+      [-27 - gait, 65], [-43 - gait, 65], [-45, 27], [-54, 13]], '#98a2af');
+    cut([[-47, 7], [-28, 16], [20, 16], [24, 30], [-24, 30], [-28, 42], [-42, 42]], '#87929f', null);
+    cut([[31, -32], [13, -34], [2, -20], [4, 4], [20, 24], [34, 14], [40, -10]], '#a8aeb6');
+    cut([[28, -26], [15, -27], [9, -17], [11, 1], [21, 14], [29, 7], [33, -10]], '#d8c7b5', null);
+    cut([[61, 2], [72, 7], [79, 5], [74, 13], [67, 14]], cream, INK, 1.5);
+    P.ellipse(75 + tickle, 45, 3, 2, '#4e535d');
     if (activity === 'inhale') {
-      P.line(56, -23, 65, -20, INK, 2.5);
-      P.ellipse(50, -5, 9 + progress * 5, 6 + progress * 4, '#c4ccca');
+      P.line(56, -22, 65, -19, INK, 2.5);
+      P.ellipse(51, -4, 7 + progress * 4, 5 + progress * 3, '#bac0c3');
     } else eye(61 + look, -21);
-    cut(
-      [
-        [63, 3],
-        [74, 8],
-        [67, 13],
-      ],
-      cream,
-      null
-    );
-    for (const x of [-34 - gait, 35 + gait])
-      P.line(x - 5, 61, x + 5, 61, '#d8d7c4', 3);
+    if (activity === 'sneeze') P.line(57, -21, 64, -19, INK, 2);
+    for (const x of [-35 - gait, 35 + gait])
+      for (const dx of [-4, 0, 4]) P.ellipse(x + dx, 62, 1.7, 2.3, cream);
   } else if (k === 'crocodile') {
     const held = activity === 'clamp';
-    const close = held ? 1 : 0;
-    cut([[-52, -14], [-97, 5], [-51, 15], [-40, 17], [-39, 36], [-24, 36],
-      [-21, 17], [19, 17], [23, 36], [40, 36], [39, 13], [42, -13],
-      [31, -21], [20, -15], [9, -23], [-3, -16], [-16, -23], [-28, -15]], '#87a473');
-    // The open jaws match the actual slot between the two collision rails.
-    const jaw = 20 - close * 10;
-    cut([[34, -13], [46, -jaw - 8], [86, -jaw - 5], [89, -jaw + 4], [40, -jaw + 7]], '#87a473');
-    cut([[37, 11], [88, jaw - 5], [88, jaw + 5], [39, jaw + 8]], '#b9c28a');
+    const jaw = held ? 10 : 20;
+    // The real jaw slot is kept visible; closing it expresses the gentle grip.
+    for (const [x, shift] of [[-18, gait], [38, -gait]] as const)
+      cut([[x - 7, 12], [x + 5, 12], [x + 6 + shift, 33], [x - 6 + shift, 33]], '#76874e');
+    cut([[-52, -13], [-97, 5], [-51, 15], [-40, 17], [-39 - gait, 36], [-24 - gait, 36],
+      [-21, 17], [19, 17], [23 + gait, 36], [40 + gait, 36], [39, 13], [42, -13],
+      [31, -21], [20, -15], [9, -23], [-3, -16], [-16, -23], [-28, -15]], '#92a45f');
+    cut([[-86, 5], [-46, 9], [-23, 8], [23, 7], [38, 12], [19, 17], [-21, 17], [-51, 15]], '#d4d3a0', null);
+    cut([[34, -13], [46, -jaw - 8], [86, -jaw - 5], [89, -jaw + 4], [40, -jaw + 7]], '#92a45f');
+    cut([[37, 11], [88, jaw - 5], [88, jaw + 5], [39, jaw + 8]], '#c6cc94');
     for (const x of [54, 68, 81]) {
-      cut([[x - 3, -jaw + 5], [x + 3, -jaw + 5], [x, -jaw + 10]], cream, null);
-      cut([[x - 3, jaw - 4], [x + 3, jaw - 4], [x, jaw - 9]], cream, null);
+      cut([[x - 3, -jaw + 5], [x + 3, -jaw + 5], [x, -jaw + 10]], cream, INK, 0.8);
+      cut([[x - 3, jaw - 4], [x + 3, jaw - 4], [x, jaw - 9]], cream, INK, 0.8);
     }
     eye(36, -17);
     P.circle(81, -jaw - 1, 1.6, INK);
+    for (const x of [-35 - gait, 29 + gait])
+      for (const dx of [0, 5]) P.line(x + dx, 31, x + dx + 1, 35, '#5e6c40', 1);
   } else if (k === 'duck' || k === 'duckling') {
     const baby = k === 'duckling',
       fill = baby ? '#efce76' : cream;
@@ -1337,94 +1242,52 @@ export function drawAnimal(P: Painter, b: Body): void {
     P.circle(39, 3, 2, '#b87669');
     if (activity === 'groom') P.line(18, 16, 30, 7 + active * 3, '#bd8b57', 5);
   } else if (k === 'tortoise') {
-    const hidden = activity === 'hide' ? (brain ? Math.min(1, ((m.animalTime ?? 0) - brain.started) / 12) : 1) :
+    const hidden = activity === 'hide' ? (brain ? clamp(((m.animalTime ?? 0) - brain.started) / 12, 0, 1) : 1) :
       activity === 'emerge' ? 1 - progress : 0;
+    // Only anatomy retracts. The shell stays a complete closed silhouette.
     if (hidden < 0.98) {
       P.save();
       P.translate(24 * hidden, 0);
       P.scale(1 - hidden * 0.8, 1);
-      cut([[-29, 18], [-29, 43], [-14, 44], [-10, 23], [15, 24],
-        [19, 44], [33, 43], [30, 23], [45, 24], [57, 17], [57, 4], [48, -3], [36, 3], [26, 13]], '#97ad73');
+      for (const [x, shift] of [[-15, gait], [30, -gait]] as const)
+        cut([[x - 6, 18], [x + 6, 18], [x + 7 + shift, 40], [x - 6 + shift, 40]], '#8c9b58');
+      cut([[-29, 18], [-29 + gait, 43], [-14 + gait, 44], [-10, 23], [15, 24],
+        [19 - gait, 44], [33 - gait, 43], [30, 23], [45, 24], [57, 17], [57, 4], [48, -3], [36, 3], [26, 13]], '#b4bc79');
       eye(49, 8);
+      P.line(50, 19, 55, 17, INK, 1.2);
+      for (const x of [-24 + gait, 23 - gait])
+        for (const dx of [0, 4]) P.ellipse(x + dx, 42, 1.5, 2, cream);
       P.restore();
     }
-    cut([[-38, 16], [-35, -8], [-23, -24], [-7, -31], [12, -29], [28, -17], [37, 2], [36, 25], [-30, 25]], '#7e955c');
-    cut([[-23, 1], [-16, -13], [0, -18], [17, -10], [23, 7], [8, 14], [-10, 12]], '#96aa6b', null);
-    P.line(-32, 20, 32, 19, '#596f43', 2);
+    cut([[-37, 12], [-34, -9], [-22, -24], [-6, -31], [13, -28], [29, -15], [37, 4], [36, 25], [-30, 25]], '#899453');
+    cut([[-22, -20], [-6, -26], [9, -24], [11, -11], [-3, -5], [-19, -9]], '#a6ad6a', null);
+    cut([[14, -23], [27, -13], [32, -1], [20, 4], [13, -8]], '#a6ad6a', null);
+    cut([[-22, -5], [-6, -1], [-9, 15], [-28, 19], [-32, 9]], '#a6ad6a', null);
+    cut([[-2, -1], [12, -6], [20, 7], [14, 19], [-6, 17]], '#a6ad6a', null);
+    P.line(-30, 23, 33, 23, '#596139', 2);
     if (hidden > 0.8) {
       P.line(22, 17, 27, 14, '#415638', 2);
       P.line(30, 14, 34, 17, '#415638', 2);
     }
   } else if (k === 'sloth') {
-    cut(
-      [
-        [-26, 24],
-        [-27, 35],
-        [-11, 36],
-        [-7, 28],
-        [10, 28],
-        [12, 36],
-        [27, 35],
-        [25, 20],
-        [31, 3],
-        [43, -1],
-        [48, -13],
-        [43, -25],
-        [29, -31],
-        [15, -26],
-        [0, -28],
-        [-20, -18],
-        [-31, 1],
-      ],
-      '#ac9470'
-    );
-    cut(
-      [
-        [21, -24],
-        [36, -25],
-        [43, -17],
-        [39, -5],
-        [24, -3],
-        [15, -10],
-      ],
-      '#e0cda8',
-      null
-    );
-    cut(
-      [
-        [19, -16],
-        [26, -19],
-        [28, -13],
-        [23, -9],
-      ],
-      '#705b45',
-      null
-    );
-    cut(
-      [
-        [32, -19],
-        [39, -15],
-        [35, -9],
-        [30, -13],
-      ],
-      '#705b45',
-      null
-    );
+    cut([[-24, 14], [-27, 34], [-15, 36], [-9, 24], [14, 23], [17, 35], [30, 35], [25, 12]], '#8d7761');
+    cut([[-29, 23], [-33, 3], [-24, -16], [-8, -27], [12, -28], [28, -33], [43, -25],
+      [48, -13], [43, -1], [31, 3], [24, 23], [14, 29], [-9, 25], [-15, 35], [-29, 35]], '#ae967b');
+    cut([[-27, 4], [-18, -9], [-7, -8], [2, 12], [-9, 23], [-24, 23]], '#948067', null);
+    cut([[20, -25], [34, -28], [43, -20], [44, -11], [37, -3], [24, -2], [15, -10]], '#ead7b5', null);
+    cut([[17, -15], [25, -20], [29, -15], [25, -10], [20, -8]], '#80694f', null);
+    cut([[31, -18], [38, -19], [42, -13], [37, -8], [30, -12]], '#80694f', null);
     eye(24, -13);
-    eye(34, -13);
-    P.circle(31, -5, 2.3, INK);
+    eye(35, -13);
+    P.circle(31, -5, 2.2, INK);
+    P.line(29, 0, 34, 0, INK, 1.2);
     const armY = state === 'grumpy' ? -22 + Math.sin(t * 12) * 4 :
-      state === 'climb' || state === 'throw' ? -25 - active * 15 : 23;
-    P.polyline(
-      [
-        { x: -14, y: -5 },
-        { x: -20, y: 13 },
-        { x: 2 + gait, y: armY },
-      ],
-      10,
-      '#806a50'
-    );
-    P.line(0 + gait, armY, 5 + gait, armY + 3, cream, 2);
+      state === 'climb' || state === 'throw' ? -25 - active * 15 : 30;
+    // Whole outlined arm, including claws, follows the original windup/throw path.
+    P.polyline([{ x: -13, y: -4 }, { x: -20, y: 13 }, { x: 2 + gait, y: armY }], 13, INK);
+    P.polyline([{ x: -13, y: -4 }, { x: -20, y: 13 }, { x: 2 + gait, y: armY }], 8, '#94785e');
+    for (const dx of [-3, 1, 5])
+      cut([[dx + gait, armY - 1], [dx + gait + 3, armY + 1], [dx + gait + 2, armY + 6]], cream, INK, 0.9);
   }
   P.restore();
   if (k === 'elephant' && activity === 'sneeze') {
