@@ -23,8 +23,8 @@ const M = (m: Material) => m;
 
 export const MATERIALS = {
   cardboard: M({
-    friction: 0.6,
-    frictionStatic: 0.85,
+    friction: 0.48,
+    frictionStatic: 0.553,
     restitution: 0.04,
     strength: 1.2,
     cushion: 0.85,
@@ -32,8 +32,8 @@ export const MATERIALS = {
     debris: { count: 5, color: '#c9a77b', round: false },
   }),
   sturdyCardboard: M({
-    friction: 0.6,
-    frictionStatic: 0.85,
+    friction: 0.48,
+    frictionStatic: 0.553,
     restitution: 0.04,
     strength: 1.8,
     cushion: 0.9,
@@ -41,8 +41,8 @@ export const MATERIALS = {
     debris: { count: 5, color: '#c9a77b', round: false },
   }),
   leather: M({
-    friction: 0.55,
-    frictionStatic: 0.8,
+    friction: 0.44,
+    frictionStatic: 0.52,
     restitution: 0.05,
     strength: 1.6,
     cushion: 0.8,
@@ -50,8 +50,8 @@ export const MATERIALS = {
     debris: { count: 3, color: '#ff7b5c', round: false },
   }),
   wood: M({
-    friction: 0.62,
-    frictionStatic: 0.9,
+    friction: 0.496,
+    frictionStatic: 0.585,
     restitution: 0.08,
     strength: 1.5,
     cushion: 1,
@@ -59,8 +59,8 @@ export const MATERIALS = {
     debris: { count: 4, color: '#b08f70', round: false },
   }),
   metal: M({
-    friction: 0.35,
-    frictionStatic: 0.5,
+    friction: 0.28,
+    frictionStatic: 0.325,
     restitution: 0.2,
     strength: 2.4,
     cushion: 1.15,
@@ -68,8 +68,8 @@ export const MATERIALS = {
     debris: { count: 3, color: '#8fa3ad', round: false },
   }),
   rubber: M({
-    friction: 0.9,
-    frictionStatic: 1.1,
+    friction: 0.72,
+    frictionStatic: 0.715,
     restitution: 0.22,
     strength: 1.8,
     cushion: 0.9,
@@ -77,8 +77,8 @@ export const MATERIALS = {
     debris: { count: 3, color: '#3d3757', round: true },
   }),
   fabric: M({
-    friction: 0.85,
-    frictionStatic: 1.2,
+    friction: 0.68,
+    frictionStatic: 0.78,
     restitution: 0.02,
     strength: 2.2,
     cushion: 0.35,
@@ -86,8 +86,8 @@ export const MATERIALS = {
     debris: { count: 3, color: '#ac91ae', round: true },
   }),
   wicker: M({
-    friction: 0.7,
-    frictionStatic: 1,
+    friction: 0.56,
+    frictionStatic: 0.65,
     restitution: 0.05,
     strength: 1.1,
     cushion: 0.6,
@@ -95,8 +95,8 @@ export const MATERIALS = {
     debris: { count: 4, color: '#a8bda5', round: false },
   }),
   glass: M({
-    friction: 0.3,
-    frictionStatic: 0.45,
+    friction: 0.24,
+    frictionStatic: 0.293,
     restitution: 0.1,
     strength: 0.8,
     cushion: 1.2,
@@ -104,8 +104,8 @@ export const MATERIALS = {
     debris: { count: 7, color: '#bfe7f3', round: false },
   }),
   ceramic: M({
-    friction: 0.5,
-    frictionStatic: 0.8,
+    friction: 0.4,
+    frictionStatic: 0.52,
     restitution: 0.05,
     strength: 0.8,
     cushion: 1.1,
@@ -123,8 +123,8 @@ export const MATERIALS = {
     debris: { count: 6, color: '#dff4fb', round: false },
   }),
   stone: M({
-    friction: 0.6,
-    frictionStatic: 0.9,
+    friction: 0.48,
+    frictionStatic: 0.585,
     restitution: 0.02,
     strength: 3,
     cushion: 1.2,
@@ -133,8 +133,8 @@ export const MATERIALS = {
   }),
   /** The impact bomb's casing: as sensitive as before, with dark shrapnel. */
   bomb: M({
-    friction: 0.55,
-    frictionStatic: 0.8,
+    friction: 0.44,
+    frictionStatic: 0.52,
     restitution: 0.06,
     strength: 1.2,
     cushion: 1,
@@ -142,8 +142,8 @@ export const MATERIALS = {
     debris: { count: 6, color: '#3d3757', round: true },
   }),
   cake: M({
-    friction: 0.7,
-    frictionStatic: 1,
+    friction: 0.56,
+    frictionStatic: 0.65,
     restitution: 0,
     strength: 0.45,
     cushion: 0.4,

@@ -234,8 +234,8 @@ export function bindMatter(scene: Phaser.Scene): void {
  * update, once per touching pair per step.
  */
 /** A touching pair whose friction and bounce can be set for this step. */
-export type Tunable = { friction: number; frictionStatic: number; restitution: number };
-type ContactRule = (pair: Tunable, a: Body, b: Body) => void;
+export type Tunable = { friction: number; frictionStatic: number; restitution: number; isSensor?: boolean };
+type ContactRule = (pair: Tunable, a: Body, b: Body, collision: Pair['collision']) => void;
 let contactRule: ContactRule | null = null;
 /** Sets the rule for the current delivery. `a` and `b` are the two whole bodies. */
 export function setContactRule(rule: ContactRule): void {
@@ -254,7 +254,7 @@ function hookContacts(pairs: MatterPlugin['pair']): void {
   const update = pairs.update.bind(pairs);
   pairs.update = (pair, collision, timestamp) => {
     update(pair, collision, timestamp);
-    if (contactRule && isBody(collision.parentA) && isBody(collision.parentB)) contactRule(pair, collision.parentA, collision.parentB);
+    if (contactRule && isBody(collision.parentA) && isBody(collision.parentB)) contactRule(pair, collision.parentA, collision.parentB, collision);
   };
 }
 
