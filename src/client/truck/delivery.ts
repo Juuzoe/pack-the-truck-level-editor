@@ -1,3 +1,4 @@
+import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
 import {
   illustratedTruck,
   illustratedTruckSurface,
@@ -44,8 +45,6 @@ import {
 } from '../../shared/score';
 import {
   animateCargoAnimal,
-  elephantPose,
-  elephantTrunkPoints,
   heftOf,
   updateCargoBrains,
 } from './animals';
@@ -236,7 +235,11 @@ const NOTES: Record<string, string> = {
   statue: 'Extremely heavy, but can slide and topple',
   gravityorb: 'Gently pulls nearby cargo',
   bomb: 'Goes off on a hard hit',
-  sloth: 'Sleeps until disturbed',
+  sloth: 'Protect its sleep. It throws away cargo that lands on it.',
+  sheep: 'Secure cargo above its wool. Falling pieces squash it, then bounce back.',
+  tortoise: 'Protect its head. A bump makes it retract and lower its shell.',
+  crocodile: 'Its open jaws gently grip cargo. A falling piece can pull it along.',
+  elephant: 'Keep its nostril clear. A tickle makes it inhale, then sneeze.',
   duckling: 'Follows Daisy',
   gorilla: 'Drums its chest on bumps and shoves hard',
   goose: 'Flaps when scared and can flutter out',
@@ -977,6 +980,11 @@ export function createDelivery(
     // Unloaded at the stop: being carried off the back (8), then gone (9).
     if (m.dropped) return age - m.dropped.at < HANDOVER ? 8 : 9;
     if (m.runner) return m.runner.landed ? 2 : 1;
+    const reactions = ['compress', 'rebound', 'hide', 'emerge', 'inhale', 'sneeze', 'clamp', 'throw', 'grumpy'];
+    const reaction = m.brain ? reactions.indexOf(m.brain.state) : -1;
+    if (reaction >= 0 && REACTIVE_ANIMALS.has(m.shape ?? '')) {
+      return 20 + reaction * 10 + Math.round((m.brain?.progress ?? 0) * 9);
+    }
     if (m.brain?.state === 'windup') return 5;
     if (m.brain?.state === 'push') return 6;
     if (m.brain?.state === 'brace' || m.brain?.state === 'drum') return 7;
@@ -1043,7 +1051,7 @@ export function createDelivery(
         return;
       }
       const mood = Math.floor((code - 1) / 10);
-      if (mood >= 8) {
+      if (mood === 8 || mood === 9) {
         if (!wasDropped && news) told.push(`${nameOf(g)} was unloaded at ${stopOf(g)?.name ?? 'the stop'}.`);
         m.dropped ??= { at: age, x: 0, y: 0 };
         m.redeemed = mood === 9;
@@ -1056,7 +1064,12 @@ export function createDelivery(
       M.Body.setAngle(g, val(2) / 1000);
       m.mood = mood;
       m.fear = ((code - 1) % 10) / 9;
-      m.lost = mood === 1 || mood === 2 || mood >= 8;
+      m.lost = mood === 1 || mood === 2 || mood === 8 || mood === 9;
+      const reaction = mood >= 20 ? Math.floor((mood - 20) / 10) : -1;
+      const progress = mood >= 20 ? ((mood - 20) % 10) / 9 : 0;
+      m.reactionScaleY = reaction === 0 ? 1 - 0.18 * Math.sin(progress * Math.PI / 2) :
+        reaction === 1 ? 0.82 + 0.18 * Math.sin(progress * Math.PI / 2) :
+        reaction === 2 ? 0.76 : reaction === 3 ? 0.76 + 0.24 * progress : 1;
       m.animalTime = age;
     });
     if (told.length) hud.say(told.join(' '));
@@ -1534,7 +1547,8 @@ export function createDelivery(
       M.Body.setStatic(b, false);
       // Light animals bounce off the bumps; heavy ones land with a thud. Only on the road:
       // a bouncy animal would shed the cargo stacked on it while packing.
-      b.restitution = clamp(lerp(0.28, 0.03, m.heft ?? 0.5) + settingsFor(b).bounce - 0.06, 0, 1);
+      b.restitution = REACTIVE_ANIMALS.has(m.shape ?? '') ? settingsFor(b).bounce :
+        clamp(lerp(0.28, 0.03, m.heft ?? 0.5) + settingsFor(b).bounce - 0.06, 0, 1);
     }
     recordIds = ed.bodies.map((b) => meta(b).kind ?? '');
     loadedAtStart = ed.bodies.filter(required).length;
@@ -2520,6 +2534,7 @@ export function createDelivery(
     for (const pair of ev.pairs) {
       const a = pair.bodyA.parent;
       const b = pair.bodyB.parent;
+      recordAnimalImpact(pair, age);
       const impact = relativeSpeed(pair) / f;
       if (impact > 4) {
         const at = pair.collision.supports?.[0] ?? {
@@ -2536,7 +2551,9 @@ export function createDelivery(
         if (!ed.bodies.includes(part) || touched.has(part)) continue;
         // Landing on the grip mat, a rug or an armchair hurts much less than on metal or glass.
         const cushion =
-          meta(other).surface === 'grip'
+          meta(other).shape === 'sheep' && part.position.y < other.position.y
+            ? 0.15
+            : meta(other).surface === 'grip'
             ? 0.25
             : ed.bodies.includes(other) && !meta(other).animal
               ? materialFor(other).cushion
@@ -2568,6 +2585,7 @@ export function createDelivery(
     const load = beast === a ? b : a;
     if (
       beast &&
+      !REACTIVE_ANIMALS.has(meta(beast).shape ?? '') &&
       !meta(load).animal &&
       ed.bodies.includes(load) &&
       load.position.y < beast.position.y - 4 * f
@@ -2588,6 +2606,7 @@ export function createDelivery(
       // Cargo under an animal's feet takes slow, steady damage.
       if (
         animal &&
+        !REACTIVE_ANIMALS.has(meta(animal).shape ?? '') &&
         ed.bodies.includes(other) &&
         other.bounds.max.y > animal.bounds.max.y - 8 * f &&
         other.position.y > animal.position.y + 24 * f
@@ -2599,59 +2618,9 @@ export function createDelivery(
 
   // ---------------------------------------------------------------- the elephant's trunk
 
-  /** The elephant's trunk is a chain of light physical disks that follow its pose. */
-  const trunks = new Map<Body, Body[]>();
-  function syncTrunks(): void {
-    if (st.phase === 'plan') return;
-    for (const [owner, parts] of trunks) {
-      if (!ed.bodies.includes(owner) || meta(owner).lost || meta(owner).dead) {
-        for (const p of parts) world.remove(p);
-        trunks.delete(owner);
-      }
-    }
-    for (const b of ed.bodies) {
-      const m = meta(b);
-      if (m.shape !== 'elephant' || m.lost || m.dead) continue;
-      const shape = elephantPose(m.animalTime ?? 0);
-      if (m.brain) shape.reach = m.brain.state === 'reach' ? Math.sin((m.brain.progress ?? 0) * Math.PI) : 0;
-      const points = elephantTrunkPoints(shape);
-      const s = m.visualScale ?? 1;
-      const o = m.visualOffset ?? { x: 0, y: 0 };
-      let parts = trunks.get(b);
-      if (!parts) {
-        parts = points.map(() => {
-          const q = addBody(world, M.Bodies.circle(b.position.x, b.position.y, 6 * s, { friction: 0.35, frictionAir: 0.22, restitution: 0.12 }), m.color);
-          q.collisionFilter.group = m.animalGroup ?? 0;
-          M.Body.setMass(q, 0.08);
-          meta(q).trunk = true;
-          meta(q).justSpawned = true;
-          return q;
-        });
-        trunks.set(b, parts);
-      }
-      points.forEach((p, i) => {
-        const part = parts[i];
-        if (!part) return;
-        const target = M.Vector.add(b.position, M.Vector.rotate({ x: (p.x - o.x) * s, y: (p.y - o.y) * s }, b.angle));
-        const delta = M.Vector.sub(target, part.position);
-        if (meta(part).justSpawned || dist(target, part.position) > 110 * f || ed.held === b) {
-          M.Body.setPosition(part, target);
-          M.Body.setVelocity(part, { x: 0, y: 0 });
-        } else {
-          M.Body.applyForce(part, part.position, {
-            x: delta.x * part.mass * 0.001,
-            y: delta.y * part.mass * 0.001 - part.mass * gravity.y * gravity.scale,
-          });
-        }
-        meta(part).justSpawned = false;
-        part.isSensor = ed.held === b;
-      });
-      m.trunkDraw = parts.map((p) => {
-        const q = M.Vector.rotate(M.Vector.sub(p.position, b.position), -b.angle);
-        return { x: q.x / s + o.x, y: q.y / s + o.y };
-      });
-    }
-  }
+  // The five reactions use their drawn collision regions; no invisible moving trunk
+  // pieces are allowed to shove cargo or trigger an elephant's own sneeze.
+  const jawLinks = createJawLinks(world);
 
   // ---------------------------------------------------------------- the road
 
@@ -3156,7 +3125,7 @@ export function createDelivery(
       }
     }
     for (const b of ed.bodies) if (meta(b).animal) animateCargoAnimal(b, age, { ax: lastAx, jolt: lastJolt });
-    syncTrunks();
+    if (st.phase === 'run' && !watching) jawLinks.sync(ed.bodies);
     if (st.phase !== 'run') return;
 
     applyGravityFields(ed.bodies, f);
@@ -3820,6 +3789,7 @@ export function createDelivery(
       closePreview();
       scoring = null;
       clearContactRule(contacts);
+      jawLinks.clear();
     },
   };
 }
