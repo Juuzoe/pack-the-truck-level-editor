@@ -1,3 +1,5 @@
+import { drawApprovedAnimal, ELEPHANT_NOSTRIL } from './animal-art';
+import { REACTIVE_ANIMALS, reactionPoint, updateAnimalReaction } from './animal-reactions';
 import { INK } from './ink-art';
 import { currentOutfit, drawOutfit, drawShades } from './garage';
 import { PUSH_WINDUP_TICKS } from '../../shared/specials';
@@ -10,7 +12,6 @@ import {
   meta,
   partsOf,
   type Body,
-  type Brain,
   type Pair,
   type Vec,
 } from './core';
@@ -136,86 +137,6 @@ function stomp(b: Body, others: Body[], heft: number, f: number): void {
 
 type Deck = { left: number; right: number; airborne: boolean };
 
-const SLOTH_STATES = new Set(['sleep', 'grumpy', 'climb', 'throw']);
-const SLOTH_LABELS: Record<string, string> = {
-  sleep: 'asleep',
-  grumpy: 'woken up and grumpy',
-  climb: 'climbing the stack',
-  throw: 'throwing cargo out',
-};
-
-/**
- * The sloth sleeps through the ride until something lands on it or the truck shakes hard.
- * Then it is grumpy for a while: it climbs the nearest stack (where it is far more likely
- * to fall) or throws the nearest light piece out the back, and finally dozes off again.
- * Returns true on the step it wakes up.
- */
-function slothBrain(b: Body, brain: Brain, nearby: Body[], pairs: Pair[], jolt: number, age: number, f: number, driving: boolean): boolean {
-  if (!SLOTH_STATES.has(brain.state)) {
-    brain.state = 'sleep';
-    brain.started = age;
-    brain.until = Infinity;
-    // The load settles as the truck sets off; that alone doesn't wake it.
-    brain.awakeUntil = age + 120;
-  }
-  let woke = false;
-  if (brain.state === 'sleep') {
-    brain.fear = 0;
-    const landedOn = pairs.some((pair) => {
-      if (!pair.isActive) return false;
-      const a = pair.bodyA.parent;
-      const c = pair.bodyB.parent;
-      const other = a === b ? c : c === b ? a : null;
-      if (!other || other.isStatic || meta(other).trunk) return false;
-      return other.position.y < b.position.y - 8 * f && M.Vector.magnitude(M.Vector.sub(other.velocity, b.velocity)) > 2 * f;
-    });
-    // awakeUntil doubles as "asleep at least until" while it sleeps.
-    const drowsy = age < (brain.awakeUntil ?? 0);
-    // Only the hardest jolts wake it, and none at all while it naps on the soft grip mat.
-    const shaken = Math.abs(jolt) > 0.75 * f && !brain.calm;
-    if (driving && !drowsy && (landedOn || shaken)) {
-      brain.state = 'grumpy';
-      brain.started = age;
-      brain.until = age + 50;
-      brain.awakeUntil = age + 420;
-      brain.actionCount++;
-      woke = true;
-    }
-  } else if (age >= brain.until) {
-    brain.started = age;
-    if (age >= (brain.awakeUntil ?? 0)) {
-      brain.state = 'sleep';
-      brain.until = Infinity;
-      brain.victim = null;
-      // A short, deep sleep before anything can wake it again.
-      brain.awakeUntil = age + 90;
-    } else {
-      brain.cycle++;
-      const byDistance = (a: Body, c: Body) => dist(a.position, b.position) - dist(c.position, b.position);
-      const throwable = nearby
-        .filter((o) => !meta(o).animal && dist(o.position, b.position) < 80 * f && o.mass < b.mass * 1.5)
-        .sort(byDistance)[0];
-      const stack = nearby
-        .filter((o) => o.bounds.min.y < b.position.y && Math.abs(o.position.x - b.position.x) < 90 * f)
-        .sort(byDistance)[0];
-      if (brain.cycle % 2 && throwable) {
-        brain.state = 'throw';
-        brain.victim = throwable;
-        brain.thrown = false;
-        brain.until = age + 70;
-      } else {
-        brain.state = 'climb';
-        brain.victim = stack ?? null;
-        if (stack) brain.dir = stack.position.x > b.position.x ? 1 : -1;
-        brain.until = age + 110;
-      }
-    }
-  }
-  brain.progress = clamp((age - brain.started) / Math.max(1, Math.min(1e6, brain.until - brain.started)), 0, 1);
-  brain.label = (brain.fear ?? 0) > 0.5 ? 'scared of the edge' : (SLOTH_LABELS[brain.state] ?? '');
-  return woke;
-}
-
 /** Animal decisions use nearby objects and the truck's actual movement. Returns sloths that just woke up. */
 export function updateCargoBrains(
   bodies: Body[],
@@ -292,8 +213,8 @@ export function updateCargoBrains(
     const falling = !brain.grounded && b.velocity.y > 1.5 * f && b.bounds.min.x < deck.left + 30 * f;
     const scare = Math.max(near, falling ? 1 : 0);
     brain.fear = lerp(brain.fear ?? 0, scare, scare > (brain.fear ?? 0) ? 0.3 : 0.04);
-    if (k === 'sloth') {
-      if (slothBrain(b, brain, nearby, pairs, jolt, age, f, driving)) woken.push(b);
+    if (REACTIVE_ANIMALS.has(k)) {
+      if (driving && updateAnimalReaction(b, brain, bodies, age)) woken.push(b);
       continue;
     }
     // A mat settles an animal, but pressure from a close barricade still builds.
@@ -387,6 +308,11 @@ function actCargoAnimal(b: Body): boolean {
   if (!q) return false;
   const f = m.packScale ?? 1;
   const k = m.shape ?? '';
+  // Their only active motion comes from a visible, preventable reaction.
+  if (REACTIVE_ANIMALS.has(k)) {
+    b.frictionAir = m.tuning?.airDrag ?? 0.02;
+    return true;
+  }
   const p = q.progress ?? 0;
   const gait = Math.sin(p * Math.PI * 4);
   const moving = ['step', 'waddle', 'crawl', 'nuzzle', 'prowl'].includes(q.state);
@@ -545,8 +471,10 @@ export function drawAnimal(P: Painter, b: Body): void {
   // Off the truck and back on its feet: it runs after the truck, offended.
   const running = !!m.runner?.landed || m.mood === 2;
   const flying = (!!m.runner && !m.runner.landed) || m.mood === 1;
+  const replayReaction = (m.mood ?? 0) >= 20 ? Math.floor(((m.mood ?? 0) - 20) / 10) : -1;
   const state =
     brain?.state ??
+    ['compress', 'rebound', 'hide', 'emerge', 'inhale', 'sneeze', 'clamp', 'throw', 'grumpy'][replayReaction] ??
     (m.mood === 3
       ? 'sleep'
       : m.mood === 4
@@ -559,12 +487,12 @@ export function drawAnimal(P: Painter, b: Body): void {
               ? 'brace'
               : undefined);
   const asleep =
-    k === 'sloth' &&
+    (k === 'sloth' || k === 'crocodile') &&
     !dancing &&
     !running &&
     !flying &&
-    (state === 'sleep' || state === undefined);
-  const sulking = running || (k === 'sloth' && !asleep && !dancing);
+    (state === 'sleep' || state === 'clamp' || state === undefined);
+  const sulking = running || (k === 'sloth' && (state === 'grumpy' || state === 'throw') && !dancing);
   // Small animals breathe quickly, big ones slowly.
   const breath = Math.sin(t * lerp(3.8, 1.6, heft)) * 1.35;
   const step = dancing
@@ -576,7 +504,7 @@ export function drawAnimal(P: Painter, b: Body): void {
   const o = m.visualOffset ?? { x: 0, y: 0 };
   const col = m.color;
   const activity = state;
-  const progress = brain?.progress ?? (m.mood === 5 ? 0.6 : 0);
+  const progress = brain?.progress ?? (replayReaction >= 0 ? (((m.mood ?? 0) - 20) % 10) / 9 : m.mood === 5 ? 0.6 : 0);
   const look = dancing ? Math.sin(beat) * 0.8 : (brain?.look ?? 0);
   const active = dancing
     ? Math.abs(Math.sin(beat))
@@ -635,7 +563,7 @@ export function drawAnimal(P: Painter, b: Body): void {
         1.6,
         '#182b2b'
       );
-    } else if (fear > 0.3) {
+    } else if (fear > 0.3 || activity === 'compress') {
       // Wide, white-ringed eyes.
       P.circle(x, y, 4.6 + fear * 2, '#fff8e5', INK, 1.4);
       P.circle(x + 0.7, y + 0.3, 2.1, INK);
@@ -654,7 +582,8 @@ export function drawAnimal(P: Painter, b: Body): void {
     } else if (t % 4.6 > 4.35) P.line(x - 3, y, x + 3, y, '#182b2b', 2);
     else {
       P.ellipse(x, y, 2.5, 3.4, INK);
-      P.line(x - 4, y - 7, x + 3, y - 5, INK, 2.2);
+      if (!['elephant', 'crocodile', 'sloth', 'sheep', 'tortoise'].includes(k ?? ''))
+        P.line(x - 4, y - 7, x + 3, y - 5, INK, 2.2);
     }
   };
   // Where the feet are in drawing units, so squash and dance keep them on the floor.
@@ -664,6 +593,7 @@ export function drawAnimal(P: Painter, b: Body): void {
   P.rotate(b.angle);
   P.translate(-o.x, -o.y);
   P.scale(s);
+  if (m.reactionScaleY) P.scale(1, m.reactionScaleY);
   const windup = activity === 'windup' ? Math.sin((progress * Math.PI) / 2) : 0;
   if (windup) {
     P.translate(-(brain?.dir ?? 1) * 5 * windup, foot);
@@ -722,858 +652,559 @@ export function drawAnimal(P: Painter, b: Body): void {
   P.translate(0, foot);
   P.scale(1, 1 + breath * 0.002);
   P.translate(0, -foot);
-  if (k === 'rabbit') {
-    cut(
-      [
-        [-24, 10],
-        [-36, 6],
-        [-43, 15],
-        [-40, 25],
-        [-27, 28],
-        [-23, 39],
-        [-9, 44],
-        [18, 44],
-        [22, 40],
-        [38, 44],
-        [42, 38],
-        [34, 31],
-        [33, 17],
-        [44, 7],
-        [43, -9],
-        [33, -22],
-        [30, -64],
-        [20, -71],
-        [12, -66],
-        [14, -28],
-        [-8, -65],
-        [-20, -68],
-        [-25, -59],
-        [-10, -18],
-        [-18, -3],
-      ],
-      cream
-    );
-    cut(
-      [
-        [20, -33],
-        [20, -61],
-        [24, -64],
-        [26, -59],
-        [27, -31],
-      ],
-      pink,
-      null
-    );
-    cut(
-      [
-        [-12, -29],
-        [-20, -56],
-        [-17, -59],
-        [-10, -53],
-        [2, -28],
-      ],
-      pink,
-      null
-    );
-    eye(31 + look, -5 + breath * 0.2);
-    cut(
-      [
-        [40, -2],
-        [47, 0],
-        [43, 5],
-        [39, 3],
-      ],
-      '#cd8068',
-      null
-    );
-    P.polyline(
-      [
-        { x: 38, y: 10 },
-        { x: 35, y: 12 },
-        { x: 32, y: 10 },
-      ],
-      1.5,
-      INK
-    );
-    P.polyline(
-      [
-        { x: -8, y: 36 },
-        { x: -4, y: 31 },
-        { x: 4, y: 32 },
-        { x: 9, y: 39 },
-      ],
-      2,
-      INK
-    );
-  } else if (k === 'penguin') {
-    cut(
-      [
-        [-23, 28],
-        [-31, 14],
-        [-33, -8],
-        [-25, -35],
-        [-15, -53],
-        [2, -58],
-        [19, -51],
-        [25, -38],
-        [30, -19],
-        [33, 12],
-        [24, 31],
-        [28, 37],
-        [25, 43],
-        [6, 43],
-        [0, 37],
-        [-8, 43],
-        [-30, 43],
-        [-32, 37],
-      ],
-      '#3d4a4d'
-    );
-    cut(
-      [
-        [-7, 29],
-        [-14, 13],
-        [-14, -9],
-        [-7, -31],
-        [2, -44],
-        [15, -44],
-        [21, -35],
-        [23, -14],
-        [25, 9],
-        [18, 29],
-      ],
-      cream,
-      null
-    );
-    cut(
-      [
-        [-26, -11],
-        [-36, 5 - gait],
-        [-33, 18 - gait],
-        [-25, 16],
-        [-17, 4],
-      ],
-      '#3d4a4d',
-      null
-    );
-    P.line(-31, 14 - gait, -22, 7, INK, 2);
-    cut(
-      [
-        [-27, 34],
-        [-11, 33],
-        [-4, 38],
-        [-5, 42],
-        [-31, 42],
-      ],
-      ochre,
-      null
-    );
-    cut(
-      [
-        [8, 34],
-        [22, 34],
-        [27, 39],
-        [24, 42],
-        [6, 42],
-      ],
-      ochre,
-      null
-    );
-    cut(
-      [
-        [18, -37],
-        [35, -31],
-        [33, -26],
-        [19, -26],
-      ],
-      '#e7a04f'
-    );
-    eye(14 + look, -40);
-  } else if (k === 'giraffe') {
-    cut(
-      [
-        [-54, 0],
-        [-67, 14],
-        [-72, 30],
-        [-68, 34],
-        [-62, 19],
-        [-50, 12],
-      ],
-      '#a77748'
-    );
-    cut(
-      [
-        [-53, -2],
-        [-31, -10],
-        [9, -8],
-        [19, -16],
-        [20, -85],
-        [15, -99],
-        [7, -108],
-        [10, -116],
-        [27, -111],
-        [33, -119],
-        [51, -115],
-        [57, -106],
-        [75, -101],
-        [80, -90],
-        [73, -80],
-        [46, -81],
-        [39, -58],
-        [37, 22],
-        [29, 34],
-        [31 + gait, 80],
-        [19 + gait, 83],
-        [14, 38],
-        [-22, 38],
-        [-29 - gait, 83],
-        [-42 - gait, 83],
-        [-39, 34],
-        [-53, 24],
-      ],
-      ochre
-    );
-    // Far legs use quieter colour and are revealed only below the belly.
-    cut(
-      [
-        [-27, 39],
-        [-19, 39],
-        [-17 - gait, 78],
-        [-26 - gait, 78],
-      ],
-      '#be8848',
-      null
-    );
-    cut(
-      [
-        [26, 36],
-        [34, 30],
-        [40 - gait, 78],
-        [31 - gait, 78],
-      ],
-      '#be8848',
-      null
-    );
-    cut(
-      [
-        [33, -111],
-        [30, -128],
-        [36, -131],
-        [40, -127],
-        [39, -113],
-      ],
-      '#a77748'
-    );
-    cut(
-      [
-        [49, -113],
-        [51, -129],
-        [57, -130],
-        [60, -125],
-        [55, -111],
-      ],
-      '#a77748'
-    );
-    for (const [x, y] of [
-      [-37, 4],
-      [-12, 21],
-      [16, 6],
-      [25, -28],
-      [26, -57],
-      [29, -82],
-    ] as const)
+  const hidden = activity === 'hide' ? (brain ? clamp(((m.animalTime ?? 0) - brain.started) / 12, 0, 1) : 1) :
+    activity === 'emerge' ? 1 - progress : 0;
+  if (!drawApprovedAnimal(P, { kind: k ?? '', activity, t, progress, gait, hidden, eye })) {
+    if (k === 'rabbit') {
       cut(
         [
-          [x - 7, y - 6],
-          [x + 3, y - 8],
-          [x + 8, y],
-          [x + 3, y + 8],
-          [x - 6, y + 5],
+          [-24, 10],
+          [-36, 6],
+          [-43, 15],
+          [-40, 25],
+          [-27, 28],
+          [-23, 39],
+          [-9, 44],
+          [18, 44],
+          [22, 40],
+          [38, 44],
+          [42, 38],
+          [34, 31],
+          [33, 17],
+          [44, 7],
+          [43, -9],
+          [33, -22],
+          [30, -64],
+          [20, -71],
+          [12, -66],
+          [14, -28],
+          [-8, -65],
+          [-20, -68],
+          [-25, -59],
+          [-10, -18],
+          [-18, -3],
         ],
-        '#b87943',
+        cream
+      );
+      cut(
+        [
+          [20, -33],
+          [20, -61],
+          [24, -64],
+          [26, -59],
+          [27, -31],
+        ],
+        pink,
         null
       );
-    cut(
-      [
-        [62, -98],
-        [74, -99],
-        [78, -91],
-        [72, -84],
-        [60, -84],
-      ],
-      '#eac085',
-      null
-    );
-    eye(53 + look, -102 * 0.87);
-    P.circle(73, -92 * 0.87, 1.8, INK);
-    P.line(-41 - gait, 79, -29 - gait, 79, '#79583f', 5);
-    P.line(19 + gait, 79, 30 + gait, 79, '#79583f', 5);
-  } else if (k === 'sheep') {
-    cut(
-      [
-        [-35, 22],
-        [-30, 46],
-        [-20, 46],
-        [-17, 23],
-        [15, 23],
-        [18, 46],
-        [29, 46],
-        [30, 20],
-      ],
-      '#665d51'
-    );
-    cut(
-      [
-        [-44, 15],
-        [-53, 4],
-        [-50, -13],
-        [-40, -18],
-        [-34, -30],
-        [-17, -33],
-        [-9, -38],
-        [8, -35],
-        [17, -30],
-        [31, -28],
-        [42, -15],
-        [43, 7],
-        [33, 24],
-        [16, 29],
-        [-5, 25],
-        [-22, 28],
-        [-36, 22],
-      ],
-      cream
-    );
-    cut(
-      [
-        [26, -8],
-        [34, -16],
-        [49, -13],
-        [63, -3],
-        [64, 13],
-        [55, 23],
-        [40, 20],
-        [32, 9],
-      ],
-      '#6e6659'
-    );
-    cut(
-      [
-        [34, -11],
-        [21, -18],
-        [18, -13],
-        [27, -4],
-      ],
-      '#6e6659'
-    );
-    eye(52 + look, 1);
-    P.circle(61, 11, 2, INK);
-    P.line(-30, 45, -20, 45, INK, 4);
-    P.line(19, 45, 28, 45, INK, 4);
-  } else if (k === 'elephant') {
-    const pose = elephantPose(m.animalTime ?? 0);
-    const reach = dancing ? 0.7 : activity === 'reach' ? active : pose.reach;
-    cut(
-      [
-        [-50, -10],
-        [-65, 2],
-        [-64, 28],
-        [-59, 30],
-        [-58, 8],
-        [-47, 1],
-      ],
-      '#96a9b0'
-    );
-    cut(
-      [
-        [-51, -22],
-        [-34, -32],
-        [21, -32],
-        [38, -39],
-        [62, -37],
-        [74, -25],
-        [76, -5],
-        [85, 18],
-        [91, 20],
-        [94, 10],
-        [101, 13],
-        [101, 30],
-        [91, 40],
-        [78, 36],
-        [65, 14],
-        [61, 1],
-        [50, 4],
-        [46, 32],
-        [44 + gait, 65],
-        [28 + gait, 65],
-        [25, 30],
-        [-24, 30],
-        [-26 - gait, 65],
-        [-42 - gait, 65],
-        [-44, 27],
-        [-54, 13],
-      ],
-      '#96a9b0'
-    );
-    // One broad ear fold, not a ring of nested skin seams.
-    cut(
-      [
-        [28, -25],
-        [12, -25],
-        [5, -12],
-        [9, 10],
-        [23, 22],
-        [35, 13],
-        [39, -8],
-      ],
-      '#b2bec0'
-    );
-    if (reach > 0.1)
+      cut(
+        [
+          [-12, -29],
+          [-20, -56],
+          [-17, -59],
+          [-10, -53],
+          [2, -28],
+        ],
+        pink,
+        null
+      );
+      eye(31 + look, -5 + breath * 0.2);
+      cut(
+        [
+          [40, -2],
+          [47, 0],
+          [43, 5],
+          [39, 3],
+        ],
+        '#cd8068',
+        null
+      );
       P.polyline(
         [
-          { x: 88, y: 27 },
-          { x: 97 + reach * 6, y: 18 - reach * 15 },
+          { x: 38, y: 10 },
+          { x: 35, y: 12 },
+          { x: 32, y: 10 },
         ],
-        7,
-        '#96a9b0'
+        1.5,
+        INK
       );
-    eye(61 + look, -21);
-    cut(
-      [
-        [63, 3],
-        [74, 8],
-        [67, 13],
-      ],
-      cream,
-      null
-    );
-    for (const x of [-34 - gait, 35 + gait])
-      P.line(x - 5, 61, x + 5, 61, '#d8d7c4', 3);
-  } else if (k === 'crocodile') {
-    cut(
-      [
-        [-52, -10],
-        [-94, 7 + gait],
-        [-66, 13],
-        [-47, 14],
-        [-41, 33],
-        [-24, 36],
-        [-21, 16],
-        [21, 16],
-        [23, 34],
-        [41, 35],
-        [39, 13],
-        [79, 13],
-        [88, 7],
-        [87, -8],
-        [58, -12],
-        [52, -21],
-        [42, -22],
-        [34, -14],
-        [19, -16],
-        [12, -23],
-        [5, -16],
-        [-9, -17],
-        [-16, -24],
-        [-23, -16],
-        [-37, -15],
-        [-44, -21],
-      ],
-      '#87a473'
-    );
-    cut(
-      [
-        [-39, 7],
-        [73, 7],
-        [79, 11],
-        [37, 14],
-        [-35, 13],
-      ],
-      '#b9c28a',
-      null
-    );
-    P.line(52, 1, 82, 1, INK, 1.8);
-    eye(49 + look, -12);
-    P.circle(81, -4, 1.6, INK);
-    if (fear > 0.3)
+      P.polyline(
+        [
+          { x: -8, y: 36 },
+          { x: -4, y: 31 },
+          { x: 4, y: 32 },
+          { x: 9, y: 39 },
+        ],
+        2,
+        INK
+      );
+    } else if (k === 'penguin') {
       cut(
         [
-          [57, 3],
-          [84, 3],
-          [84, 5 + fear * 9],
+          [-23, 28],
+          [-31, 14],
+          [-33, -8],
+          [-25, -35],
+          [-15, -53],
+          [2, -58],
+          [19, -51],
+          [25, -38],
+          [30, -19],
+          [33, 12],
+          [24, 31],
+          [28, 37],
+          [25, 43],
+          [6, 43],
+          [0, 37],
+          [-8, 43],
+          [-30, 43],
+          [-32, 37],
         ],
-        '#493b32',
+        '#3d4a4d'
+      );
+      cut(
+        [
+          [-7, 29],
+          [-14, 13],
+          [-14, -9],
+          [-7, -31],
+          [2, -44],
+          [15, -44],
+          [21, -35],
+          [23, -14],
+          [25, 9],
+          [18, 29],
+        ],
+        cream,
         null
       );
-  } else if (k === 'duck' || k === 'duckling') {
-    const baby = k === 'duckling',
-      fill = baby ? '#efce76' : cream;
-    cut(
-      [
-        [-14, 22],
-        [-16 + gait, 31],
-        [-3 + gait, 32],
-        [0, 23],
-        [10, 23],
-        [9 - gait, 31],
-        [23 - gait, 31],
-        [16, 21],
-      ],
-      '#dc9951'
-    );
-    cut(
-      [
-        [-22, -1],
-        [-34, -12],
-        [-30, 7],
-        [-25, 17],
-        [-10, 26],
-        [12, 23],
-        [26, 12],
-        [30, -4],
-        [36, -14],
-        [34, -25],
-        [24, -32],
-        [13, -29],
-        [8, -19],
-        [11, -9],
-        [-7, -12],
-      ],
-      fill
-    );
-    cut(
-      [
-        [32, -22],
-        [47, -17],
-        [45, -12],
-        [32, -12],
-      ],
-      '#df9a49'
-    );
-    P.polyline(
-      [
-        { x: -17, y: 0 },
-        { x: -9, y: 10 },
-        { x: 2, y: 11 },
-        { x: 9, y: 4 },
-      ],
-      2,
-      baby ? '#bd914e' : '#baaa89'
-    );
-    eye(27 + look, -23);
-  } else if (k === 'gorilla') {
-    const drum = activity === 'drum' || activity === 'brace';
-    cut(
-      [
-        [-39, 10],
-        [-44, -12],
-        [-35, -28],
-        [-12, -35],
-        [7, -32],
-        [11, -46],
-        [26, -52],
-        [39, -45],
-        [43, -30],
-        [37, -17],
-        [31, -9],
-        [39, 8],
-        [43, 39],
-        [30, 44],
-        [22, 34],
-        [16, 15],
-        [7, 25],
-        [1, 43],
-        [-15, 44],
-        [-20, 25],
-        [-27, 28],
-        [-29, 44],
-        [-45, 44],
-      ],
-      '#5d565b'
-    );
-    cut(
-      [
-        [-16, -15],
-        [2, -21],
-        [18, -9],
-        [15, 15],
-        [-3, 20],
-        [-18, 8],
-      ],
-      '#8f8175',
-      null
-    );
-    cut(
-      [
-        [20, -40],
-        [34, -39],
-        [39, -29],
-        [34, -21],
-        [20, -22],
-        [14, -30],
-      ],
-      '#aa9985',
-      null
-    );
-    eye(29 + look, -32);
-    P.ellipse(36, -26, 3, 2, INK);
-    if (drum)
-      for (const side of [-1, 1]) {
-        const y = Math.sin(t * 30 + (side * Math.PI) / 2) * 6;
+      cut(
+        [
+          [-26, -11],
+          [-36, 5 - gait],
+          [-33, 18 - gait],
+          [-25, 16],
+          [-17, 4],
+        ],
+        '#3d4a4d',
+        null
+      );
+      P.line(-31, 14 - gait, -22, 7, INK, 2);
+      cut(
+        [
+          [-27, 34],
+          [-11, 33],
+          [-4, 38],
+          [-5, 42],
+          [-31, 42],
+        ],
+        ochre,
+        null
+      );
+      cut(
+        [
+          [8, 34],
+          [22, 34],
+          [27, 39],
+          [24, 42],
+          [6, 42],
+        ],
+        ochre,
+        null
+      );
+      cut(
+        [
+          [18, -37],
+          [35, -31],
+          [33, -26],
+          [19, -26],
+        ],
+        '#e7a04f'
+      );
+      eye(14 + look, -40);
+    } else if (k === 'giraffe') {
+      cut(
+        [
+          [-54, 0],
+          [-67, 14],
+          [-72, 30],
+          [-68, 34],
+          [-62, 19],
+          [-50, 12],
+        ],
+        '#a77748'
+      );
+      cut(
+        [
+          [-53, -2],
+          [-31, -10],
+          [9, -8],
+          [19, -16],
+          [20, -85],
+          [15, -99],
+          [7, -108],
+          [10, -116],
+          [27, -111],
+          [33, -119],
+          [51, -115],
+          [57, -106],
+          [75, -101],
+          [80, -90],
+          [73, -80],
+          [46, -81],
+          [39, -58],
+          [37, 22],
+          [29, 34],
+          [31 + gait, 80],
+          [19 + gait, 83],
+          [14, 38],
+          [-22, 38],
+          [-29 - gait, 83],
+          [-42 - gait, 83],
+          [-39, 34],
+          [-53, 24],
+        ],
+        ochre
+      );
+      // Far legs use quieter colour and are revealed only below the belly.
+      cut(
+        [
+          [-27, 39],
+          [-19, 39],
+          [-17 - gait, 78],
+          [-26 - gait, 78],
+        ],
+        '#be8848',
+        null
+      );
+      cut(
+        [
+          [26, 36],
+          [34, 30],
+          [40 - gait, 78],
+          [31 - gait, 78],
+        ],
+        '#be8848',
+        null
+      );
+      cut(
+        [
+          [33, -111],
+          [30, -128],
+          [36, -131],
+          [40, -127],
+          [39, -113],
+        ],
+        '#a77748'
+      );
+      cut(
+        [
+          [49, -113],
+          [51, -129],
+          [57, -130],
+          [60, -125],
+          [55, -111],
+        ],
+        '#a77748'
+      );
+      for (const [x, y] of [
+        [-37, 4],
+        [-12, 21],
+        [16, 6],
+        [25, -28],
+        [26, -57],
+        [29, -82],
+      ] as const)
         cut(
           [
-            [-24 * side, -13],
-            [-30 * side, 0],
-            [-10 * side, 12 + y],
-            [1 * side, 7 + y],
-            [-2 * side, y],
+            [x - 7, y - 6],
+            [x + 3, y - 8],
+            [x + 8, y],
+            [x + 3, y + 8],
+            [x - 6, y + 5],
           ],
-          '#5d565b'
+          '#b87943',
+          null
         );
-      }
-  } else if (k === 'goose') {
-    const dip = activity === 'peck' ? active * 8 : 0;
-    cut(
-      [
-        [-18, 27],
-        [-12 + gait, 36],
-        [2 + gait, 36],
-        [2, 29],
-        [12, 27],
-        [12 - gait, 36],
-        [25 - gait, 36],
-        [19, 25],
-      ],
-      '#dd9c51'
-    );
-    cut(
-      [
-        [-25, 3],
-        [-38, -7],
-        [-33, 14],
-        [-18, 28],
-        [6, 31],
-        [23, 22],
-        [29, 5],
-        [29, -24 + dip],
-        [36, -30 + dip],
-        [37, -39 + dip],
-        [28, -45 + dip],
-        [18, -41 + dip],
-        [18, -27 + dip],
-        [16, 3],
-        [-3, -7],
-        [-19, -5],
-      ],
-      cream
-    );
-    cut(
-      [
-        [35, -39 + dip],
-        [48, -34 + dip],
-        [47, -29 + dip],
-        [35, -30 + dip],
-      ],
-      '#e0a050'
-    );
-    const flap = dancing
-      ? Math.sin(beat * 2) * 0.6
-      : activity === 'brace' || fear > 0.5
-        ? Math.sin(t * 24) * 0.9
-        : 0;
-    P.save();
-    P.translate(-2, 4);
-    P.rotate(-flap);
-    cut(
-      [
-        [-18, -4],
-        [-15, 10],
-        [-2, 17],
-        [14, 12],
-        [17, 3],
-      ],
-      '#e0d5be',
-      null
-    );
-    P.restore();
-    eye(29 + look, -37 + dip);
-  } else if (k === 'cat') {
-    const arch = Math.max(fear, activity === 'brace' ? 0.6 : 0);
-    P.polyline(
-      [
-        { x: -24, y: 6 },
-        { x: -37, y: -6 },
-        { x: -33 + Math.sin(t * 1.5) * 4, y: -28 - arch * 10 },
-      ],
-      6 + arch * 3,
-      '#d99f63'
-    );
-    cut(
-      [
-        [-24, 18],
-        [-28, 6],
-        [-20, -4 - arch * 6],
-        [3, -6 - arch * 6],
-        [17, -2],
-        [15, -21],
-        [24, -13],
-        [34, -23],
-        [40, -6],
-        [39, 5],
-        [31, 12],
-        [28, 27],
-        [18, 28],
-        [16, 18],
-        [-11, 19],
-        [-13, 28],
-        [-24, 28],
-      ],
-      '#e1ae72'
-    );
-    cut(
-      [
-        [20, -18],
-        [23, -15],
-        [20, -12],
-      ],
-      pink,
-      null
-    );
-    cut(
-      [
-        [33, -18],
-        [36, -9],
-        [31, -11],
-      ],
-      pink,
-      null
-    );
-    for (const x of [-12, 0])
-      P.line(x, -2 - arch * 6, x + 2, 5 - arch * 4, '#b77c48', 2);
-    eye(30 + look, -4);
-    P.circle(39, 3, 2, '#b87669');
-    if (activity === 'groom') P.line(18, 16, 30, 7 + active * 3, '#bd8b57', 5);
-  } else if (k === 'tortoise') {
-    cut(
-      [
-        [-28, 18],
-        [-29 + gait, 43],
-        [-14 + gait, 44],
-        [-10, 23],
-        [15, 24],
-        [19 - gait, 44],
-        [33 - gait, 43],
-        [30, 23],
-        [45, 24],
-        [57, 17],
-        [57, 4],
-        [48, -3],
-        [36, 3],
-        [26, 13],
-      ],
-      '#97ad73'
-    );
-    cut(
-      [
-        [-38, 16],
-        [-35, -8],
-        [-23, -24],
-        [-7, -31],
-        [12, -29],
-        [28, -17],
-        [37, 2],
-        [36, 22],
-        [-30, 25],
-      ],
-      '#7e955c'
-    );
-    cut(
-      [
-        [-23, 1],
-        [-16, -13],
-        [0, -18],
-        [17, -10],
-        [23, 7],
-        [8, 14],
-        [-10, 12],
-      ],
-      '#96aa6b',
-      null
-    );
-    P.line(-32, 20, 32, 19, '#596f43', 2);
-    eye(49 + look, 8);
-  } else if (k === 'sloth') {
-    cut(
-      [
-        [-26, 24],
-        [-27, 35],
-        [-11, 36],
-        [-7, 28],
-        [10, 28],
-        [12, 36],
-        [27, 35],
-        [25, 20],
-        [31, 3],
-        [43, -1],
-        [48, -13],
-        [43, -25],
-        [29, -31],
-        [15, -26],
-        [0, -28],
-        [-20, -18],
-        [-31, 1],
-      ],
-      '#ac9470'
-    );
-    cut(
-      [
-        [21, -24],
-        [36, -25],
-        [43, -17],
-        [39, -5],
-        [24, -3],
-        [15, -10],
-      ],
-      '#e0cda8',
-      null
-    );
-    cut(
-      [
-        [19, -16],
-        [26, -19],
-        [28, -13],
-        [23, -9],
-      ],
-      '#705b45',
-      null
-    );
-    cut(
-      [
-        [32, -19],
-        [39, -15],
-        [35, -9],
-        [30, -13],
-      ],
-      '#705b45',
-      null
-    );
-    eye(24, -13);
-    eye(34, -13);
-    P.circle(31, -5, 2.3, INK);
-    const armY =
-      state === 'climb' || state === 'throw' ? -25 - active * 15 : 23;
-    P.polyline(
-      [
-        { x: -14, y: -5 },
-        { x: -20, y: 13 },
-        { x: 2 + gait, y: armY },
-      ],
-      10,
-      '#806a50'
-    );
-    P.line(0 + gait, armY, 5 + gait, armY + 3, cream, 2);
+      cut(
+        [
+          [62, -98],
+          [74, -99],
+          [78, -91],
+          [72, -84],
+          [60, -84],
+        ],
+        '#eac085',
+        null
+      );
+      eye(53 + look, -102 * 0.87);
+      P.circle(73, -92 * 0.87, 1.8, INK);
+      P.line(-41 - gait, 79, -29 - gait, 79, '#79583f', 5);
+      P.line(19 + gait, 79, 30 + gait, 79, '#79583f', 5);
+    } else if (k === 'duck' || k === 'duckling') {
+      const baby = k === 'duckling',
+        fill = baby ? '#efce76' : cream;
+      cut(
+        [
+          [-14, 22],
+          [-16 + gait, 31],
+          [-3 + gait, 32],
+          [0, 23],
+          [10, 23],
+          [9 - gait, 31],
+          [23 - gait, 31],
+          [16, 21],
+        ],
+        '#dc9951'
+      );
+      cut(
+        [
+          [-22, -1],
+          [-34, -12],
+          [-30, 7],
+          [-25, 17],
+          [-10, 26],
+          [12, 23],
+          [26, 12],
+          [30, -4],
+          [36, -14],
+          [34, -25],
+          [24, -32],
+          [13, -29],
+          [8, -19],
+          [11, -9],
+          [-7, -12],
+        ],
+        fill
+      );
+      cut(
+        [
+          [32, -22],
+          [47, -17],
+          [45, -12],
+          [32, -12],
+        ],
+        '#df9a49'
+      );
+      P.polyline(
+        [
+          { x: -17, y: 0 },
+          { x: -9, y: 10 },
+          { x: 2, y: 11 },
+          { x: 9, y: 4 },
+        ],
+        2,
+        baby ? '#bd914e' : '#baaa89'
+      );
+      eye(27 + look, -23);
+    } else if (k === 'gorilla') {
+      const drum = activity === 'drum' || activity === 'brace';
+      cut(
+        [
+          [-39, 10],
+          [-44, -12],
+          [-35, -28],
+          [-12, -35],
+          [7, -32],
+          [11, -46],
+          [26, -52],
+          [39, -45],
+          [43, -30],
+          [37, -17],
+          [31, -9],
+          [39, 8],
+          [43, 39],
+          [30, 44],
+          [22, 34],
+          [16, 15],
+          [7, 25],
+          [1, 43],
+          [-15, 44],
+          [-20, 25],
+          [-27, 28],
+          [-29, 44],
+          [-45, 44],
+        ],
+        '#5d565b'
+      );
+      cut(
+        [
+          [-16, -15],
+          [2, -21],
+          [18, -9],
+          [15, 15],
+          [-3, 20],
+          [-18, 8],
+        ],
+        '#8f8175',
+        null
+      );
+      cut(
+        [
+          [20, -40],
+          [34, -39],
+          [39, -29],
+          [34, -21],
+          [20, -22],
+          [14, -30],
+        ],
+        '#aa9985',
+        null
+      );
+      eye(29 + look, -32);
+      P.ellipse(36, -26, 3, 2, INK);
+      if (drum)
+        for (const side of [-1, 1]) {
+          const y = Math.sin(t * 30 + (side * Math.PI) / 2) * 6;
+          cut(
+            [
+              [-24 * side, -13],
+              [-30 * side, 0],
+              [-10 * side, 12 + y],
+              [1 * side, 7 + y],
+              [-2 * side, y],
+            ],
+            '#5d565b'
+          );
+        }
+    } else if (k === 'goose') {
+      const dip = activity === 'peck' ? active * 8 : 0;
+      cut(
+        [
+          [-18, 27],
+          [-12 + gait, 36],
+          [2 + gait, 36],
+          [2, 29],
+          [12, 27],
+          [12 - gait, 36],
+          [25 - gait, 36],
+          [19, 25],
+        ],
+        '#dd9c51'
+      );
+      cut(
+        [
+          [-25, 3],
+          [-38, -7],
+          [-33, 14],
+          [-18, 28],
+          [6, 31],
+          [23, 22],
+          [29, 5],
+          [29, -24 + dip],
+          [36, -30 + dip],
+          [37, -39 + dip],
+          [28, -45 + dip],
+          [18, -41 + dip],
+          [18, -27 + dip],
+          [16, 3],
+          [-3, -7],
+          [-19, -5],
+        ],
+        cream
+      );
+      cut(
+        [
+          [35, -39 + dip],
+          [48, -34 + dip],
+          [47, -29 + dip],
+          [35, -30 + dip],
+        ],
+        '#e0a050'
+      );
+      const flap = dancing
+        ? Math.sin(beat * 2) * 0.6
+        : activity === 'brace' || fear > 0.5
+          ? Math.sin(t * 24) * 0.9
+          : 0;
+      P.save();
+      P.translate(-2, 4);
+      P.rotate(-flap);
+      cut(
+        [
+          [-18, -4],
+          [-15, 10],
+          [-2, 17],
+          [14, 12],
+          [17, 3],
+        ],
+        '#e0d5be',
+        null
+      );
+      P.restore();
+      eye(29 + look, -37 + dip);
+    } else if (k === 'cat') {
+      const arch = Math.max(fear, activity === 'brace' ? 0.6 : 0);
+      P.polyline(
+        [
+          { x: -24, y: 6 },
+          { x: -37, y: -6 },
+          { x: -33 + Math.sin(t * 1.5) * 4, y: -28 - arch * 10 },
+        ],
+        6 + arch * 3,
+        '#d99f63'
+      );
+      cut(
+        [
+          [-24, 18],
+          [-28, 6],
+          [-20, -4 - arch * 6],
+          [3, -6 - arch * 6],
+          [17, -2],
+          [15, -21],
+          [24, -13],
+          [34, -23],
+          [40, -6],
+          [39, 5],
+          [31, 12],
+          [28, 27],
+          [18, 28],
+          [16, 18],
+          [-11, 19],
+          [-13, 28],
+          [-24, 28],
+        ],
+        '#e1ae72'
+      );
+      cut(
+        [
+          [20, -18],
+          [23, -15],
+          [20, -12],
+        ],
+        pink,
+        null
+      );
+      cut(
+        [
+          [33, -18],
+          [36, -9],
+          [31, -11],
+        ],
+        pink,
+        null
+      );
+      for (const x of [-12, 0])
+        P.line(x, -2 - arch * 6, x + 2, 5 - arch * 4, '#b77c48', 2);
+      eye(30 + look, -4);
+      P.circle(39, 3, 2, '#b87669');
+      if (activity === 'groom') P.line(18, 16, 30, 7 + active * 3, '#bd8b57', 5);
+    }
   }
   P.restore();
+  if (k === 'elephant' && activity === 'sneeze') {
+    const tip = reactionPoint(b, ELEPHANT_NOSTRIL.x, ELEPHANT_NOSTRIL.y);
+    const f = m.packScale ?? 1;
+    P.save();
+    P.translate(tip.x, tip.y);
+    P.rotate(b.angle);
+    for (const i of [0, 1, 2]) {
+      const p = brain ? progress : (t * 3) % 1;
+      P.ellipse((14 + 75 * p + i * 12) * f, (-6 - i * 6) * f,
+        (8 + p * 10) * f, (4 + p * 4) * f, 'rgba(235,243,224,0.6)');
+    }
+    P.restore();
+  }
   if (dancing) {
     // Two music notes float up beside the dancer.
     const f = m.packScale ?? 1;

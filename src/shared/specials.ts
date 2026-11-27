@@ -1,7 +1,7 @@
 import { TEAM_BALANCE } from './team-balance.ts';
 /** Shared tuning for the special cargo and the three free grip-gel applications. */
 export const ICE_FRICTION = 0.001;
-export const GLASS_IMPACT = 0.35;
+export const GLASS_IMPACT = 1.8;
 export const GEL_APPLICATIONS = 3;
 export const GEL_FRICTION = 1.8;
 export const GEL_STATIC_FRICTION = 5;

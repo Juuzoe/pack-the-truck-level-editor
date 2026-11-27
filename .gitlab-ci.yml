@@ -1,0 +1,91 @@
+image: node:24
+
+stages:
+  - check
+
+animal-mechanics:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/preventable-animal-mechanics"'
+  script:
+    - npm ci
+    - node tools/check-animal-project.mjs
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-animal-ui.mjs
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-artifacts/
+
+animal-posters:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/approved-animal-posters"'
+  script:
+    - npm ci
+    - node tools/check-animal-project.mjs
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-animal-posters.mjs
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-artifacts/
+
+cargo-physics:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/cargo-impact-physics"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - npm ci
+    - npm run type-check
+    - npm run lint
+    - npm test
+    - npm run build
+
+cutout-art:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "art/orthographic-cargo-and-animals"'
+  script:
+    - npm ci
+    - node tools/check-animal-project.mjs
+    - node tools/check-cutout-art.mjs
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-animal-ui.mjs
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-artifacts/
+
+approved-animal-redraw:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "art/faithful-animal-redraw"'
+  script:
+    - npm ci
+    - node tools/check-animal-project.mjs
+    - node tools/check-cutout-art.mjs
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - node tools/render-animal-review.mjs
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-animal-ui.mjs
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-artifacts/

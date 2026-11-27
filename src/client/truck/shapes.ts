@@ -252,7 +252,9 @@ function special(kind: string, x: number, y: number, size: number): Body {
       break;
     case 'crocodile':
       R(-9, 0, 105, 31);
-      R(58, -2, 55, 21);
+      // An actual open mouth slot, wide enough to wedge a small parcel into.
+      R(65, -25, 50, 10);
+      R(65, 25, 50, 10);
       P([[-55, -13], [-97, 5], [-49, 11]]);
       R(-32, 24, 18, 27);
       R(26, 24, 18, 27);
@@ -371,7 +373,7 @@ export function shapeIcon(kind: string): string {
   }
   const b = makeShape(kind, 0, 0, 1);
   const bb = b.bounds;
-  const margin = kind === 'sloth' ? 24 : 9;
+  const margin = ['elephant', 'sloth'].includes(kind) ? 32 : 12;
   const view = [
     bb.min.x - margin,
     bb.min.y - margin,

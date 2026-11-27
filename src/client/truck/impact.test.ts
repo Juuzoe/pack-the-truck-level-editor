@@ -1,0 +1,165 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { bindMatter, clearContactRule, M, setContactRule, type Body } from './core.ts';
+import { createImpactTracker, impactMassFactor, impactSpeed } from './impact.ts';
+
+const require = createRequire(import.meta.url);
+// Resolve the installed package first: Phaser restricts public package subpaths.
+let phaserRoot = dirname(require.resolve('phaser'));
+while (!existsSync(join(phaserRoot, 'package.json'))) phaserRoot = dirname(phaserRoot);
+const lib = join(phaserRoot, 'src/physics/matter-js/lib/');
+const body: typeof M.Body = require(lib + 'body/Body.js');
+const bodies: typeof M.Bodies = require(lib + 'factory/Bodies.js');
+const vector: typeof M.Vector = require(lib + 'geometry/Vector.js');
+const query: typeof M.Query = require(lib + 'collision/Query.js');
+const constraint: typeof M.Constraint = require(lib + 'constraint/Constraint.js');
+bindMatter({ matter: {
+  body, bodies, vector, query, constraint,
+  bounds: require(lib + 'geometry/Bounds.js'),
+  collision: require(lib + 'collision/Collision.js'),
+  pair: require(lib + 'collision/Pair.js'),
+  pairs: require(lib + 'collision/Pairs.js'),
+} } as unknown as Parameters<typeof bindMatter>[0]);
+
+
+const Engine = require(lib + 'core/Engine.js');
+const Composite = require(lib + 'body/Composite.js');
+
+function rig(load: Body[]) {
+  const engine = Engine.create({ positionIterations: 10, velocityIterations: 8 });
+  Composite.add(engine.world, load);
+  const tracker = createImpactTracker<Body>();
+  const health = new Map(load.map((b) => [b, 100]));
+  let age = 0;
+  let peak = 0;
+  const rule: Parameters<typeof setContactRule>[0] = (pair, a, b, collision) => {
+    if (pair.isSensor) return;
+    const speed = impactSpeed(a, b, collision);
+    peak = Math.max(peak, speed);
+    const amount = Math.max(0, speed - 3.5) * 9;
+    tracker.record(a.id + ':' + b.id, a, b, speed, a.isStatic ? 0 : amount, b.isStatic ? 0 : amount);
+  };
+  setContactRule(rule);
+  return {
+    step(count = 1) {
+      for (let i = 0; i < count; i++) {
+        Engine.update(engine, 1000 / 60);
+        for (const [b, amount] of tracker.flush(++age)) health.set(b, (health.get(b) ?? 100) - amount);
+      }
+    },
+    health: (b: Body) => health.get(b) ?? 100,
+    peak: () => peak,
+    activePairs: () => engine.pairs.list.filter((pair: { isActive: boolean }) => pair.isActive).length,
+    close: () => clearContactRule(rule),
+  };
+}
+
+await test('resting stacks survive a long ride without passive damage', () => {
+  const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
+  const bottom = bodies.rectangle(0, 80, 20, 20);
+  const top = bodies.rectangle(0, 60, 20, 20);
+  const r = rig([floor, bottom, top]);
+  try {
+    r.step(1800);
+    assert.equal(r.health(bottom), 100);
+    assert.equal(r.health(top), 100);
+  } finally { r.close(); }
+});
+
+await test('fast sideways sliding is not an impact with the floor', () => {
+  const floor = bodies.rectangle(0, 100, 10000, 20, { isStatic: true, friction: 0 });
+  const box = bodies.rectangle(0, 80, 20, 20, { friction: 0, frictionAir: 0 });
+  const r = rig([floor, box]);
+  try {
+    body.setVelocity(box, { x: 12, y: 0 });
+    r.step(60);
+    assert.ok(box.position.x > 500);
+    assert.equal(r.health(box), 100);
+  } finally { r.close(); }
+});
+
+await test('a falling object is measured before the solver removes its incoming speed', () => {
+  const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
+  const box = bodies.rectangle(0, 50, 20, 20, { restitution: 0, frictionAir: 0 });
+  const r = rig([floor, box]);
+  try {
+    body.setVelocity(box, { x: 0, y: 10 });
+    r.step(8);
+    assert.ok(r.peak() > 9);
+    assert.ok(r.health(box) < 60);
+    const landedHealth = r.health(box);
+    r.step(120);
+    assert.equal(r.health(box), landedHealth);
+  } finally { r.close(); }
+});
+
+await test('a hard strike is detected even when the bodies already have an active pair', () => {
+  const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
+  const box = bodies.rectangle(0, 80, 20, 20, { frictionAir: 0 });
+  const r = rig([floor, box]);
+  try {
+    r.step(20);
+    assert.equal(r.health(box), 100);
+    assert.ok(r.activePairs() > 0, 'the strike must happen inside an ongoing contact');
+    body.setVelocity(box, { x: 0, y: 7 });
+    r.step();
+    assert.ok(r.health(box) < 100);
+  } finally { r.close(); }
+});
+
+await test('rotating corners count, separating surfaces and shared motion do not', () => {
+  const a = bodies.rectangle(0, 0, 20, 20, { frictionAir: 0 });
+  const b = bodies.rectangle(0, 30, 100, 20, { isStatic: true });
+  const collision = { normal: { x: 0, y: -1 }, depth: 1, supports: [{ x: 20, y: 10 }] };
+  body.setAngularVelocity(a, 0.3);
+  assert.equal(impactSpeed(a, b, collision), 6);
+  assert.equal(impactSpeed(a, b, collision, 2), 3);
+  body.setAngularVelocity(a, 0);
+  body.setVelocity(a, { x: 0, y: -10 });
+  assert.equal(impactSpeed(a, b, collision), 0);
+  body.setStatic(b, false);
+  body.setVelocity(a, { x: 12, y: 8 });
+  body.setVelocity(b, { x: 12, y: 8 });
+  assert.equal(impactSpeed(a, b, collision), 0);
+});
+
+await test('compound contacts and contact order cannot multiply or hide a hit', () => {
+  const tracker = createImpactTracker<string>();
+  tracker.record('a:b', 'a', 'b', 1, 0, 0);
+  tracker.record('a:b', 'a', 'b', 9, 50, 40);
+  tracker.record('a:b', 'a', 'b', 8, 40, 30);
+  tracker.record('a:c', 'a', 'c', 7, 30, 20);
+  assert.deepEqual([...tracker.flush(1)], [['a', 50], ['b', 40], ['c', 20]]);
+  tracker.record('a:b', 'a', 'b', 8, 40, 30);
+  assert.equal(tracker.flush(2).get('a'), 0);
+  tracker.record('a:b', 'a', 'b', 11, 70, 60);
+  assert.equal(tracker.flush(3).get('a'), 20);
+  tracker.record('a:b', 'a', 'b', 0.3, 0, 0);
+  tracker.flush(4);
+  tracker.record('a:b', 'a', 'b', 9, 50, 40);
+  assert.equal(tracker.flush(5).get('a'), 50);
+  tracker.flush(6);
+  tracker.record('a:b', 'a', 'b', 9, 50, 40);
+  assert.equal(tracker.flush(7).get('a'), 50);
+});
+
+await test('sensors cannot hurt cargo', () => {
+  const sensor = bodies.rectangle(0, 100, 600, 20, { isStatic: true, isSensor: true });
+  const box = bodies.rectangle(0, 50, 20, 20);
+  const r = rig([sensor, box]);
+  try {
+    body.setVelocity(box, { x: 0, y: 10 });
+    r.step(15);
+    assert.equal(r.health(box), 100);
+  } finally { r.close(); }
+});
+
+await test('mass response preserves heavy cargo without treating the floor as twice an impact', () => {
+  assert.equal(impactMassFactor(1, Infinity, true), 1);
+  assert.equal(impactMassFactor(1, 1, false), 1);
+  assert.ok(impactMassFactor(12, 0.2, false) < 0.04);
+  assert.ok(impactMassFactor(0.2, 12, false) > 1.9);
+});

@@ -46,6 +46,15 @@ export type Brain = {
   /** When a woken sloth calms down and goes back to sleep. */
   awakeUntil?: number;
   thrown?: boolean;
+  /** State for the five preventable passenger reactions. */
+  reaction?: {
+    readyAt: number;
+    hit?: { body: Body; point: Vec; speed: number; age: number };
+    fired?: boolean;
+    tickle?: number;
+    scaleY?: number;
+    gripPoint?: Vec;
+  };
 };
 
 /** A piece that left the truck, moving along the road outside the physics world. */
@@ -132,6 +141,8 @@ export type Meta = {
   /** Replay only: the recorded fear and mood, since there is no brain. */
   fear?: number;
   mood?: number;
+  /** Physical silhouette compression, also used by the matching animal drawing. */
+  reactionScaleY?: number;
   /** The aquarium's water surface tilt and its rate of change. */
   slosh?: number;
   sloshV?: number;
@@ -187,7 +198,7 @@ export const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 export const partsOf = (b: Body): Body[] => (b.parts.length > 1 ? b.parts.slice(1) : [b]);
 
 /** Matter.js 0.20 modules, as bundled inside Phaser. Bound once per scene. */
-type MatterModules = Pick<MatterPlugin, 'body' | 'bodies' | 'query' | 'vector' | 'bounds' | 'collision' | 'pairs'>;
+type MatterModules = Pick<MatterPlugin, 'body' | 'bodies' | 'query' | 'vector' | 'bounds' | 'collision' | 'pairs' | 'constraint'>;
 
 export let M: {
   Body: MatterModules['body'];
@@ -197,6 +208,7 @@ export let M: {
   Bounds: MatterModules['bounds'];
   Collision: MatterModules['collision'];
   Pairs: MatterModules['pairs'];
+  Constraint: MatterModules['constraint'];
 };
 
 export function bindMatter(scene: Phaser.Scene): void {
@@ -209,6 +221,7 @@ export function bindMatter(scene: Phaser.Scene): void {
     Bounds: m.bounds,
     Collision: m.collision,
     Pairs: m.pairs,
+    Constraint: m.constraint,
   };
   hookContacts(m.pair);
 }
@@ -221,8 +234,8 @@ export function bindMatter(scene: Phaser.Scene): void {
  * update, once per touching pair per step.
  */
 /** A touching pair whose friction and bounce can be set for this step. */
-export type Tunable = { friction: number; frictionStatic: number; restitution: number };
-type ContactRule = (pair: Tunable, a: Body, b: Body) => void;
+export type Tunable = { friction: number; frictionStatic: number; restitution: number; isSensor?: boolean };
+type ContactRule = (pair: Tunable, a: Body, b: Body, collision: Pair['collision']) => void;
 let contactRule: ContactRule | null = null;
 /** Sets the rule for the current delivery. `a` and `b` are the two whole bodies. */
 export function setContactRule(rule: ContactRule): void {
@@ -241,7 +254,7 @@ function hookContacts(pairs: MatterPlugin['pair']): void {
   const update = pairs.update.bind(pairs);
   pairs.update = (pair, collision, timestamp) => {
     update(pair, collision, timestamp);
-    if (contactRule && isBody(collision.parentA) && isBody(collision.parentB)) contactRule(pair, collision.parentA, collision.parentB);
+    if (contactRule && isBody(collision.parentA) && isBody(collision.parentB)) contactRule(pair, collision.parentA, collision.parentB, collision);
   };
 }
 

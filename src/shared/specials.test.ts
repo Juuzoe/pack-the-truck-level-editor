@@ -74,12 +74,13 @@ void test('glue occupies the optional bonus slot only on supplied routes', () =>
   }
 });
 
-void test('statues are compact and very heavy but use dynamic physics', () => {
+void test('statues stay compact and heavy while remaining movable', () => {
   for (const job of JOBS) for (const d of piecesOf(job).filter(d => d.shape === 'statue')) {
     const settings = defaultItemSettings(d.id);
-    assert.equal(settings.weight, 60);
+    assert.equal(settings.weight, 12);
     assert.equal(settings.anchored, false);
     assert.ok(d.scale <= (d.bonus ? 0.36 : 0.58));
-    assert.ok(settings.weight > defaultItemSettings('elephant').weight);
+    assert.ok(settings.weight > defaultItemSettings('carton').weight * 10);
+    assert.ok(settings.weight < defaultItemSettings('elephant').weight);
   }
 });
