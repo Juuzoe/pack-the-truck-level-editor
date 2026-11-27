@@ -55,6 +55,7 @@ import { currentCustom, markPublished } from './custom-play';
 import { currentPaint, openGarage, recordGarageRun } from './garage';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
+import { climbing, createClimbStrain, shudderVelocity } from './climb';
 import { sharePhoto } from './share-photo';
 import {
   applyGravityFields,
@@ -2785,6 +2786,25 @@ export function createDelivery(
     }
   }
 
+  const climbStrain = job.slowClimbSpills ? createClimbStrain(road.profile) : null;
+  /** Whether this climb's strain has been said: once for each hill. */
+  let strainSaid = false;
+  /** Too slow up a hill, the engine strains, and each shudder hops the loose load backwards. */
+  function strainUphill(): void {
+    if (!climbStrain) return;
+    if (!climbing(road.profile, travel / f)) strainSaid = false;
+    if (!climbStrain(travel / f, speed / f)) return;
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (b.isStatic || m.dead || m.lost) continue;
+      M.Body.setVelocity(b, shudderVelocity(b.velocity, f));
+    }
+    shake = Math.max(shake, 5);
+    playKnock(0.4, 1);
+    if (!strainSaid) announce('The engine strains on the slow climb, and the load shakes towards the open back.');
+    strainSaid = true;
+  }
+
   /**
    * On an open truck, anything sticking up above the cab catches the wind: drag grows with
    * the exposed area and the square of the speed, so big light pieces (a rug on top, the
@@ -3218,6 +3238,7 @@ export function createDelivery(
     for (const b of ed.bodies) moveRunner(b);
     carryOff();
     melt();
+    strainUphill();
     movePuffs();
     moveBits();
     moveRoadBits();

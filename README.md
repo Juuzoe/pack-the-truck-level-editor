@@ -27,7 +27,7 @@ Six hard deliveries, each with a truck bed and a road built for its load. Auto-p
 - **Hot potato.** Carry an impact bomb over a washboard road and hand it over.
 - **Zoo break.** Give each animal a bay of its own before they start on each other.
 - **Auction on the pass.** More lots than fit, on a mountain road. Save the mirrors and choose the rest.
-- **Melting point.** Built around the pedals, with far more Slower than any other level. Dawdle and the ice melts, rush the crests and the load takes off.
+- **Melting point.** Built around the pedals, with far more Slower than any other level. Dawdle and the ice melts, rush the crests and the load takes off. Climb a hill below `SLOW_CLIMB_SPEED` (`src/client/truck/climb.ts`) and the engine strains, shaking the load towards the open back, so keep your speed up the hills. The flat, the way down and the small crests never strain it.
 
 ## Pedals and the clock
 

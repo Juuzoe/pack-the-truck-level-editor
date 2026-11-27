@@ -117,6 +117,7 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   } else if (first) {
     hints.unshift(`${calledCap(first)} stays put while you pack and starts moving once you drive. Leave it some room.`);
   }
+  if (job.slowClimbSpills) hints.unshift('Climb a hill too slowly and the engine strains, shaking the load towards the open back.');
   if (job.heat) hints.unshift('It is a hot day. Ice melts on the way, twice as fast with nothing over it.');
   if (job.par) hints.unshift('Not everything fits. Whatever stays at the warehouse scores nothing, so take what is worth the most and will arrive whole.');
   const stops = job.stops ?? [];

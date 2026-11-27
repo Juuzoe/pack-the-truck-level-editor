@@ -70,6 +70,8 @@ export type Job = {
   par?: number;
   /** A hot day: ice melts on the way, losing condition and dripping. */
   heat?: boolean;
+  /** Climbing a hill too slowly strains the engine, which shakes the load towards the open back. */
+  slowClimbSpills?: boolean;
   /** The bed's own fixtures, in place of the ones a level gets from its number. */
   layout?: readonly Fixture[];
   /** How many seconds of the Faster and Slower pedals the driver gets. Zero hides a pedal. */
@@ -708,12 +710,14 @@ const BASE_JOBS: readonly Job[] = [
   // Faster on the straights and Slower from just before each run of crests. That earned two stars
   // on both layouts, in 9 runs of 16, scoring 1469 and 1492. No input scored 784 and 967, always
   // Faster 575 and 596, and always Slower 1228 with the mission failed, because the ice melts.
+  // Those runs were made before slow climbs shook the load (client/truck/climb.ts).
   {
     name: 'Melting point',
     w: 290,
     h: 150,
     heat: true,
-    brief: 'Hold Faster on the straights and Slower over the crests.',
+    slowClimbSpills: true,
+    brief: 'Keep your speed up the hills, and hold Slower over the crests.',
     layout: [
       { kind: 'grip', x: 230, y: 2, w: 110, h: 4 },
       { kind: 'divider', x: 170, y: 20, w: 8, h: 40 },
