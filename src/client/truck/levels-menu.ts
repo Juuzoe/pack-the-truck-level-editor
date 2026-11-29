@@ -1,7 +1,10 @@
 import { dailyLevel, dayOf } from '../../shared/daily';
-import { LEVEL_SETS, describeJob, jobAt, setOf, type LevelSet } from '../../shared/levels';
-import { showPlayerLevels } from './player-levels';
+import { TEAM_LEVELS_IN_NEW, customPieces, customTitle } from '../../shared/custom';
+import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, setOf, type LevelSet } from '../../shared/levels';
+import { playDraft } from './custom-play';
+import { TRASH, showPlayerLevels } from './player-levels';
 import { localBest } from './storage';
+import { listTeamLevels, removeTeamLevel } from './team-levels';
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
@@ -92,6 +95,52 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
     });
   };
 
+  /**
+   * The team's levels from their drafts, after the New tab's own (TEAM_LEVELS_IN_NEW). Each plays
+   * like a test drive of its draft, and can be taken out of the tab again.
+   */
+  const teamRows = (): HTMLLIElement[] =>
+    listTeamLevels().map((t) => {
+      const title = customTitle(t.spec);
+      const count = t.spec.stops.length;
+      const stops = count === 0 ? 'no stops' : count === 1 ? 'one stop' : `${count} stops`;
+      const details = `From your drafts, on this device. ${customPieces(t.spec)} pieces, ${stops}.`;
+      const item = document.createElement('li');
+      item.className = 'own-level';
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'player-level';
+      pick.dataset.at = `team:${t.draft}`;
+      const what = document.createElement('span');
+      what.className = 'what';
+      const name = document.createElement('b');
+      name.textContent = title;
+      const small = document.createElement('small');
+      small.textContent = details;
+      what.append(name, small);
+      pick.append(what);
+      pick.setAttribute('aria-label', `${title}. ${details}`);
+      pick.onclick = () => {
+        playDraft(t.draft, t.spec);
+        finish();
+        go(CUSTOM_LEVEL);
+      };
+      const out = document.createElement('button');
+      out.type = 'button';
+      out.className = 'icon';
+      out.innerHTML = TRASH;
+      out.title = `Take ${title} out of the New tab`;
+      out.setAttribute('aria-label', out.title);
+      out.onclick = () => {
+        removeTeamLevel(t.draft);
+        show('new');
+        said.textContent = `${title} is out of the New tab.`;
+        list.querySelector('button')?.focus({ preventScroll: true });
+      };
+      item.append(pick, out);
+      return item;
+    });
+
   /** Fills the list with one tab's levels. Returns the button of the level being played, if it is there. */
   const show = (id: LevelSet['id']): HTMLButtonElement | null => {
     const tab = TABS.find((t) => t.id === id);
@@ -141,6 +190,7 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
       item.append(pick);
       rows.push(item);
     }
+    if (id === 'new' && TEAM_LEVELS_IN_NEW) rows.push(...teamRows());
     list.replaceChildren(...rows);
     return playing;
   };

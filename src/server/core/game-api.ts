@@ -17,7 +17,7 @@ import {
   type ReplayResponse,
   type ScoreResponse,
 } from '../../shared/api.ts';
-import { DRAFTS_KEPT, PUBLISH_WITHOUT_PROOF, customLevel, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
+import { DRAFTS_KEPT, customLevel, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
 import { dayOf, runDay } from '../../shared/daily.ts';
 import { JOBS } from '../../shared/levels.ts';
 import { isRunId } from '../../shared/player.ts';
@@ -246,20 +246,16 @@ export function gameApi(platform: Platform): Hono {
     }
   });
 
-  /**
-   * Publishing: the level's description, and the author's own run of it as proof it can be done.
-   * While `PUBLISH_WITHOUT_PROOF` is on, a level may come without a run, straight from a draft.
-   */
+  /** Publishing: the level's description, and the author's own run of it as proof it can be done. */
   api.post('/custom', bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json(fail('The level is too large to save.'), 413) }), async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
     const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
     const parsed = parseCustomSpec(fields.spec);
     if (!parsed.ok) return c.json(fail(parsed.error), 400);
     const { job } = customLevel(parsed.spec);
-    const unproven = PUBLISH_WITHOUT_PROOF && fields.proof === undefined;
-    const proof = unproven ? null : parseCustomRun(fields.proof, job);
-    if (proof && !proof.ok) return c.json(fail(proof.error), 400);
-    if (proof && !provesLevel(proof.run, job)) return c.json(fail('Finish your level with its mission complete and two stars before you publish it.'), 400);
+    const proof = parseCustomRun(fields.proof, job);
+    if (!proof.ok) return c.json(fail(proof.error), 400);
+    if (!provesLevel(proof.run, job)) return c.json(fail('Finish your level with its mission complete and two stars before you publish it.'), 400);
     try {
       const saver = await platform.saver(c);
       if (!saver.ok) {
@@ -269,7 +265,7 @@ export function gameApi(platform: Platform): Hono {
       const published = await publishCustom(store, saver.name, parsed.spec, Date.now());
       if (!published.ok) return c.json(fail(published.error), 409);
       // The author's proof run opens the level's board.
-      if (proof?.ok) await recordCustomRun(store, published.id, saver.name, proof.run, Date.now());
+      await recordCustomRun(store, published.id, saver.name, proof.run, Date.now());
       return c.json<CustomPublishResponse>({ type: 'custom-published', id: published.id });
     } catch (error) {
       console.error('A player level could not be published:', error);

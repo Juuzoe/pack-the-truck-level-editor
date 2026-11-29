@@ -271,12 +271,9 @@ export async function fetchCustom(id: string): Promise<Outcome<{ level: CustomSu
   return failure(res);
 }
 
-/**
- * Publishes a level with the author's own run of it as proof, or with none straight from a
- * draft while that is allowed (`PUBLISH_WITHOUT_PROOF`). Returns its id.
- */
-export async function publishCustom(spec: CustomSpec, proof: CustomRun | null): Promise<Outcome<string>> {
-  const res = await call('/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(proof ? { spec, proof } : { spec }) });
+/** Publishes a level with the author's own run of it as proof. Returns its id. */
+export async function publishCustom(spec: CustomSpec, proof: CustomRun): Promise<Outcome<string>> {
+  const res = await call('/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, proof }) });
   if (res && isCustomPublishResponse(res.body)) return { ok: true, value: res.body.id };
   return failure(res);
 }

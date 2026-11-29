@@ -194,10 +194,11 @@ export const MAX_DRAFTS = 5;
 export const DRAFTS_KEPT = 12;
 
 /**
- * For now a draft can be published straight from the list of drafts, without a run that
- * proves it can be done. Set this to false to ask for the proof again.
+ * A tool for the team while levels are being made, not a feature for players: each draft that
+ * is a whole level gets a button that puts it in the New tab of the levels, in this browser
+ * only, with no server and no test drive. Set this to false before release.
  */
-export const PUBLISH_WITHOUT_PROOF = true;
+export const TEAM_LEVELS_IN_NEW = true;
 
 export const isDraftId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{8,16}$/.test(v);
 
