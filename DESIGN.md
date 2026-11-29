@@ -50,6 +50,9 @@ A lost animal gets a lost-pet flyer on the result card: copier paper in a palett
 ## Pedals and clock
 Each pedal is its own tank: sky for Slower and leaf for Faster, draining towards the middle of the dock, with the seconds left on it. Where there is a keyboard it carries its key, A or D, as a small paper keycap, and a pedal held by its key sinks like one held by a finger. An empty pedal is plain paper and stays down. The clock is one sticker at the top right: sun while the speed points are full, paper once they fall, coral when they are a penalty.
 
+## Your levels
+On the Players tab the player's own things come first, in groups under small ink-soft headings: Your drafts, Your levels, then By other players. Each row of your own is a white sticker for the level itself, with paper icon buttons of the same height beside it: a bin to delete, and on a published level two sheets to edit a copy. Deleting turns the row into a dashed-edged question with a coral Delete button and a white Keep button, and a line under the tabs says what was deleted.
+
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
 banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless

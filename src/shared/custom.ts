@@ -107,9 +107,11 @@ const isAnimalKind = (v: unknown): v is string => typeof v === 'string' && (ANIM
 /**
  * Reads a level description from the network or from storage. Everything is checked against
  * the lists and limits above, and the result is rebuilt field by field, so nothing unknown
- * rides along.
+ * rides along. A `draft` is a level still being built: it may have too few or too many pieces,
+ * or nothing left for the depot, which the editor shows as the thing to fix.
  */
-export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } | { ok: false; error: string } {
+export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'level'): { ok: true; spec: CustomSpec } | { ok: false; error: string } {
+  const finished = rules === 'level';
   const no = (error: string) => ({ ok: false as const, error });
   const L = CUSTOM_LIMITS;
   if (!isRecord(input) || input.v !== 1) return no('This is not a player level.');
@@ -131,7 +133,7 @@ export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } 
     riders.push(a);
   }
   const pieces = load.reduce((n, c) => n + c.count, 0) + riders.length;
-  if (pieces < L.pieces[0] || pieces > L.pieces[1]) return no(`A delivery has ${L.pieces[0]} to ${L.pieces[1]} pieces.`);
+  if (finished && (pieces < L.pieces[0] || pieces > L.pieces[1])) return no(`A delivery has ${L.pieces[0]} to ${L.pieces[1]} pieces.`);
 
   const way: RoadPart[] = [];
   for (const part of road) {
@@ -152,7 +154,7 @@ export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } 
   }
   if (calls.length > L.stops) return no(`A delivery has ${L.stops} stops at most.`);
   // Something has to ride on to the depot.
-  if (calls.length && pieces - calls.reduce((n, s) => n + (load.find((c) => c.id === s.piece)?.count ?? 1), 0) < 1) return no('Leave at least one piece for the depot.');
+  if (finished && calls.length && pieces - calls.reduce((n, s) => n + (load.find((c) => c.id === s.piece)?.count ?? 1), 0) < 1) return no('Leave at least one piece for the depot.');
 
   const blocks: CustomObstacle[] = [];
   const obstacles = input.obstacles ?? [];
@@ -176,7 +178,59 @@ export function parseCustomSpec(input: unknown): { ok: true; spec: CustomSpec } 
   };
 }
 
-const listed = (names: string[]) => names.reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
+/**
+ * A level the player is still building. Drafts live in the browser, and on the server under the
+ * player's name when the server knows who they are, so they follow the player to other devices.
+ * `updated` is when the draft last changed, in milliseconds: the newest copy of a draft wins.
+ */
+export type CustomDraft = { id: string; spec: CustomSpec; updated: number };
+
+/** A player can keep this many drafts. */
+export const MAX_DRAFTS = 12;
+
+export const isDraftId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{8,16}$/.test(v);
+
+/** Reads a draft from the network or from storage, or null when it is not one. */
+export function parseCustomDraft(input: unknown): CustomDraft | null {
+  if (!isRecord(input) || !isDraftId(input.id) || !isInt(input.updated, 0, Number.MAX_SAFE_INTEGER)) return null;
+  const parsed = parseCustomSpec(input.spec, 'draft');
+  return parsed.ok ? { id: input.id, spec: parsed.spec, updated: input.updated } : null;
+}
+
+/** Reads a list of drafts, leaving out any that can't be read. */
+export const parseCustomDrafts = (input: unknown): CustomDraft[] =>
+  Array.isArray(input) ? input.flatMap((d) => parseCustomDraft(d) ?? []) : [];
+
+/**
+ * Puts sets of drafts together: each draft once in its newest version, none that was deleted,
+ * newest first, and no more than `MAX_DRAFTS`.
+ */
+export function mergeDrafts(a: readonly CustomDraft[], b: readonly CustomDraft[], gone: ReadonlySet<string> = new Set()): CustomDraft[] {
+  const byId = new Map<string, CustomDraft>();
+  for (const draft of [...a, ...b]) {
+    if (gone.has(draft.id)) continue;
+    const had = byId.get(draft.id);
+    if (!had || draft.updated > had.updated) byId.set(draft.id, draft);
+  }
+  return [...byId.values()].sort((x, y) => y.updated - x.updated).slice(0, MAX_DRAFTS);
+}
+
+/**
+ * The browser's drafts once the server has answered a sync. The answer is the server's whole
+ * list. A draft that was sent and is missing from it was deleted on another device, so it goes,
+ * unless it changed while the request was out. Drafts made or deleted in the meantime count too.
+ */
+export function afterDraftSync(local: readonly CustomDraft[], sent: readonly CustomDraft[], answer: readonly CustomDraft[], goneSince: ReadonlySet<string>): CustomDraft[] {
+  const sentAt = new Map(sent.map((d) => [d.id, d.updated]));
+  const answered = new Set(answer.map((d) => d.id));
+  const kept = local.filter((d) => answered.has(d.id) || sentAt.get(d.id) !== d.updated);
+  return mergeDrafts(kept, answer, goneSince);
+}
+
+/** How many pieces a level carries, its animals included. */
+export const customPieces = (spec: CustomSpec): number => spec.cargo.reduce((n, c) => n + c.count, 0) + spec.animals.length;
+
+const listed =(names: string[]) => names.reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
 /** A level's name, made from what it is: "Bakery and school run", or "Mountain run" with no stops. */

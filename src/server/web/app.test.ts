@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isDailyResponse, isLeaderboardResponse } from '../../shared/api.ts';
+import { isCustomDeletedResponse, isCustomDraftsResponse, isCustomMineResponse, isDailyResponse, isLeaderboardResponse } from '../../shared/api.ts';
 import type { CustomSpec } from '../../shared/custom.ts';
 import { dailyLevel, dayOf } from '../../shared/daily.ts';
 import { jobAt, totalPieces } from '../../shared/levels.ts';
@@ -291,4 +291,65 @@ void test('a run sent just after midnight is still recognised', async () => {
   assert.equal(await firstSend(store, RUN, 20_000 * day + day - 1), true);
   assert.equal(await firstSend(store, RUN, 20_001 * day), false);
   assert.equal(await firstSend(store, OTHER_RUN, 20_001 * day), true);
+});
+
+const asDraft = (id: string, updated: number) => ({ id, spec: SPEC, updated });
+
+async function sync(app: App, name: string, body: unknown, key = KEY) {
+  const res = await app.request('/api/custom/drafts', { method: 'POST', headers: asPlayer(name, key), body: JSON.stringify(body) });
+  const json: unknown = await res.json();
+  return { status: res.status, drafts: isCustomDraftsResponse(json) ? json.drafts.map((d) => d.id) : null, json };
+}
+
+void test('drafts sync through the web API under the browser’s name, and only reading claims no name', async () => {
+  const store = memoryStore();
+  const app = createWebApp(store, memoryCounter());
+  // Reading with nothing to send, under a name nobody holds, finds nothing and claims nothing.
+  assert.deepEqual((await sync(app, 'Maks', { drafts: [] })).drafts, []);
+  assert.equal(await store.hGet('web:names', 'maks'), undefined);
+  // Sending a draft saves it and claims the name, as a first score would.
+  assert.deepEqual((await sync(app, 'Maks', { drafts: [asDraft('aaaa1111', 10)] })).drafts, ['aaaa1111']);
+  assert.ok(await store.hGet('web:names', 'maks'));
+  // Another browser with the same name but not its key gets nothing.
+  assert.equal((await sync(app, 'Maks', { drafts: [] }, OTHER_KEY)).drafts?.length, 0);
+  assert.equal((await sync(app, 'Maks', { drafts: [asDraft('bbbb2222', 20)] }, OTHER_KEY)).status, 409);
+  // The owner reads them back on another device, deletes one, and the list says so.
+  assert.deepEqual((await sync(app, 'Maks', { drafts: [] })).drafts, ['aaaa1111']);
+  assert.deepEqual((await sync(app, 'Maks', { drafts: [], deleted: ['aaaa1111'] })).drafts, []);
+  // A draft that can't be read is turned away whole.
+  assert.equal((await sync(app, 'Maks', { drafts: [{ id: 'bad', spec: SPEC, updated: 1 }] })).status, 400);
+  assert.equal((await sync(app, 'Maks', { drafts: 'all of them' })).status, 400);
+  assert.equal((await sync(app, 'Maks', { drafts: [], deleted: ['../x'] })).status, 400);
+});
+
+void test('a player lists and deletes their own levels through the web API, and nobody else can', async () => {
+  const store = memoryStore();
+  const scores = balanceStore(store);
+  const app = createWebApp(store, memoryCounter());
+  await save(app, 'Maks', run(100, RUN));
+  const built = await publishCustom(scores, 'Maks', SPEC, Date.now());
+  assert.ok(built.ok);
+  const mine = async (name: string, key = KEY) => {
+    const body: unknown = await (await app.request('/api/custom/mine', { headers: asPlayer(name, key) })).json();
+    assert.ok(isCustomMineResponse(body));
+    return body.levels.map((l) => l.id);
+  };
+  assert.deepEqual(await mine('Maks'), [built.id]);
+  assert.deepEqual(await mine('Maks', OTHER_KEY), [], 'the name without its key shows no levels');
+  const remove = (key: string) => app.request(`/api/custom/${built.id}`, { method: 'DELETE', headers: asPlayer('Maks', key) });
+  assert.equal((await remove(OTHER_KEY)).status, 403);
+  const gone = await remove(KEY);
+  assert.equal(gone.status, 200);
+  assert.ok(isCustomDeletedResponse(await gone.json()));
+  assert.deepEqual(await mine('Maks'), []);
+  assert.deepEqual(await listCustom(scores), []);
+  assert.equal((await remove(KEY)).status, 404);
+});
+
+void test('drafts and deletes with no store say the leaderboard is not set up', async () => {
+  const app = createWebApp(null);
+  const res = await app.request('/api/custom/drafts', { method: 'POST', headers: asPlayer('Maks'), body: JSON.stringify({ drafts: [] }) });
+  assert.equal(res.status, 501);
+  assert.equal((await app.request('/api/custom/abcdef12', { method: 'DELETE', headers: asPlayer('Maks') })).status, 501);
+  assert.equal((await app.request('/api/custom/mine', { headers: asPlayer('Maks') })).status, 501);
 });

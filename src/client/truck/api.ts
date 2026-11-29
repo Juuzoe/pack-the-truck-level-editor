@@ -3,8 +3,11 @@ import { BALANCE_REVISION } from '../../shared/team-balance';
 import {
   errorMessage,
   isCommentResponse,
+  isCustomDeletedResponse,
+  isCustomDraftsResponse,
   isCustomLevelResponse,
   isCustomListResponse,
+  isCustomMineResponse,
   isCustomPublishResponse,
   isCustomRunResponse,
   isDailyResponse,
@@ -21,7 +24,7 @@ import {
   type Leaderboard,
   type RunStats,
 } from '../../shared/api';
-import { parseCustomSpec, type CustomRun, type CustomSpec } from '../../shared/custom';
+import { parseCustomDrafts, parseCustomSpec, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom';
 import { isRunId } from '../../shared/player';
 import type { Replay } from '../../shared/replay';
 import { parseResult, type DeliveryResult } from '../../shared/score';
@@ -272,6 +275,31 @@ export async function fetchCustom(id: string): Promise<Outcome<{ level: CustomSu
 export async function publishCustom(spec: CustomSpec, proof: CustomRun): Promise<Outcome<string>> {
   const res = await call('/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, proof }) });
   if (res && isCustomPublishResponse(res.body)) return { ok: true, value: res.body.id };
+  return failure(res);
+}
+
+/** The levels this player has published, newest first. `site` says whose names these are. */
+export async function fetchMyLevels(): Promise<Outcome<{ levels: CustomSummary[]; site: 'web' | undefined }>> {
+  const res = await call('/api/custom/mine');
+  if (res && isCustomMineResponse(res.body)) return { ok: true, value: { levels: res.body.levels, site: res.body.site } };
+  return failure(res);
+}
+
+/** Deletes one of this player's published levels. */
+export async function deleteCustomLevel(id: string): Promise<Outcome<string>> {
+  const res = await call(`/api/custom/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (res && isCustomDeletedResponse(res.body)) return { ok: true, value: res.body.id };
+  return failure(res);
+}
+
+/**
+ * Sends every draft in this browser and the ids of the ones deleted here, and returns the
+ * player's whole list of drafts as the server now keeps it.
+ */
+export async function sendDrafts(drafts: readonly CustomDraft[], deleted: readonly string[]): Promise<Outcome<CustomDraft[]>> {
+  const res = await call('/api/custom/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drafts, deleted }) });
+  // The guard checked every draft; reading them again gives them their type without a cast.
+  if (res && isCustomDraftsResponse(res.body)) return { ok: true, value: parseCustomDrafts(res.body.drafts) };
   return failure(res);
 }
 

@@ -1,14 +1,29 @@
 import { BALANCE_REVISION } from '../../shared/team-balance.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { parseCrashReport, type CustomLevelResponse, type CustomListResponse, type CustomPublishResponse, type CustomRunResponse, type DailyResponse, type ErrorResponse, type Leaderboard, type LeaderboardResponse, type ReplayResponse, type ScoreResponse } from '../../shared/api.ts';
-import { customLevel, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
+import {
+  parseCrashReport,
+  type CustomDeletedResponse,
+  type CustomDraftsResponse,
+  type CustomLevelResponse,
+  type CustomListResponse,
+  type CustomMineResponse,
+  type CustomPublishResponse,
+  type CustomRunResponse,
+  type DailyResponse,
+  type ErrorResponse,
+  type Leaderboard,
+  type LeaderboardResponse,
+  type ReplayResponse,
+  type ScoreResponse,
+} from '../../shared/api.ts';
+import { MAX_DRAFTS, customLevel, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
 import { dayOf, runDay } from '../../shared/daily.ts';
 import { JOBS } from '../../shared/levels.ts';
 import { isRunId } from '../../shared/player.ts';
 import { isReplay } from '../../shared/replay.ts';
 import { parseResult } from '../../shared/score.ts';
-import { isCustomId, listCustom, publishCustom, readCustom, recordCustomRun } from './custom.ts';
+import { deleteCustom, isCustomId, listCustom, listMine, publishCustom, readCustom, recordCustomRun, syncDrafts } from './custom.ts';
 import { readDaily, recordDailyRun } from './daily.ts';
 import { readCrashReplay, readLeaderboard, readReplay, submitDayCrash, submitDayResult, submitResult } from './leaderboard.ts';
 import { firstSend } from './run-once.ts';
@@ -28,6 +43,11 @@ export type Platform = {
   viewer(c: Context): Promise<string | null>;
   /** The player saving a score. */
   saver(c: Context): Promise<Saver>;
+  /**
+   * The player asking about their own levels, checked as surely as a saver but without taking a
+   * web name for them. Null when nobody is known.
+   */
+  owner(c: Context): Promise<string | null>;
   /** The community the shared totals belong to: the subreddit's name, or '' on the web. */
   community(): string;
 };
@@ -37,6 +57,9 @@ export type Platform = {
  * delivery and stays under a megabyte for the longest ride the game records.
  */
 const MAX_SCORE_BYTES = 2 * 1024 * 1024;
+
+/** Ids of deleted drafts one sync may carry. The browser keeps fewer than this. */
+const MAX_GONE_SENT = 100;
 
 const levelParam = (raw: string | undefined): number | null => {
   const level = Number(raw);
@@ -139,6 +162,66 @@ export function gameApi(platform: Platform): Hono {
   );
 
   // ---- Player levels: deliveries built by players (shared/custom.ts, core/custom.ts).
+
+  /** The levels the player asking has published. Nobody known has none. */
+  api.get('/custom/mine', async (c) => {
+    try {
+      const owner = await platform.owner(c);
+      const levels = owner ? await listMine(store, owner) : [];
+      return c.json<CustomMineResponse>({ type: 'custom-mine', levels, ...(platform.site ? { site: platform.site } : {}) });
+    } catch (error) {
+      console.error('A player’s own levels could not be listed:', error);
+      return c.json(fail('Your levels are unavailable right now.'), 503);
+    }
+  });
+
+  /**
+   * Drafts: the browser sends every draft it has and the ids of the ones it deleted, and gets
+   * the player's whole list back.
+   */
+  api.post('/custom/drafts', bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json(fail('Your drafts are too large to save.'), 413) }), async (c) => {
+    const body: unknown = await c.req.json().catch(() => null);
+    const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
+    const { drafts, deleted = [] } = fields;
+    if (!Array.isArray(drafts) || drafts.length > MAX_DRAFTS * 2) return c.json(fail('Your drafts could not be read.'), 400);
+    const sent = parseCustomDrafts(drafts);
+    if (sent.length !== drafts.length) return c.json(fail('One of your drafts could not be read.'), 400);
+    if (!Array.isArray(deleted) || deleted.length > MAX_GONE_SENT || !deleted.every(isDraftId)) return c.json(fail('Your deleted drafts could not be read.'), 400);
+    try {
+      // A browser with nothing to send only reads, which claims no web name.
+      if (!sent.length && !deleted.length) {
+        const owner = await platform.owner(c);
+        const kept = owner ? await syncDrafts(store, owner, [], [], Date.now()) : [];
+        return c.json<CustomDraftsResponse>({ type: 'custom-drafts', drafts: kept });
+      }
+      const saver = await platform.saver(c);
+      if (!saver.ok) {
+        if (saver.retryAfter !== undefined) c.header('Retry-After', String(saver.retryAfter));
+        return c.json(saver.body, saver.status);
+      }
+      const kept = await syncDrafts(store, saver.name, sent, deleted, Date.now());
+      return c.json<CustomDraftsResponse>({ type: 'custom-drafts', drafts: kept });
+    } catch (error) {
+      console.error('Drafts could not be saved:', error);
+      return c.json(fail('Your drafts could not be saved right now.'), 503);
+    }
+  });
+
+  /** Deletes a published level with its board. Only its author can. */
+  api.delete('/custom/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!isCustomId(id)) return c.json(fail('There is no player level with that name.'), 404);
+    try {
+      const owner = await platform.owner(c);
+      if (!owner) return c.json(fail('Only the player who built a level can delete it.'), 403);
+      const deleted = await deleteCustom(store, owner, id);
+      if (!deleted.ok) return c.json(fail(deleted.error), deleted.status);
+      return c.json<CustomDeletedResponse>({ type: 'custom-deleted', id });
+    } catch (error) {
+      console.error(`Player level ${id} could not be deleted:`, error);
+      return c.json(fail('Your level could not be deleted right now.'), 503);
+    }
+  });
 
   api.get('/custom', async (c) => {
     try {

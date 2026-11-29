@@ -6,6 +6,7 @@ import { bedFor, createDelivery, moveLoad, type Bounds, type Delivery, type Env,
 import * as hud from './hud';
 import { closeLeaderboard } from './leaderboard';
 import { openCustomEditor } from './custom-editor';
+import { currentCustom } from './custom-play';
 import { openLevelsMenu } from './levels-menu';
 import { Painter } from './painter';
 import { takeOpeningMenu, takeTutorial } from './storage';
@@ -149,7 +150,7 @@ export class TruckScene extends Phaser.Scene {
         pairs: () => world.engine.pairs.list,
         restart,
         openLevels: () => openLevelsMenu(this.level, (level) => restart(level)),
-        openEditor: () => openCustomEditor((level) => restart(level)),
+        openEditor: () => openCustomEditor((level) => restart(level), { draft: currentCustom()?.draft ?? null }),
         toClient: (p) => {
           const cam = this.cameras.main;
           const box = this.game.canvas.getBoundingClientRect();

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { CustomSpec } from '../../shared/custom.ts';
+import type { CustomDraft, CustomSpec } from '../../shared/custom.ts';
 import { memoryStore } from '../web/memory.ts';
-import { MAX_PER_AUTHOR, isCustomId, listCustom, publishCustom, readCustom, recordCustomRun } from './custom.ts';
+import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, syncDrafts } from './custom.ts';
 
 const SPEC: CustomSpec = {
   v: 1,
@@ -58,4 +58,70 @@ void test('one player can publish only so many levels', async () => {
   const over = await publishCustom(store, 'ann', SPEC, 9_000_000);
   assert.equal(over.ok, false);
   assert.equal((await publishCustom(store, 'bob', SPEC, 9_000_000)).ok, true);
+});
+
+const draft = (id: string, updated: number, spec: CustomSpec = SPEC): CustomDraft => ({ id, spec, updated });
+const ids = (drafts: CustomDraft[]) => drafts.map((d) => [d.id, d.updated]);
+
+void test('drafts sync to their newest copies, and a deleted draft does not come back from another device', async () => {
+  const store = memoryStore();
+  // The phone sends two drafts.
+  assert.deepEqual(ids(await syncDrafts(store, 'ann', [draft('aaaa1111', 10), draft('bbbb2222', 20)], [], 100)), [['bbbb2222', 20], ['aaaa1111', 10]]);
+  // The computer has an older copy of a and a newer one of b, and a draft of its own.
+  const both = await syncDrafts(store, 'ann', [draft('aaaa1111', 5), draft('bbbb2222', 25), draft('cccc3333', 15)], [], 200);
+  assert.deepEqual(ids(both), [['bbbb2222', 25], ['cccc3333', 15], ['aaaa1111', 10]]);
+  // The phone deletes c; the computer, which still has it, sends it again.
+  assert.deepEqual(ids(await syncDrafts(store, 'ann', [], ['cccc3333'], 300)), [['bbbb2222', 25], ['aaaa1111', 10]]);
+  assert.deepEqual(ids(await syncDrafts(store, 'ann', [draft('cccc3333', 15)], [], 400)), [['bbbb2222', 25], ['aaaa1111', 10]]);
+  // Another player's drafts are their own.
+  assert.deepEqual(await syncDrafts(store, 'bob', [], [], 500), []);
+});
+
+void test('a player sees the levels they published, newest first, even ones from before the list existed', async () => {
+  const store = memoryStore();
+  const old = await publishCustom(store, 'ann', SPEC, 1_000_000);
+  const theirs = await publishCustom(store, 'bob', SPEC, 2_000_000);
+  const fresh = await publishCustom(store, 'ann', { ...SPEC, road: ['mountain', 'valley'] }, 3_000_000);
+  assert.ok(old.ok && theirs.ok && fresh.ok);
+  assert.deepEqual((await listMine(store, 'ann')).map((l) => l.id), [fresh.id, old.id]);
+  // A level published before authors had lists of their own is only in the recent list.
+  await store.zRem('custom:mine:ann', old.id);
+  assert.deepEqual((await listMine(store, 'ann')).map((l) => l.id), [fresh.id, old.id]);
+  assert.deepEqual((await listMine(store, 'bob')).map((l) => l.author), ['bob']);
+  assert.deepEqual(await listMine(store, 'cat'), []);
+});
+
+void test('only the author can delete a level, and deleting one frees a place to publish', async () => {
+  const store = memoryStore();
+  const made: string[] = [];
+  for (let i = 0; i < MAX_PER_AUTHOR; i++) {
+    const published = await publishCustom(store, 'ann', SPEC, 1_000_000 + i * 1000, () => i / 100);
+    assert.ok(published.ok);
+    made.push(published.id);
+  }
+  const first = made[0] ?? '';
+  assert.equal((await publishCustom(store, 'ann', SPEC, 9_000_000)).ok, false);
+  assert.deepEqual(await deleteCustom(store, 'bob', first), { ok: false, status: 403, error: 'Only the player who built a level can delete it.' });
+  assert.deepEqual(await deleteCustom(store, 'ann', first), { ok: true });
+  assert.equal(await readCustom(store, first), null);
+  assert.equal((await listCustom(store)).some((l) => l.id === first), false);
+  assert.equal((await listMine(store, 'ann')).length, MAX_PER_AUTHOR - 1);
+  assert.equal(await recordCustomRun(store, first, 'bob', clean, 9_500_000), null, 'a run of a deleted level is not saved');
+  assert.deepEqual(await deleteCustom(store, 'ann', first), { ok: false, status: 404, error: 'That player level is gone.' });
+  assert.equal((await publishCustom(store, 'ann', SPEC, 9_900_000)).ok, true);
+});
+
+void test('a new name takes its drafts and its list of levels along', async () => {
+  const store = memoryStore();
+  await syncDrafts(store, 'Old', [draft('aaaa1111', 10)], ['zzzz9999'], 100);
+  await syncDrafts(store, 'New', [draft('bbbb2222', 20)], [], 100);
+  const built = await publishCustom(store, 'Old', SPEC, 1_000_000);
+  assert.ok(built.ok);
+  await moveCustom(store, 'Old', 'New');
+  assert.deepEqual(ids(await syncDrafts(store, 'New', [], [], 200)), [['bbbb2222', 20], ['aaaa1111', 10]]);
+  assert.deepEqual(await syncDrafts(store, 'Old', [], [], 200), []);
+  // The deleted draft stays deleted under the new name.
+  assert.deepEqual(ids(await syncDrafts(store, 'New', [draft('zzzz9999', 30)], [], 300)), [['bbbb2222', 20], ['aaaa1111', 10]]);
+  assert.deepEqual((await listMine(store, 'New')).map((l) => l.id), [built.id]);
+  assert.deepEqual(await listMine(store, 'Old'), []);
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PEDAL_SECONDS, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, customLevel, customMaximum, customRequired, customTitle, isWreck, obstacleSpot, obstacleStart, parseCustomRun, parseCustomSpec, provesLevel, type CustomObstacle, type CustomSpec } from './custom.ts';
+import { CUSTOM_LIMITS, MAX_DRAFTS, afterDraftSync, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -168,4 +168,49 @@ void test('a run is checked against the level, and counts as a wreck or as proof
   assert.equal(provesLevel(lossy, job), false, 'too few points');
   assert.equal(isWreck({ ...clean, mission: false }), true);
   assert.equal(provesLevel({ ...clean, mission: false }, job), false, 'the mission must be complete');
+});
+
+const DRAFT_SPEC: CustomSpec = { v: 1, w: 300, h: 160, roof: false, glue: 0, cargo: [{ id: 'parcel', count: 3 }, { id: 'carton', count: 4 }], animals: [], stops: [{ place: 'post', piece: 'parcel', after: 0 }], road: ['bumps', 'hill'] };
+const draft = (id: string, updated: number, spec: CustomSpec = DRAFT_SPEC): CustomDraft => ({ id, spec, updated });
+
+void test('a draft may be unfinished, but a level to drive or publish may not', () => {
+  const tooFew: CustomSpec = { ...DRAFT_SPEC, cargo: [{ id: 'parcel', count: 2 }], stops: [] };
+  assert.equal(parseCustomSpec(tooFew).ok, false);
+  assert.equal(parseCustomSpec(tooFew, 'draft').ok, true);
+  const nothingLeft: CustomSpec = { ...DRAFT_SPEC, cargo: [{ id: 'parcel', count: 4 }] };
+  assert.equal(parseCustomSpec(nothingLeft).ok, false);
+  assert.equal(parseCustomSpec(nothingLeft, 'draft').ok, true);
+  // The shape is still checked: a draft can't carry something that isn't on the lists.
+  assert.equal(parseCustomSpec({ ...DRAFT_SPEC, cargo: [{ id: 'piano', count: 1 }] }, 'draft').ok, false);
+  assert.equal(customPieces(tooFew), 2);
+});
+
+void test('a draft is read with its id and time, and an unreadable one is left out', () => {
+  assert.deepEqual(parseCustomDraft({ id: 'abcd1234', spec: DRAFT_SPEC, updated: 5 }), draft('abcd1234', 5));
+  assert.equal(parseCustomDraft({ id: 'short', spec: DRAFT_SPEC, updated: 5 }), null);
+  assert.equal(parseCustomDraft({ id: 'abcd1234', spec: DRAFT_SPEC, updated: -1 }), null);
+  assert.equal(parseCustomDraft({ id: 'abcd1234', spec: { v: 2 }, updated: 5 }), null);
+  assert.deepEqual(parseCustomDrafts([{ id: 'abcd1234', spec: DRAFT_SPEC, updated: 5 }, { id: 'nope' }, 'text']).map((d) => d.id), ['abcd1234']);
+  assert.deepEqual(parseCustomDrafts('not a list'), []);
+});
+
+void test('drafts merge to their newest copies, without deleted ones, newest first and no more than the cap', () => {
+  const road: CustomSpec = { ...DRAFT_SPEC, road: ['mountain', 'valley'] };
+  const merged = mergeDrafts([draft('aaaa1111', 10), draft('bbbb2222', 30)], [draft('aaaa1111', 20, road), draft('cccc3333', 5)], new Set(['cccc3333']));
+  assert.deepEqual(merged.map((d) => [d.id, d.updated]), [['bbbb2222', 30], ['aaaa1111', 20]]);
+  assert.deepEqual(merged[1]?.spec.road, ['mountain', 'valley']);
+  const many = Array.from({ length: MAX_DRAFTS + 3 }, (_, i) => draft(`d${String(i).padStart(7, '0')}`, i));
+  const kept = mergeDrafts(many, []);
+  assert.equal(kept.length, MAX_DRAFTS);
+  assert.equal(kept[0]?.updated, MAX_DRAFTS + 2, 'the newest are kept');
+});
+
+void test('after a sync the browser keeps what changed while the request was out, and drops what another device deleted', () => {
+  const sent = [draft('aaaa1111', 10), draft('bbbb2222', 10), draft('cccc3333', 10)];
+  // While the request was out: a was changed, d was started, e was deleted here.
+  const local = [draft('aaaa1111', 15), draft('bbbb2222', 10), draft('cccc3333', 10), draft('dddd4444', 12)];
+  // The server: b was deleted on another device, e came from another device, c is unchanged.
+  const answer = [draft('aaaa1111', 10), draft('cccc3333', 10), draft('eeee5555', 11)];
+  const after = afterDraftSync(local, sent, answer, new Set(['eeee5555']));
+  assert.deepEqual(after.map((d) => [d.id, d.updated]), [['aaaa1111', 15], ['dddd4444', 12], ['cccc3333', 10]]);
 });

@@ -133,8 +133,9 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
     return app;
   }
   // Over the limit a client waits for the window to end. A counter that can't be read lets the
-  // request through: the store behind it would be failing too. Publishing a player level,
-  // saving a run of one and changing a name count against the same limit as scores.
+  // request through: the store behind it would be failing too. Publishing or deleting a player
+  // level, saving a run of one, saving drafts and changing a name count against the same limit
+  // as scores.
   const limited = async (c: Context, next: () => Promise<void>) => {
     const hits = await count(`limit:scores:${await sha256(address(c))}`, limits.scores.windowSeconds).catch(() => null);
     if (hits && hits.count > limits.scores.max) {
@@ -147,6 +148,8 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
   app.post('/rename', limited);
   app.post('/custom', limited);
   app.post('/custom/:id/run', limited);
+  app.post('/custom/drafts', limited);
+  app.delete('/custom/:id', limited);
   const api = gameApi({
     store,
     site: 'web',
@@ -156,6 +159,11 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
       return (await storedName(store, checked.name))?.name ?? null;
     },
     saver: (c) => saver(store, count, limits, c),
+    // Only a name this browser's key already holds: asking about your levels claims nothing.
+    owner: async (c) => {
+      const player = await checkPlayer(store, c);
+      return player.ok && player.held ? player.name : null;
+    },
     community: () => '',
   });
   api.post('/comment', (c) => c.json(fail('Comments work in the Reddit post.'), 404));

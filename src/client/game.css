@@ -19,6 +19,7 @@
   --sun: #ffcb47;
   --sun-hover: #ffd96f;
   --coral: #ff7b5c;
+  --coral-hover: #ff9479;
   /* The leaderboard buttons and the player's dot on the result card's curve. */
   --red: #d4343a;
   --red-hover: #e04449;
@@ -2557,6 +2558,84 @@ button.icon[hidden] {
   padding: 4px 4px 8px;
   font-weight: 700;
   color: var(--ink-soft);
+}
+
+/* The Players tab in groups: your drafts, your levels, then everyone else's. */
+.levels-group h3 {
+  margin: 8px 4px 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+/* A row of your own: the level itself, then its icon buttons beside it. */
+.own-level {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.levels-list .own-level button.player-level {
+  flex: 1;
+  min-width: 0;
+}
+
+.levels-list .own-level button.icon {
+  display: inline-flex;
+  flex: none;
+  width: var(--tap);
+  min-height: 56px;
+  padding: 0;
+  background: #fff;
+}
+
+.levels-list .own-level button.icon:hover {
+  background: var(--paper-dim);
+}
+
+/* Deleting asks first, in the row itself. */
+.own-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px 4px;
+  border: 2.5px dashed var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.own-confirm p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-weight: 700;
+}
+
+.levels-list .own-confirm button {
+  display: inline-flex;
+  width: auto;
+  min-height: var(--tap);
+  padding: 6px 14px;
+  justify-content: center;
+}
+
+.levels-list .own-confirm button.danger {
+  background: var(--coral);
+}
+
+.levels-list .own-confirm button.danger:hover {
+  background: var(--coral-hover);
+}
+
+.levels-said {
+  padding: 0 18px 8px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.levels-said:empty {
+  display: none;
 }
 
 .levels-actions {

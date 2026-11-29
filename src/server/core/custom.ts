@@ -1,14 +1,15 @@
 import type { CustomSummary } from '../../shared/api.ts';
-import { customLevel, customTitle, isWreck, parseCustomSpec, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
+import { customLevel, customTitle, isWreck, mergeDrafts, parseCustomDraft, parseCustomSpec, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
 import { totalPieces } from '../../shared/levels.ts';
 import { pointsFromRankScore, rankScore } from '../../shared/score.ts';
-import type { Store } from './store.ts';
+import type { Ranked, Store } from './store.ts';
 
 /**
  * Player levels on the server. Each is its description as JSON under an id, listed newest
  * first. Runs by players other than the author are counted, and those that lost something or
  * failed the mission count as wrecks, which is what an author builds a level for. Every
- * level has a small board of its own: each player's best score on it.
+ * level has a small board of its own: each player's best score on it. Each author also has a
+ * list of their own levels, and a hash of the drafts they are still building.
  */
 const RECENT = 'custom:recent';
 const SPECS = 'custom:specs';
@@ -17,11 +18,23 @@ const WRECKS = 'custom:wrecks';
 /** How many levels each author has published. */
 const PUBLISHED = 'custom:published';
 const boardOf = (id: string) => `custom:board:${id}`;
+/** One author's levels, by when they were published. */
+const mineOf = (author: string) => `custom:mine:${author}`;
+/** One player's drafts: id to `{ spec, updated }`. */
+const draftsOf = (player: string) => `custom:drafts:${player}`;
+/** Drafts the player deleted, id to when, so a device that still has one can't bring it back. */
+const goneDraftsOf = (player: string) => `custom:drafts-gone:${player}`;
+/** Deleted drafts remembered per player. Ids are never reused, so the oldest can be forgotten. */
+const GONE_KEPT = 200;
 
 /** A player can keep this many levels published. */
 export const MAX_PER_AUTHOR = 20;
 /** The list shows this many, newest first. */
 const LISTED = 30;
+/** An author's own list is read this far; they can only keep `MAX_PER_AUTHOR`. */
+const LISTED_MINE = 100;
+/** Levels read and rewritten at a time when every level has to be looked at. */
+const MOVE_BATCH = 50;
 
 export const isCustomId = (id: string): boolean => /^[a-z0-9]{6,16}$/.test(id);
 
@@ -65,14 +78,125 @@ export type Published = { ok: true; id: string } | { ok: false; error: string };
 /** Stores a new level under a fresh id. `now` is in milliseconds. */
 export async function publishCustom(store: Store, author: string, spec: CustomSpec, now: number, random: () => number = Math.random): Promise<Published> {
   const made = count(await store.hGet(PUBLISHED, author));
-  if (made >= MAX_PER_AUTHOR) return { ok: false, error: `You have published ${MAX_PER_AUTHOR} levels, which is the most one player can.` };
+  if (made >= MAX_PER_AUTHOR) return { ok: false, error: `You have published ${MAX_PER_AUTHOR} levels, which is the most one player can. Delete one to publish another.` };
   const id = `${Math.floor(now / 1000).toString(36)}${Math.floor(random() * 36 ** 4).toString(36).padStart(4, '0')}`;
   await Promise.all([
     store.hSet(SPECS, { [id]: JSON.stringify({ author, spec }) }),
     store.zAdd(RECENT, id, now),
+    store.zAdd(mineOf(author), id, now),
     store.hIncrBy(PUBLISHED, author, 1),
   ]);
   return { ok: true, id };
+}
+
+/** Every published level, newest first, with when it was published. */
+async function allLevels(store: Store): Promise<Ranked[]> {
+  const total = await store.zCard(RECENT);
+  return total ? store.zTop(RECENT, total) : [];
+}
+
+/**
+ * Builds an author's list of levels from the levels themselves, and puts their count right.
+ * Levels published before authors had lists are found this way, once.
+ */
+async function rebuildMine(store: Store, author: string): Promise<Ranked[]> {
+  const found: Ranked[] = [];
+  const levels = await allLevels(store);
+  for (let at = 0; at < levels.length; at += MOVE_BATCH) {
+    const batch = levels.slice(at, at + MOVE_BATCH);
+    const specs = await store.hMGet(SPECS, batch.map((r) => r.member));
+    batch.forEach((r, i) => {
+      if (parseStored(specs[i])?.author === author) found.push(r);
+    });
+  }
+  const mine = mineOf(author);
+  const listed = await store.zTop(mine, LISTED_MINE);
+  const stale = listed.filter((r) => !found.some((f) => f.member === r.member));
+  await Promise.all([
+    ...found.map((r) => store.zAdd(mine, r.member, r.score)),
+    ...stale.map((r) => store.zRem(mine, r.member)),
+    store.hSet(PUBLISHED, { [author]: String(found.length) }),
+  ]);
+  return found;
+}
+
+/** The levels a player has published, newest first, with how other trucks fared on each. */
+export async function listMine(store: Store, author: string): Promise<CustomSummary[]> {
+  const [listed, made] = await Promise.all([store.zTop(mineOf(author), LISTED_MINE), store.hGet(PUBLISHED, author)]);
+  const ranked = listed.length === count(made) ? listed : await rebuildMine(store, author);
+  const ids = ranked.map((r) => r.member);
+  if (!ids.length) return [];
+  const [specs, plays, wrecks] = await Promise.all([store.hMGet(SPECS, ids), store.hMGet(PLAYS, ids), store.hMGet(WRECKS, ids)]);
+  return ids.flatMap((id, i) => {
+    const stored = parseStored(specs[i]);
+    return stored?.author === author ? [summary(id, stored, count(plays[i]), count(wrecks[i]))] : [];
+  });
+}
+
+export type Deleted = { ok: true } | { ok: false; status: 403 | 404; error: string };
+
+/** Deletes a level, with its board and its counts. Only its author can. */
+export async function deleteCustom(store: Store, author: string, id: string): Promise<Deleted> {
+  const stored = parseStored(await store.hGet(SPECS, id));
+  if (!stored) return { ok: false, status: 404, error: 'That player level is gone.' };
+  if (stored.author !== author) return { ok: false, status: 403, error: 'Only the player who built a level can delete it.' };
+  await Promise.all([
+    store.hDel(SPECS, [id]),
+    store.zRem(RECENT, id),
+    store.zRem(mineOf(author), id),
+    store.hDel(PLAYS, [id]),
+    store.hDel(WRECKS, [id]),
+    store.hIncrBy(PUBLISHED, author, -1),
+    // The board has no other use; it goes by itself a moment later.
+    store.expire(boardOf(id), 1),
+  ]);
+  return { ok: true };
+}
+
+function storedDrafts(held: Record<string, string>): CustomDraft[] {
+  return Object.entries(held).flatMap(([id, raw]) => {
+    const fields = storedFields(raw);
+    return parseCustomDraft(fields ? { ...fields, id } : null) ?? [];
+  });
+}
+
+const draftValue = (draft: CustomDraft): string => JSON.stringify({ spec: draft.spec, updated: draft.updated });
+
+/**
+ * Takes in the drafts a browser sent and the ones it deleted, and answers with the player's
+ * whole list: each draft in its newest version, newest first. Sending the same thing twice
+ * changes nothing, so a browser that never got the answer can simply send again.
+ */
+export async function syncDrafts(store: Store, player: string, sent: readonly CustomDraft[], deleted: readonly string[], now: number): Promise<CustomDraft[]> {
+  const drafts = draftsOf(player);
+  const gone = goneDraftsOf(player);
+  if (deleted.length) await store.hSet(gone, Object.fromEntries(deleted.map((id) => [id, String(now)])));
+  const [held, goneAt] = await Promise.all([store.hGetAll(drafts), store.hGetAll(gone)]);
+  const stored = storedDrafts(held);
+  const merged = mergeDrafts(stored, sent, new Set(Object.keys(goneAt)));
+  const before = new Map(stored.map((d) => [d.id, d.updated]));
+  const changed = merged.filter((d) => before.get(d.id) !== d.updated);
+  const kept = new Set(merged.map((d) => d.id));
+  const dropped = Object.keys(held).filter((id) => !kept.has(id));
+  const forgotten = Object.entries(goneAt)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .slice(GONE_KEPT)
+    .map(([id]) => id);
+  await Promise.all([
+    changed.length ? store.hSet(drafts, Object.fromEntries(changed.map((d) => [d.id, draftValue(d)]))) : null,
+    dropped.length ? store.hDel(drafts, dropped) : null,
+    forgotten.length ? store.hDel(gone, forgotten) : null,
+  ]);
+  return merged;
+}
+
+/** Moves a player's drafts, and the list of the ones they deleted, to a new name. */
+async function moveDrafts(store: Store, from: string, to: string): Promise<void> {
+  const [moving, waiting, movingGone] = await Promise.all([store.hGetAll(draftsOf(from)), store.hGetAll(draftsOf(to)), store.hGetAll(goneDraftsOf(from))]);
+  const merged = mergeDrafts(storedDrafts(waiting), storedDrafts(moving));
+  if (merged.length) await store.hSet(draftsOf(to), Object.fromEntries(merged.map((d) => [d.id, draftValue(d)])));
+  if (Object.keys(movingGone).length) await store.hSet(goneDraftsOf(to), movingGone);
+  await Promise.all([store.hDel(draftsOf(from), Object.keys(moving)), store.hDel(goneDraftsOf(from), Object.keys(movingGone))]);
 }
 
 /** The newest levels, with how other trucks fared on each. */
@@ -93,9 +217,6 @@ export async function readCustom(store: Store, id: string): Promise<{ level: Cus
   return stored ? { level: summary(id, stored, count(plays), count(wrecks)), spec: stored.spec } : null;
 }
 
-/** Levels read and rewritten at a time when a player's name changes. */
-const MOVE_BATCH = 50;
-
 async function moveBoardRow(store: Store, board: string, from: string, to: string): Promise<void> {
   const moving = await store.zScore(board, from);
   if (moving === undefined) return;
@@ -105,25 +226,29 @@ async function moveBoardRow(store: Store, board: string, from: string, to: strin
 }
 
 /**
- * Moves a player to a new name on the player levels: the levels they built, their count of
- * them and their row on every level's board. The count is taken from the levels themselves,
- * so a move that failed halfway can simply be made again.
+ * Moves a player to a new name on the player levels: their drafts, the levels they built, their
+ * list and count of them, and their row on every level's board. The count is taken from the
+ * levels themselves, so a move that failed halfway can simply be made again.
  */
 export async function moveCustom(store: Store, from: string, to: string): Promise<void> {
-  const total = await store.zCard(RECENT);
-  if (!total) return;
-  const ids = (await store.zTop(RECENT, total)).map((r) => r.member);
+  await moveDrafts(store, from, to);
+  const levels = await allLevels(store);
+  if (!levels.length) return;
   let built = 0;
-  for (let at = 0; at < ids.length; at += MOVE_BATCH) {
-    const batch = ids.slice(at, at + MOVE_BATCH);
-    const specs = await store.hMGet(SPECS, batch);
+  for (let at = 0; at < levels.length; at += MOVE_BATCH) {
+    const batch = levels.slice(at, at + MOVE_BATCH);
+    const specs = await store.hMGet(SPECS, batch.map((r) => r.member));
     const rewritten: Record<string, string> = {};
-    batch.forEach((id, i) => {
+    const listed: Promise<void>[] = [];
+    batch.forEach(({ member: id, score: when }, i) => {
       const fields = storedFields(specs[i]);
-      if (fields?.author === from) rewritten[id] = JSON.stringify({ ...fields, author: to });
+      if (fields?.author === from) {
+        rewritten[id] = JSON.stringify({ ...fields, author: to });
+        listed.push(store.zAdd(mineOf(to), id, when), store.zRem(mineOf(from), id));
+      }
       if (fields?.author === from || fields?.author === to) built += 1;
     });
-    await Promise.all([store.hSet(SPECS, rewritten), ...batch.map((id) => moveBoardRow(store, boardOf(id), from, to))]);
+    await Promise.all([store.hSet(SPECS, rewritten), ...listed, ...batch.map(({ member: id }) => moveBoardRow(store, boardOf(id), from, to))]);
   }
   if ((await store.hGet(PUBLISHED, from)) === undefined) return;
   await store.hSet(PUBLISHED, { [to]: String(built) });

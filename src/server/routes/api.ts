@@ -24,7 +24,8 @@ export const api = gameApi({
     const name = await currentUser();
     return name ? { ok: true, name } : { ok: false, status: 401, body: fail('Log in to Reddit to save your score.') };
   },
-  community: () => context.subredditName ?? 'this subreddit',
+  owner: () => currentUser(),
+  community:() => context.subredditName ?? 'this subreddit',
 });
 
 api.post('/comment', async (c) => {

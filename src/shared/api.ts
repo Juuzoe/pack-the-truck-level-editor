@@ -1,4 +1,4 @@
-import { parseCustomSpec, type CustomSpec } from './custom.ts';
+import { parseCustomDraft, parseCustomSpec, type CustomDraft, type CustomSpec } from './custom.ts';
 import { isReplay, type Replay } from './replay.ts';
 import { isSpread, type Spread } from './spread.ts';
 
@@ -255,6 +255,27 @@ export function isCustomPublishResponse(v: unknown): v is CustomPublishResponse 
 
 export function isCustomRunResponse(v: unknown): v is CustomRunResponse {
   return isRecord(v) && v.type === 'custom-run' && isNumber(v.rank) && isNumber(v.players) && isNumber(v.best) && isNumber(v.plays) && isNumber(v.wrecks);
+}
+
+/** The player's drafts as the server keeps them, after it took in the ones the browser sent. */
+export type CustomDraftsResponse = { type: 'custom-drafts'; drafts: CustomDraft[] };
+
+/** The levels the player has published, newest first. */
+export type CustomMineResponse = { type: 'custom-mine'; levels: CustomSummary[]; site?: 'web' };
+
+export type CustomDeletedResponse = { type: 'custom-deleted'; id: string };
+
+/** Each draft is read again by the game with `parseCustomDrafts` before it is used. */
+export function isCustomDraftsResponse(v: unknown): v is CustomDraftsResponse {
+  return isRecord(v) && v.type === 'custom-drafts' && Array.isArray(v.drafts) && v.drafts.every((d) => parseCustomDraft(d) !== null);
+}
+
+export function isCustomMineResponse(v: unknown): v is CustomMineResponse {
+  return isRecord(v) && v.type === 'custom-mine' && Array.isArray(v.levels) && v.levels.every(isCustomSummary) && isSite(v.site);
+}
+
+export function isCustomDeletedResponse(v: unknown): v is CustomDeletedResponse {
+  return isRecord(v) && v.type === 'custom-deleted' && typeof v.id === 'string';
 }
 
 export function errorMessage(v: unknown): string | null {

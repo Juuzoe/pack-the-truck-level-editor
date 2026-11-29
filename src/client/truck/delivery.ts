@@ -2033,7 +2033,7 @@ export function createDelivery(
     markPublished(outcome.value);
     // Publish and Edit have done their work: the card keeps Try again and More levels.
     hud.resultActions(resultActions());
-    hud.updateResult({ note: 'Your level is published. Other players will find it under Levels, on the Levels from players tab.' });
+    hud.updateResult({ note: 'Your level is published. You and other players will find it under Levels, on the Players tab.' });
   }
 
   /** This run's id. A delivery is one run: Try again and Next delivery build a new one. */

@@ -3,7 +3,8 @@ import { ITEM_CATALOG } from '../../shared/items';
 import { PEDAL_SECONDS, STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
 import { planClock } from './drive';
-import { playDraft, readDraft, saveDraft } from './custom-play';
+import { playDraft } from './custom-play';
+import { findDraft, listDrafts, saveDraft, startDraft, syncDrafts } from './drafts';
 import { createRoadMap } from './road-map';
 
 /** The truck sizes the editor offers, in bed units (50 per metre). */
@@ -16,13 +17,23 @@ const nameOf = (id: string): string => ITEM_CATALOG.get(id)?.name ?? id;
 /**
  * The editor of a player level. The player picks a truck, a load, passengers, up to three stops
  * and a road, all from lists, and takes it for a test drive. A draft that is finished with two
- * stars and its mission complete can be published from the result card. The draft is kept in
- * this browser, so the editor opens where the player left it.
+ * stars and its mission complete can be published from the result card. Every change is saved
+ * to the draft (drafts.ts), so the editor opens where the player left it.
+ *
+ * `draft` picks the draft to open; without it, or when it was deleted on another device, the
+ * editor opens the latest one, or starts the first. `back` is called when the player closes the
+ * editor rather than driving, to return to the list the editor was opened from.
  */
-export function openCustomEditor(go: (level: number) => void): void {
+export function openCustomEditor(go: (level: number) => void, options: { draft?: string | null; back?: () => void } = {}): void {
+  const opened = (options.draft ? findDraft(options.draft) : null) ?? listDrafts()[0] ?? startDraft();
+  if (!opened) {
+    options.back?.();
+    return;
+  }
   document.getElementById('custom-editor')?.remove();
   const opener = document.activeElement;
-  const draft: CustomSpec = readDraft();
+  const id = opened.id;
+  const draft: CustomSpec = structuredClone(opened.spec);
 
   const dialog = document.createElement('dialog');
   dialog.id = 'custom-editor';
@@ -45,7 +56,7 @@ export function openCustomEditor(go: (level: number) => void): void {
   close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>';
   header.append(title, close);
 
-  const intro = make('p', 'Pick a truck, a load, stops and a road, put obstacles on the road map, then take it for a test drive. Finish it with two stars and you can publish it for other players. Every truck that loses something on your level counts as a wreck for you.');
+  const intro = make('p', 'Pick a truck, a load, stops and a road, put obstacles on the road map, then take it for a test drive. Finish it with two stars and you can publish it for other players. Every truck that loses something on your level counts as a wreck for you. Your draft saves as you go.');
   const body = make('div', '', 'custom-body');
   const summary = make('p', '', 'custom-summary');
   summary.setAttribute('role', 'status');
@@ -109,10 +120,19 @@ export function openCustomEditor(go: (level: number) => void): void {
     drive.disabled = !checked.ok;
   };
 
+  /** Saves the draft when it changed, so opening one doesn't make it the latest. */
+  let savedAs = JSON.stringify(draft);
+  const keep = (): void => {
+    const now = JSON.stringify(draft);
+    if (now === savedAs) return;
+    saveDraft(id, draft);
+    savedAs = now;
+  };
+
   const map = createRoadMap(
     () => draft,
     () => {
-      saveDraft(draft);
+      keep();
       map.redraw();
       check();
     }
@@ -120,7 +140,7 @@ export function openCustomEditor(go: (level: number) => void): void {
 
   function render(): void {
     tidy();
-    saveDraft(draft);
+    keep();
     // The control with the focus is rebuilt: remember which one it was.
     const focused = document.activeElement instanceof HTMLElement && body.contains(document.activeElement) ? document.activeElement.dataset.at : undefined;
     body.replaceChildren();
@@ -304,13 +324,16 @@ export function openCustomEditor(go: (level: number) => void): void {
     if (focused) body.querySelector<HTMLElement>(`[data-at="${focused}"]`)?.focus({ preventScroll: true });
   }
 
-  const finish = () => {
+  /** Closes the editor and sends the drafts. Closing without driving goes back where it came from. */
+  const finish = (driving = false) => {
     if (dialog.open) dialog.close();
     if (!dialog.isConnected) return;
     dialog.remove();
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    void syncDrafts();
+    if (!driving && options.back) options.back();
+    else if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   };
-  close.onclick = finish;
+  close.onclick = () => finish();
   dialog.addEventListener('cancel', (e) => {
     e.preventDefault();
     finish();
@@ -318,9 +341,9 @@ export function openCustomEditor(go: (level: number) => void): void {
   drive.onclick = () => {
     const checked = parseCustomSpec(draft);
     if (!checked.ok) return;
-    saveDraft(checked.spec);
-    playDraft(checked.spec);
-    finish();
+    keep();
+    playDraft(id, checked.spec);
+    finish(true);
     go(CUSTOM_LEVEL);
   };
 
