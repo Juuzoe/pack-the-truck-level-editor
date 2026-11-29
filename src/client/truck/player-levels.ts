@@ -1,13 +1,25 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
-import { MAX_DRAFTS, customPieces, customTitle, type CustomDraft } from '../../shared/custom';
+import { MAX_DRAFTS, PUBLISH_WITHOUT_PROOF, customPieces, customTitle, parseCustomSpec, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
-import { deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels } from './api';
+import { deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, publishCustom, type Outcome } from './api';
 import { openCustomEditor } from './custom-editor';
 import { playPublished } from './custom-play';
 import { canStartDraft, deleteDraft, listDrafts, startDraft, syncDrafts } from './drafts';
+import { madeUpName, setWebPlayerName } from './storage';
 
 const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" /></svg>';
 const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10" /></svg>';
+const PUBLISH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 14v5h14v-5" /></svg>';
+
+/** A web player without a name gets a made-up one first, as for a first score. */
+async function withName<T>(send: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
+  let outcome = await send();
+  for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
+    setWebPlayerName(madeUpName());
+    outcome = await send();
+  }
+  return outcome;
+}
 
 export type PlayerTab = {
   list: HTMLOListElement;
@@ -46,6 +58,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
   /** The row asking whether to delete it: `draft:<id>` or `level:<id>`. */
   let confirming: string | null = null;
   let deleting: string | null = null;
+  /** The draft being published straight from the list. */
+  let publishing: string | null = null;
 
   const say = (text: string) => {
     said.textContent = text;
@@ -178,8 +192,50 @@ export function showPlayerLevels(tab: PlayerTab): void {
       render(`no:${key}`);
     });
     const item = make('li', '', 'own-level');
-    item.append(open, remove);
+    item.append(open);
+    // Only a draft that is a whole level can go out, and only while publishing needs no proof run.
+    if (PUBLISH_WITHOUT_PROOF && parseCustomSpec(draft.spec).ok) {
+      const send = iconButton(`pub:${key}`, `Publish ${title} for other players`, PUBLISH, () => publishDraft(draft, title));
+      send.disabled = publishing !== null;
+      item.append(send);
+    }
+    item.append(remove);
     return item;
+  };
+
+  /** Publishes a draft as it is, while that is allowed, and moves it to the player's levels. */
+  const publishDraft = (draft: CustomDraft, title: string) => {
+    const level = parseCustomSpec(draft.spec);
+    if (!level.ok || publishing) return;
+    publishing = draft.id;
+    render(`pub:draft:${draft.id}`);
+    say(`Publishing ${title}…`);
+    void withName(() => publishCustom(level.spec, null)).then((outcome) => {
+      publishing = null;
+      if (!tab.stillHere()) return;
+      if (!outcome.ok) {
+        say(
+          outcome.kind === 'unavailable'
+            ? 'Publishing needs the leaderboard server, which is not here.'
+            : outcome.kind === 'signed-out'
+              ? 'Log in to Reddit to publish your level.'
+              : outcome.kind === 'offline'
+                ? `You are offline, so ${title} was not published.`
+                : outcome.message
+        );
+        render();
+        return;
+      }
+      deleteDraft(draft.id);
+      void syncDrafts();
+      say(`${title} is published. Other players will find it on this tab.`);
+      render('build');
+      void fetchMyLevels().then((mineNow) => {
+        if (!tab.stillHere() || !mineNow.ok) return;
+        mine = mineNow.value;
+        render();
+      });
+    });
   };
 
   const wrecked = (level: CustomSummary): string => (level.plays === 0 ? 'New' : `${level.wrecks} of ${level.plays} wrecked`);

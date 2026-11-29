@@ -185,8 +185,19 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
  */
 export type CustomDraft = { id: string; spec: CustomSpec; updated: number };
 
-/** A player can keep this many drafts. */
-export const MAX_DRAFTS = 12;
+/** A player can start a new draft while they have fewer than this many. */
+export const MAX_DRAFTS = 5;
+/**
+ * The most drafts kept for one player. It is above `MAX_DRAFTS` so the drafts of players who
+ * made more before the limit came down are kept until they delete them.
+ */
+export const DRAFTS_KEPT = 12;
+
+/**
+ * For now a draft can be published straight from the list of drafts, without a run that
+ * proves it can be done. Set this to false to ask for the proof again.
+ */
+export const PUBLISH_WITHOUT_PROOF = true;
 
 export const isDraftId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{8,16}$/.test(v);
 
@@ -203,7 +214,7 @@ export const parseCustomDrafts = (input: unknown): CustomDraft[] =>
 
 /**
  * Puts sets of drafts together: each draft once in its newest version, none that was deleted,
- * newest first, and no more than `MAX_DRAFTS`.
+ * newest first, and no more than `DRAFTS_KEPT`.
  */
 export function mergeDrafts(a: readonly CustomDraft[], b: readonly CustomDraft[], gone: ReadonlySet<string> = new Set()): CustomDraft[] {
   const byId = new Map<string, CustomDraft>();
@@ -212,7 +223,7 @@ export function mergeDrafts(a: readonly CustomDraft[], b: readonly CustomDraft[]
     const had = byId.get(draft.id);
     if (!had || draft.updated > had.updated) byId.set(draft.id, draft);
   }
-  return [...byId.values()].sort((x, y) => y.updated - x.updated).slice(0, MAX_DRAFTS);
+  return [...byId.values()].sort((x, y) => y.updated - x.updated).slice(0, DRAFTS_KEPT);
 }
 
 /**

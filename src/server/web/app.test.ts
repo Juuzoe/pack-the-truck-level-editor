@@ -353,3 +353,13 @@ void test('drafts and deletes with no store say the leaderboard is not set up', 
   assert.equal((await app.request('/api/custom/abcdef12', { method: 'DELETE', headers: asPlayer('Maks') })).status, 501);
   assert.equal((await app.request('/api/custom/mine', { headers: asPlayer('Maks') })).status, 501);
 });
+
+void test('for now a level can be published without a proof run, but a run that is sent must prove it', async () => {
+  const store = memoryStore();
+  const app = createWebApp(store, memoryCounter());
+  const publish = (body: unknown) => app.request('/api/custom', { method: 'POST', headers: asPlayer('Maks'), body: JSON.stringify(body) });
+  assert.equal((await publish({ spec: SPEC })).status, 200);
+  assert.equal((await publish({ spec: SPEC, proof: { ...customRun, points: 10 } })).status, 400);
+  assert.equal((await publish({ spec: { ...SPEC, cargo: [{ id: 'parcel', count: 2 }], stops: [] } })).status, 400, 'an unfinished draft is not a level');
+  assert.equal((await listCustom(balanceStore(store))).length, 1);
+});

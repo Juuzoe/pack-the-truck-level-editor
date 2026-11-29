@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PEDAL_SECONDS, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, MAX_DRAFTS, afterDraftSync, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec } from './custom.ts';
+import { CUSTOM_LIMITS, DRAFTS_KEPT, afterDraftSync, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -199,10 +199,10 @@ void test('drafts merge to their newest copies, without deleted ones, newest fir
   const merged = mergeDrafts([draft('aaaa1111', 10), draft('bbbb2222', 30)], [draft('aaaa1111', 20, road), draft('cccc3333', 5)], new Set(['cccc3333']));
   assert.deepEqual(merged.map((d) => [d.id, d.updated]), [['bbbb2222', 30], ['aaaa1111', 20]]);
   assert.deepEqual(merged[1]?.spec.road, ['mountain', 'valley']);
-  const many = Array.from({ length: MAX_DRAFTS + 3 }, (_, i) => draft(`d${String(i).padStart(7, '0')}`, i));
+  const many = Array.from({ length: DRAFTS_KEPT + 3 }, (_, i) => draft(`d${String(i).padStart(7, '0')}`, i));
   const kept = mergeDrafts(many, []);
-  assert.equal(kept.length, MAX_DRAFTS);
-  assert.equal(kept[0]?.updated, MAX_DRAFTS + 2, 'the newest are kept');
+  assert.equal(kept.length, DRAFTS_KEPT);
+  assert.equal(kept[0]?.updated, DRAFTS_KEPT + 2, 'the newest are kept');
 });
 
 void test('after a sync the browser keeps what changed while the request was out, and drops what another device deleted', () => {
