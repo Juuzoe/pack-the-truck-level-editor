@@ -3,6 +3,7 @@ import { ITEM_CATALOG } from '../../shared/items';
 import { PEDAL_SECONDS, STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
 import { planClock } from './drive';
+import { firstAnimalTip, peekOnRest } from './animal-tips';
 import { playDraft } from './custom-play';
 import { findDraft, listDrafts, saveDraft, startDraft, syncDrafts } from './drafts';
 import { createRoadMap } from './road-map';
@@ -214,8 +215,11 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       box.onchange = () => {
         draft.animals = box.checked ? [...draft.animals, id] : draft.animals.filter((a) => a !== id);
         render();
+        // The first time an animal with a trick goes on, its card says what the trick is.
+        if (box.checked) firstAnimalTip(id, nameOf(id));
       };
       wrap.append(box, make('span', nameOf(id)));
+      peekOnRest(wrap, id, () => nameOf(id), box);
       riders.append(wrap);
     }
     body.append(section('Passengers', riders));

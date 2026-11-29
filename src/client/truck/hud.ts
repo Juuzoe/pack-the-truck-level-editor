@@ -408,7 +408,16 @@ export function bindNav(handlers: NavHandlers): void {
   bindMenu();
 }
 
-export type InventoryItem = { id: string; name: string; note: string; icon: string; count: () => number; emptyLabel?: string };
+export type InventoryItem = {
+  id: string;
+  name: string;
+  note: string;
+  icon: string;
+  count: () => number;
+  emptyLabel?: string;
+  /** Adds behaviour of its own to the card once it is built, such as an animal's tip. */
+  decorate?: (b: HTMLButtonElement) => void;
+};
 /** `select` marks a card as the active one without picking it (after a tool is put away). */
 export type Inventory = { update: () => void; select: (id: string) => void };
 
@@ -428,6 +437,7 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
       if (it.note) say(`${it.name}. ${it.note}.`);
       b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
+    it.decorate?.(b);
     return { b, it, count: b.querySelector('.count') };
   });
   host.replaceChildren(...rows.map((r) => r.b));

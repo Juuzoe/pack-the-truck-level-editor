@@ -53,6 +53,9 @@ Each pedal is its own tank: sky for Slower and leaf for Faster, draining towards
 ## Your levels
 On the Players tab the player's own things come first, in groups under small ink-soft headings: Your drafts, Your levels, then By other players. Each row of your own is a white sticker for the level itself, with paper icon buttons of the same height beside it: a bin to delete, and on a published level two sheets to edit a copy. Deleting turns the row into a dashed-edged question with a coral Delete button and a white Keep button, and a line under the tabs says what was deleted.
 
+## Animal tips
+Each card is a paper card with a sky-blue picture framed in ink: the animal on plank-brown truck bed, with small cartons where the trick needs them and the red dashed line of the open back when the trick sends something out of it. The picture loops every 3.2 seconds and stands still under reduced motion. Under it come the animal's name and one sentence, then the sun Got it button. Shown again beside the animal, it is the same card without the button.
+
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
 banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless

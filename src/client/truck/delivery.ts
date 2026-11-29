@@ -796,6 +796,8 @@ export function createDelivery(
         noteFor(d),
         'Worth ' + itemBasePoints(d, itemSettings(d.id)) + ' points',
       ]
+        // Some notes end in a full stop of their own; the join gives each one.
+        .map((part) => part.replace(/\.+$/, ''))
         .filter(Boolean)
         .join('. '),
       ...(d.pet ? { pet: d.pet } : {}),

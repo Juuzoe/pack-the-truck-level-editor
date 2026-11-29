@@ -1,6 +1,7 @@
 import type * as Phaser from 'phaser';
 import { called } from '../../shared/levels';
 import { M, bodyAt, clamp, hits, meta, setSensor, type Body, type Pair, type Vec } from './core';
+import { firstAnimalTip, hasAnimalTip, peekOnRest } from './animal-tips';
 import { inventory, say, type Inventory, type InventoryItem } from './hud';
 import { shapeIcon } from './shapes';
 
@@ -46,6 +47,8 @@ const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 /** "Toby the giraffe" or "a small carton". */
 const oneOf = (d: PartDef) => (d.pet ? called(d) : withArticle(d.single));
+/** An animal's card title: "Pip the rabbit", or "Duckling" for one without a name. */
+const tipTitle = (d: PartDef) => (d.pet ? cap(called(d)) : cap(d.single));
 /** "small cartons", "wardrobes", "benches": the plural for the middle of a sentence. */
 function pluralOf(d: PartDef): string {
   const name = d.name.toLowerCase();
@@ -76,6 +79,8 @@ export class Editor {
         note: d.note,
         icon: shapeIcon(d.shape),
         count: () => d.limit - this.count(d.id),
+        // An animal with a trick of its own shows its card again after a second's rest on it.
+        ...(hasAnimalTip(d.shape) ? { decorate: (b: HTMLButtonElement) => peekOnRest(b, d.shape, () => tipTitle(d)) } : {}),
       })), ...(o.tools ?? [])],
       (id) => {
         const tool = o.tools?.find(t => t.id === id);
@@ -85,6 +90,8 @@ export class Editor {
         o.onChooseCargo?.();
         const d = this.def(id);
         if (d) say(`Tap inside the truck to place ${oneOf(d)}.`);
+        // The first time an animal with a trick is picked, its card says what the trick is.
+        if (d) firstAnimalTip(d.shape, tipTitle(d));
       }
     );
   }
