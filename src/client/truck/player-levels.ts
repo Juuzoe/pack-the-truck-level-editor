@@ -9,6 +9,7 @@ import { putTeamLevel, teamLevelsOn } from './team-levels';
 
 export const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" /></svg>';
 const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10" /></svg>';
+const CLIPBOARD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v4H9zM9 6H6v14h12V6h-3M9 12h6M9 16h4" /></svg>';
 const PUBLISH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 14v5h14v-5" /></svg>';
 
 export type PlayerTab = {
@@ -186,6 +187,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
     // The team's tool, while it is on: only a draft that is a whole level can go in the New tab.
     if (teamLevelsOn() && parseCustomSpec(draft.spec).ok) {
       item.append(iconButton(`pub:${key}`, `Put ${title} in the New tab`, PUBLISH, () => toNewTab(draft, title)));
+      item.append(iconButton(`text:${key}`, `Copy ${title} as text`, CLIPBOARD, () => void copyText(draft, title)));
     }
     item.append(remove);
     return item;
@@ -196,6 +198,18 @@ export function showPlayerLevels(tab: PlayerTab): void {
     const level = parseCustomSpec(draft.spec);
     if (!level.ok) return;
     say(putTeamLevel(draft.id, level.spec, title).says);
+  };
+
+  /** The team's tool: copies a draft as text, so it can be added to the game for everyone (tools/add-level.mjs). */
+  const copyText = async (draft: CustomDraft, title: string) => {
+    const level = parseCustomSpec(draft.spec);
+    if (!level.ok) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(level.spec));
+      say(`${title} is copied. You can paste it now.`);
+    } catch {
+      say(`${title} could not be copied, because this browser does not allow it.`);
+    }
   };
 
   const wrecked = (level: CustomSummary): string => (level.plays === 0 ? 'New' : `${level.wrecks} of ${level.plays} wrecked`);

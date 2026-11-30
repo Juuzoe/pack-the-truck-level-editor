@@ -1,3 +1,4 @@
+import { HOUSE_LEVELS } from '../../shared/house-levels.ts';
 import { CUSTOM_LEVEL } from '../../shared/levels.ts';
 import { OBSTACLES, obstacleHeight, obstacleSpeed, type ObstacleKind } from '../../shared/obstacles.ts';
 
@@ -63,6 +64,8 @@ export const ROUTES: readonly RouteProfile[] = [
   { name: 'Zoo bypass', description: 'Bumps to a red light, a high hill, more bumps and a dip.', length: 5000, hills: [[1800, 2800, 90, 0.4], [4100, 4800, -60, 0.5]], ripples: [[500, 1400, 20, 5], [3000, 4000, 26, 8]], slow: [] },
   { name: 'Auction pass', description: 'Two long mountain climbs with a valley between them.', length: 5300, hills: [[500, 2200, 125, 0.42], [2400, 3200, -50, 0.5], [3300, 4700, 105, 0.42]], ripples: [], slow: [] },
   { name: 'Switchback sprint', description: 'Long straights to take fast, then a climb and a run of sharp crests to take slowly, three times over.', length: 8200, hills: [[700, 1500, 105, 0.45], [3300, 4100, 105, 0.42], [5900, 6700, 100, 0.42]], ripples: [[1600, 2500, 38, 4], [4200, 5100, 38, 4], [6800, 7700, 36, 4]], slow: [] },
+  // The levels kept from the level editor.
+  ...HOUSE_LEVELS.map((level) => level.route),
 ];
 /** The road of the player level being played (see shared/custom.ts), set before it opens. */
 let customRoute: RouteProfile | null = null;

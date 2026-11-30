@@ -27,6 +27,7 @@ import {
   calledCap,
   describeJob,
   jobAt,
+  levelsOf,
   passengersOf,
   piecesOf,
   setOf,
@@ -431,6 +432,8 @@ export function createDelivery(
   const routeEnd = routeLength(level) * f;
   /** The set this level is in: the classic deliveries or the new levels. */
   const set = setOf(level);
+  /** The levels of this one's set, in order. */
+  const levels = levelsOf(set);
   const newLevel = set.id === 'new';
   /** "New level" or "Normal level" for a level outside the classic deliveries. */
   /** The player level in the slot, when this delivery is one: a published one or the player's draft. */
@@ -848,7 +851,7 @@ export function createDelivery(
   /** How hard the picture is shaking after a hard landing or a blast, fading step by step. */
   let shake = 0;
   hud.reset();
-  hud.level(level - set.first, set.count, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job));
+  hud.level(levels.indexOf(level), levels.length, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job));
   // A player level has no leaderboard dialog: its place is on the result card.
   hud.showLeaderboardButton(!custom);
   hud.hint(hints.join(' '));
@@ -1946,7 +1949,7 @@ export function createDelivery(
    * crash, Watch the crash plays its worst few seconds again in slow motion.
    */
   function resultActions(): hud.Control[] {
-    const last = level === set.first + set.count - 1;
+    const last = level === levels.at(-1);
     const replay = myReplay;
     const clip = crash && replay ? clipAround(crash.at) : null;
     // A player level has no leaderboard dialog: its place is on the card. A draft that was
@@ -1965,7 +1968,7 @@ export function createDelivery(
       { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
       ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
       // A set of one level has no next one: the button opens the list of levels instead.
-      set.count === 1
+      levels.length === 1
         ? { key: 'next', label: 'More levels', onClick: env.openLevels }
         : { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : set.id === 'maksym' ? 'Back to Maksym’s level 1' : 'Back to delivery 1') : setLabel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)) },
     ];

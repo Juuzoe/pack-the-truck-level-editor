@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clockPoints, clockWorth, pedalsOf, type ClockPlan } from '../../shared/clock.ts';
-import { JOBS, type Job } from '../../shared/levels.ts';
+import { BUILT_IN_COUNT, JOBS, type Job } from '../../shared/levels.ts';
 import { createDrive, planClock, type Light, type StopState } from './drive.ts';
 import { ROUTES, type RouteProfile, type Throttle } from './road.ts';
 
@@ -15,7 +15,8 @@ function driveOn(job: Job, route: RouteProfile, pedals = pedalsOf(job)) {
 }
 
 void test('every level has seconds of both pedals, and an earliest time before its cruising time', () => {
-  JOBS.forEach((job, level) => {
+  // A level from the editor has the seconds its author chose, which can be none.
+  JOBS.slice(0, BUILT_IN_COUNT).forEach((job, level) => {
     const { faster, slower } = pedalsOf(job);
     assert.ok(faster >= 3 && slower >= 3, job.name);
     const plan = planClock(job, ROUTES[level]!);

@@ -2,7 +2,7 @@ import { itemBasePoints } from './items.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isLeaderboard } from './api.ts';
-import { CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
+import { BUILT_IN_COUNT, CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { clockWorth } from './clock.ts';
 import { bestPoints, maxPoints, parseResult, piecePoints, pointsFromRankScore, rankScore } from './score.ts';
@@ -18,11 +18,16 @@ void test('level indexes wrap in both directions', () => {
 void test('the arrows go round the classic deliveries and the new levels separately', () => {
   assert.equal(stepLevel(CLASSIC_COUNT - 1, 1), 0);
   assert.equal(stepLevel(0, -1), CLASSIC_COUNT - 1);
-  assert.equal(stepLevel(CLASSIC_COUNT + 9, 1), CLASSIC_COUNT);
-  assert.equal(stepLevel(CLASSIC_COUNT, -1), CLASSIC_COUNT + 9);
+  // After the ten new levels come the ones kept from the level editor, then the first again.
+  const afterTen = JOBS.length > BUILT_IN_COUNT ? BUILT_IN_COUNT : CLASSIC_COUNT;
+  const lastNew = JOBS.length > BUILT_IN_COUNT ? JOBS.length - 1 : CLASSIC_COUNT + 9;
+  assert.equal(stepLevel(CLASSIC_COUNT + 9, 1), afterTen);
+  assert.equal(stepLevel(lastNew, 1), CLASSIC_COUNT);
+  assert.equal(stepLevel(CLASSIC_COUNT, -1), lastNew);
   assert.equal(setOf(CLASSIC_COUNT).id, 'new');
   assert.equal(setOf(CLASSIC_COUNT + 10).id, 'normal');
-  assert.equal(setOf(JOBS.length - 1).id, 'maksym');
+  assert.equal(setOf(BUILT_IN_COUNT - 1).id, 'maksym');
+  for (let level = BUILT_IN_COUNT; level < JOBS.length; level++) assert.equal(setOf(level).id, 'new');
   assert.equal(setOf(CLASSIC_COUNT - 1).id, 'classic');
   assert.deepEqual(LEVEL_SETS.map((s) => [s.id, s.first, s.count]), [['classic', 0, 23], ['new', 23, 10], ['normal', 33, 1], ['maksym', 34, 6]]);
   // A set of one level leads back to itself.
@@ -59,7 +64,7 @@ void test('special missions name a piece the job really carries', () => {
     if (kind === 'arrive') assert.ok((job.mission?.count ?? 0) >= 1, job.name);
   }
   // Every new level asks for something of its own.
-  assert.ok(ORIGINAL_JOBS.slice(CLASSIC_COUNT).every((job) => job.mission));
+  assert.ok(ORIGINAL_JOBS.slice(CLASSIC_COUNT, BUILT_IN_COUNT).every((job) => job.mission));
 });
 
 void test('pieces left behind or carried past a stop count only where a delivery has them', () => {

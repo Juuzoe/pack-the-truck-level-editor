@@ -1,3 +1,4 @@
+import { HOUSE_LEVELS } from './house-levels.ts';
 import { TEAM_BALANCE, type LevelBalance } from './team-balance.ts';
 
 export type CargoDef = {
@@ -79,6 +80,11 @@ export type Job = {
   slower?: number;
   /** The first sentence on the packing screen, in place of the usual one. */
   brief?: string;
+  /**
+   * A level that started as a draft in the level editor. It keeps the bonus piece and the bed
+   * fixtures its draft had, in place of the ones its number would give it.
+   */
+  fromDraft?: boolean;
   cargo: CargoDef[];
 };
 
@@ -783,10 +789,16 @@ const PEDALS: readonly (readonly [faster: number, slower: number])[] = [
   [8, 27], // Melting point needs Slower over all three runs of crests
 ];
 
-export const ORIGINAL_JOBS: readonly Job[] = BASE_JOBS.map((job, level) => {
-  const [faster, slower] = PEDALS[level] ?? [0, 0];
-  return { ...job, faster, slower };
-});
+/** The levels written by hand. The ones kept from the level editor are numbered after them. */
+export const BUILT_IN_COUNT = BASE_JOBS.length;
+
+export const ORIGINAL_JOBS: readonly Job[] = [
+  ...BASE_JOBS.map((job, level) => {
+    const [faster, slower] = PEDALS[level] ?? [0, 0];
+    return { ...job, faster, slower };
+  }),
+  ...HOUSE_LEVELS.map((level) => level.job),
+];
 
 /**
  * The classic deliveries: the daily rotation and the first set in the game. After them come
@@ -795,7 +807,8 @@ export const ORIGINAL_JOBS: readonly Job[] = BASE_JOBS.map((job, level) => {
 export const CLASSIC_COUNT = 23;
 const NEW_COUNT = 10;
 const NORMAL_COUNT = 1;
-export type LevelSet = { id: 'classic' | 'new' | 'normal' | 'maksym' | 'player'; first: number; count: number };
+/** `more` is the levels added to a set later. Their numbers come after every other level's, so none of those move. */
+export type LevelSet = { id: 'classic' | 'new' | 'normal' | 'maksym' | 'player'; first: number; count: number; more?: { first: number; count: number } };
 /**
  * The level number of the player level being played: a delivery a player built (see custom.ts),
  * which is not in the list of levels. The game puts its job here with `setCustomJob` first.
@@ -808,11 +821,14 @@ export function setCustomJob(job: Job | null): void {
 }
 export const LEVEL_SETS: readonly LevelSet[] = [
   { id: 'classic', first: 0, count: CLASSIC_COUNT },
-  { id: 'new', first: CLASSIC_COUNT, count: NEW_COUNT },
+  { id: 'new', first: CLASSIC_COUNT, count: NEW_COUNT, more: { first: BUILT_IN_COUNT, count: HOUSE_LEVELS.length } },
   { id: 'normal', first: CLASSIC_COUNT + NEW_COUNT, count: NORMAL_COUNT },
-  { id: 'maksym', first: CLASSIC_COUNT + NEW_COUNT + NORMAL_COUNT, count: ORIGINAL_JOBS.length - CLASSIC_COUNT - NEW_COUNT - NORMAL_COUNT },
+  { id: 'maksym', first: CLASSIC_COUNT + NEW_COUNT + NORMAL_COUNT, count: BUILT_IN_COUNT - CLASSIC_COUNT - NEW_COUNT - NORMAL_COUNT },
 ];
 
+const run = (first: number, count: number): number[] => Array.from({ length: count }, (_, i) => first + i);
+/** The numbers of a set's levels, in the order they are played. */
+export const levelsOf = (set: LevelSet): number[] => [...run(set.first, set.count), ...(set.more ? run(set.more.first, set.more.count) : [])];
 
 const jobNumbers = new WeakMap<Job, number>();
 let previewLevels: Record<string, LevelBalance> = {};
@@ -871,14 +887,14 @@ export function levelIndex(index: number): number {
 export const setOf = (level: number): LevelSet => {
   if (level === CUSTOM_LEVEL) return PLAYER_SET;
   const at = levelIndex(level);
-  return LEVEL_SETS.find((s) => at >= s.first && at < s.first + s.count) ?? LEVEL_SETS[0]!;
+  return LEVEL_SETS.find((s) => levelsOf(s).includes(at)) ?? LEVEL_SETS[0]!;
 };
 
 /** The level `by` steps on from `level` in its own set, so the last new level leads to the first. */
 export function stepLevel(level: number, by: number): number {
-  const set = setOf(level);
-  const i = levelIndex(level) - set.first + by;
-  return set.first + (((i % set.count) + set.count) % set.count);
+  const levels = levelsOf(setOf(level));
+  const i = levels.indexOf(levelIndex(level)) + by;
+  return levels[((i % levels.length) + levels.length) % levels.length]!;
 }
 
 export function jobAt(index: number): Job {
@@ -920,7 +936,7 @@ export const BONUS_CARGO: readonly [string, string, number, number][] = [
 export function bonusOf(job: Job = JOBS[0]!): CargoDef {
   if (job.glue) return { id: 'bonus_glue', shape: 'glue', name: 'Bonus glue', single: 'glue', limit: 1, scale: 1, mass: 0, bonus: true };
   const occupied = new Set([...job.cargo, ...passengersOf(job)].map(d => d.shape));
-  const index = jobNumbers.get(job) ?? Math.max(0, JOBS.indexOf(job), ORIGINAL_JOBS.indexOf(job));
+  const index = job.fromDraft ? 0 : (jobNumbers.get(job) ?? Math.max(0, JOBS.indexOf(job), ORIGINAL_JOBS.indexOf(job)));
   const candidates = [...BONUS_CARGO.slice(index % BONUS_CARGO.length), ...BONUS_CARGO.slice(0, index % BONUS_CARGO.length)];
   const choice = candidates.find(([shape]) => !occupied.has(shape)) ?? BONUS_CARGO[0]!;
   const [shape, label, scale, mass] = choice;

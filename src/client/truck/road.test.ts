@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { customLevel, type CustomSpec } from '../../shared/custom.ts';
-import { CUSTOM_LEVEL, JOBS, LEVEL_SETS, ORIGINAL_JOBS } from '../../shared/levels.ts';
+import { BUILT_IN_COUNT, CUSTOM_LEVEL, JOBS, LEVEL_SETS, ORIGINAL_JOBS } from '../../shared/levels.ts';
 import { OBSTACLE_KINDS } from '../../shared/obstacles.ts';
 import { PACE, PACE_STEP, ROUTES, ROUTE, createRoad, nextPace, overheadsOf, routeHeight, routeLength, setCustomRoute, speedAt, throttleSide } from './road.ts';
 
@@ -10,7 +10,7 @@ void test('every delivery has a distinct road and a flat loading and finish area
   const profiles = new Set<string>();
   for (let level = 0; level < JOBS.length; level++) {
     const end = routeLength(level);
-    profiles.add(JSON.stringify(Array.from({ length: 301 }, (_, i) => routeHeight(level, (i * end) / 300))));
+    if (level < BUILT_IN_COUNT) profiles.add(JSON.stringify(Array.from({ length: 301 }, (_, i) => routeHeight(level, (i * end) / 300))));
     for (const x of [-600, 0, 400, end, end + 400]) assert.equal(routeHeight(level, x), 0);
     // The truck stands still at each stop on the way, so the road under all of it is flat.
     const job = JOBS[level];
@@ -18,7 +18,7 @@ void test('every delivery has a distinct road and a flat loading and finish area
       for (let x = stop.at - (job?.w ?? 0) - 150; x <= stop.at + 100; x += 10) assert.equal(routeHeight(level, x), 0, `${job?.name} at ${x}`);
     }
   }
-  assert.equal(profiles.size, JOBS.length);
+  assert.equal(profiles.size, BUILT_IN_COUNT);
   assert.ok(Array.from({ length: ROUTE }, (_, x) => Math.abs(routeHeight(0, x))).every(h => h <= 4));
 });
 
@@ -76,7 +76,7 @@ void test('a player road with every obstacle stays drivable, and its speed never
 });
 
 void test('glue is a limited supply on selected deliveries only', () => {
-  assert.deepEqual(ORIGINAL_JOBS.flatMap((job, i) => job.glue ? [i + 1] : []), [4, 6, 11, 14, 17, 20, 27, 32, 34]);
+  assert.deepEqual(ORIGINAL_JOBS.slice(0, BUILT_IN_COUNT).flatMap((job, i) => job.glue ? [i + 1] : []), [4, 6, 11, 14, 17, 20, 27, 32, 34]);
   assert.ok(ORIGINAL_JOBS.filter(job => job.glue).every(job => job.glue! > 0 && job.glue! <= 3));
   assert.equal(ORIGINAL_JOBS[0]!.glue, undefined);
 });
@@ -86,7 +86,7 @@ const maksymLevels = Array.from({ length: maksym.count }, (_, i) => maksym.first
 
 void test("Maksym's six levels come last, each with a road and a bed of its own", () => {
   assert.equal(maksym.count, 6);
-  assert.equal(maksym.first + maksym.count, ORIGINAL_JOBS.length);
+  assert.equal(maksym.first + maksym.count, BUILT_IN_COUNT);
   assert.equal(ROUTES.length, ORIGINAL_JOBS.length);
   const beds = new Set<string>();
   for (const level of maksymLevels) {

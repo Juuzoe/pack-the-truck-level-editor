@@ -1,5 +1,5 @@
 import type * as Phaser from 'phaser';
-import { animalsOf, calledCap, type FixtureKind, type Job } from '../../shared/levels';
+import { CUSTOM_LEVEL, animalsOf, calledCap, type FixtureKind, type Job } from '../../shared/levels';
 import { M, meta, type Body, type BodyOptions } from './core';
 
 export type Bed = { f: number; cw: number; ch: number; ox: number; oy: number; left: number; right: number };
@@ -70,7 +70,8 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
     for (const { kind, x, y, w, h, angle = 0 } of job.layout) fixture(kind, left + x * f, oy - y * f, w * f, h * f, angle);
     hints.push(...new Set(job.layout.map((p) => (p.kind === 'grip' && animals.length ? 'The green mat grips cargo and calms an animal standing on it.' : LAYOUT_HINTS[p.kind]))));
   } else {
-    const profile = level % 8;
+    // A level from the editor keeps the bed its draft was tested on.
+    const profile = (job.fromDraft ? CUSTOM_LEVEL : level) % 8;
     // The first delivery is the gentle one: its mat lies by the open back, where a first stack
     // tends to slide out, and stops just short of the wheel arch.
     const gentle = level === 0;

@@ -1,6 +1,6 @@
 import { dailyLevel, dayOf } from '../../shared/daily';
 import { customPieces, customTitle } from '../../shared/custom';
-import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, setOf, type LevelSet } from '../../shared/levels';
+import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, levelsOf, setOf, type LevelSet } from '../../shared/levels';
 import { playDraft } from './custom-play';
 import { TRASH, showPlayerLevels } from './player-levels';
 import { localBest } from './storage';
@@ -157,8 +157,7 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
     if (!set) return null;
     let playing: HTMLButtonElement | null = null;
     const rows: HTMLLIElement[] = [];
-    for (let i = 0; i < set.count; i++) {
-      const level = set.first + i;
+    for (const [i, level] of levelsOf(set).entries()) {
       const job = jobAt(level);
       const best = localBest(level);
       const item = document.createElement('li');
