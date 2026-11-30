@@ -1,11 +1,11 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
-import { MAX_DRAFTS, TEAM_LEVELS_IN_NEW, customPieces, customTitle, parseCustomSpec, type CustomDraft } from '../../shared/custom';
+import { MAX_DRAFTS, customPieces, customTitle, parseCustomSpec, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
 import { deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels } from './api';
 import { openCustomEditor } from './custom-editor';
 import { playPublished } from './custom-play';
 import { canStartDraft, deleteDraft, listDrafts, startDraft, syncDrafts } from './drafts';
-import { putTeamLevel } from './team-levels';
+import { putTeamLevel, teamLevelsOn } from './team-levels';
 
 export const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" /></svg>';
 const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10" /></svg>';
@@ -44,6 +44,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
   let mine: { levels: CustomSummary[]; site: 'web' | undefined } | null = null;
   let others: { levels: CustomSummary[]; site: 'web' | undefined } | null = null;
   let othersStatus = 'Loading the levels from players…';
+  /** A copy with no server has no other players, so it has no list of their levels either. */
+  let noServer = false;
   let syncNote = '';
   /** The row asking whether to delete it: `draft:<id>` or `level:<id>`. */
   let confirming: string | null = null;
@@ -182,7 +184,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
     const item = make('li', '', 'own-level');
     item.append(open);
     // The team's tool, while it is on: only a draft that is a whole level can go in the New tab.
-    if (TEAM_LEVELS_IN_NEW && parseCustomSpec(draft.spec).ok) {
+    if (teamLevelsOn() && parseCustomSpec(draft.spec).ok) {
       item.append(iconButton(`pub:${key}`, `Put ${title} in the New tab`, PUBLISH, () => toNewTab(draft, title)));
     }
     item.append(remove);
@@ -193,8 +195,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
   const toNewTab = (draft: CustomDraft, title: string) => {
     const level = parseCustomSpec(draft.spec);
     if (!level.ok) return;
-    putTeamLevel(draft.id, level.spec);
-    say(`${title} is in the New tab, on this device.`);
+    say(putTeamLevel(draft.id, level.spec, title).says);
   };
 
   const wrecked = (level: CustomSummary): string => (level.plays === 0 ? 'New' : `${level.wrecks} of ${level.plays} wrecked`);
@@ -269,8 +270,10 @@ export function showPlayerLevels(tab: PlayerTab): void {
     if (mine?.levels.length) rows.push(group('Your levels'), ...mine.levels.map(mineRow));
     const yours = new Set(mine?.levels.map((l) => l.id) ?? []);
     const theirs = others?.levels.filter((l) => !yours.has(l.id)) ?? [];
-    rows.push(group('By other players'));
-    if (others && theirs.length) rows.push(...theirs.map((l) => otherRow(l, others?.site)));
+    if (!noServer) rows.push(group('By other players'));
+    if (noServer) {
+      // Nothing to list.
+    } else if (others && theirs.length) rows.push(...theirs.map((l) => otherRow(l, others?.site)));
     else rows.push(status(others ? (others.levels.length ? 'No other player has published a level yet.' : 'Nobody has published a level yet. Yours can be the first.') : othersStatus));
     list.replaceChildren(...rows);
     if (focused) (list.querySelector<HTMLElement>(`[data-at="${focused}"]`) ?? list.querySelector('button'))?.focus({ preventScroll: true });
@@ -292,7 +295,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
   void fetchCustomList().then((outcome) => {
     if (!tab.stillHere()) return;
     if (outcome.ok) others = outcome.value;
-    else othersStatus = outcome.kind === 'unavailable' ? 'Levels from players need the leaderboard server, which is not here. You can still build a level and drive it.' : outcome.message;
+    else if (outcome.kind === 'unavailable') noServer = true;
+    else othersStatus = outcome.message;
     render();
   });
 }

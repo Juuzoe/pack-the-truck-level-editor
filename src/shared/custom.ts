@@ -196,7 +196,8 @@ export const DRAFTS_KEPT = 12;
 /**
  * A tool for the team while levels are being made, not a feature for players: each draft that
  * is a whole level gets a button that puts it in the New tab of the levels, in this browser
- * only, with no server and no test drive. Set this to false before release.
+ * only, with no server and no test drive. It is never on in the Reddit post (see
+ * `teamLevelsOn`). Set this to false to take it off the website as well.
  */
 export const TEAM_LEVELS_IN_NEW = true;
 

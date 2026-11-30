@@ -1,10 +1,10 @@
 import { dailyLevel, dayOf } from '../../shared/daily';
-import { TEAM_LEVELS_IN_NEW, customPieces, customTitle } from '../../shared/custom';
+import { customPieces, customTitle } from '../../shared/custom';
 import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, setOf, type LevelSet } from '../../shared/levels';
 import { playDraft } from './custom-play';
 import { TRASH, showPlayerLevels } from './player-levels';
 import { localBest } from './storage';
-import { listTeamLevels, removeTeamLevel } from './team-levels';
+import { listTeamLevels, removeTeamLevel, teamLevelsOn } from './team-levels';
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
@@ -96,7 +96,7 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
   };
 
   /**
-   * The team's levels from their drafts, after the New tab's own (TEAM_LEVELS_IN_NEW). Each plays
+   * The team's levels from their drafts, after the New tab's own (`teamLevelsOn`). Each plays
    * like a test drive of its draft, and can be taken out of the tab again.
    */
   const teamRows = (): HTMLLIElement[] =>
@@ -190,7 +190,7 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
       item.append(pick);
       rows.push(item);
     }
-    if (id === 'new' && TEAM_LEVELS_IN_NEW) rows.push(...teamRows());
+    if (id === 'new' && teamLevelsOn()) rows.push(...teamRows());
     list.replaceChildren(...rows);
     return playing;
   };

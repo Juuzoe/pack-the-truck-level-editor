@@ -53,6 +53,7 @@ import {
 import { provesLevel, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished } from './custom-play';
+import { putTeamLevel, teamLevelsOn } from './team-levels';
 import { currentPaint, openGarage, recordGarageRun } from './garage';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
@@ -452,6 +453,8 @@ export function createDelivery(
   let playerRun: { run: CustomRun; proven: boolean } | null = null;
   /** The player level's id on the server: null for a draft, until it is published from the result card. */
   let customId = custom?.id ?? null;
+  /** Set once the team's tool has put this draft in the New tab (see publish). */
+  let inNewTab = false;
   /** On a delivery with more cargo than fits, any load can set off; what stays behind scores nothing. */
   const choosing = !!job.par;
   /** Required pieces on board as the drive began. */
@@ -1952,7 +1955,7 @@ export function createDelivery(
       return [
         { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
         ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
-        ...(!customId && playerRun?.proven && !customRun ? [{ key: 'publish', label: 'Publish this level', primary: true, onClick: () => void publish() }] : []),
+        ...(!customId && !inNewTab && playerRun?.proven && !customRun ? [{ key: 'publish', label: 'Publish this level', primary: true, onClick: () => void publish() }] : []),
         ...(!customId ? [{ key: 'edit', label: 'Edit this level', onClick: env.openEditor }] : []),
         { key: 'next', label: 'More levels', onClick: env.openLevels },
       ];
@@ -2028,7 +2031,13 @@ export function createDelivery(
     publishing = false;
     if (disposed) return;
     if (!outcome.ok) {
-      hud.updateResult({ note: sorry(outcome) });
+      // The team's tool: with no server to publish to, the draft goes in the New tab instead.
+      const put = outcome.kind === 'unavailable' && custom.draft && teamLevelsOn() ? putTeamLevel(custom.draft, custom.spec, custom.title) : null;
+      if (put?.ok) {
+        inNewTab = true;
+        hud.resultActions(resultActions());
+      }
+      hud.updateResult({ note: put?.says ?? sorry(outcome) });
       return;
     }
     customId = outcome.value;
