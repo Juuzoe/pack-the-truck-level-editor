@@ -51,11 +51,12 @@ import {
   heftOf,
   updateCargoBrains,
 } from './animals';
-import { provesLevel, type CustomRun } from '../../shared/custom';
+import { balanceHints, balancedSettings, provesLevel, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished } from './custom-play';
+import { saveProof } from './drafts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
-import { currentPaint, openGarage, recordGarageRun } from './garage';
+import { currentOutfit, currentPaint, openGarage, recordGarageRun, rerollAnimalLooks } from './garage';
 import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import { climbing, createClimbStrain, shudderVelocity } from './climb';
@@ -368,6 +369,8 @@ export function createDelivery(
 ): Delivery {
   const { world, W, H, visible: view, state: st, level } = env;
   const job = jobAt(level);
+  // Each new attempt dresses the animals afresh; a resize mid-packing keeps their looks.
+  if (!quiet) rerollAnimalLooks();
   const gravity = world.localWorld.gravity;
   const bed = bedFor(W, H, level);
   const { f, cw, ch, ox, oy, left, right } = bed;
@@ -444,7 +447,9 @@ export function createDelivery(
       ? custom.by
         ? `Player level by ${custom.by}`
         : 'Your player level'
-      : 'Your level, not published yet'
+      : custom.of
+        ? 'Changes to your level, not published yet'
+        : 'Your level, not published yet'
     : set.id === 'new'
       ? 'New level'
       : set.id === 'normal'
@@ -466,17 +471,18 @@ export function createDelivery(
   const cabFront = right + 110 * f - ox;
   /**
    * The truck and the room above its bed: from the open back's label to the front bumper, so the
-   * whole truck shows, and from above the load limit (or the cab, on a low bed) down to the road
-   * under the wheels. Room enough to lift a piece by keyboard (40 above the bed) stays in view.
+   * whole truck shows, and from above the top of the bed (or the cab, on a low bed) down to the
+   * road under the wheels. Room enough to lift a piece by keyboard (40 above the bed) stays in
+   * view, and an open truck, which has no height limit, gets room for a stack well over its sides.
    */
   const frame: Bounds = {
     x0: Math.min(left - 18 * f, left - 4 * f - 8 - labelSize) - 10,
-    y0: Math.min(oy - 69 * f, oy - ch - (job.roof ? 0 : 3 * f + 8 + labelSize)) - Math.max(44, 24 * f),
+    y0: Math.min(oy - 69 * f, oy - ch - (job.roof ? 0 : 3 * f + 8 + labelSize + 70 * f)) - Math.max(44, 24 * f),
     x1: right + 120 * f,
     y1: oy + 92 * f,
   };
 
-  const { walls, features, hints } = buildTruck(world, job, level, bed);
+  const { walls, features, hints, guard } = buildTruck(world, job, level, bed);
   const road = createRoad({ level, f, ox, left, right, cw });
   let pose = road.roadPose(0);
   /** Where the truck rides on flat road: the floor is this far above the road (it is negative). */
@@ -495,8 +501,10 @@ export function createDelivery(
   const passengers = passengersOf(job);
   const total = totalPieces(job);
   const pieceDefs = piecesOf(job);
+  /** A piece's settings on this delivery: the game's, with a player level's own balance on top. */
+  const settingsOf = (id: string) => balancedSettings(itemSettings(id), job, id);
   const settingsFor = (b: Body) =>
-    meta(b).tuning ?? itemSettings(meta(b).kind ?? 'carton');
+    meta(b).tuning ?? settingsOf(meta(b).kind ?? 'carton');
   /** What a piece is made of: its cushioning, how much it carries and its debris. */
   const materialFor = (b: Body) => materialOf(meta(b).kind, meta(b).shape);
   /**
@@ -542,11 +550,11 @@ export function createDelivery(
   const requiredMaximum = pieceDefs
     .filter((d) => !d.bonus)
     .reduce(
-      (sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)),
+      (sum, d) => sum + d.limit * itemBasePoints(d, settingsOf(d.id)),
       0
     );
   const maximum = pieceDefs.reduce(
-    (sum, d) => sum + d.limit * itemBasePoints(d, itemSettings(d.id)),
+    (sum, d) => sum + d.limit * itemBasePoints(d, settingsOf(d.id)),
     0
   );
   const customRun = customItems();
@@ -784,7 +792,9 @@ export function createDelivery(
         ? `Pieces for ${stops[0].name} go in the blue strip.`
         : choosing
         ? 'Not everything fits. Choose what to take.'
-        : 'Pack everything inside the dashed lines.');
+        : job.roof
+          ? 'Pack everything in under the roof.'
+          : 'Pack everything between the open back and the cab. Stack as high as you dare.');
   const replayGrip = () => ({
     pieces: ed.bodies.flatMap((b, i) => (meta(b).gripCoated ? [i] : [])),
     floor: floorGel.map((x) => (x - left) / f),
@@ -800,7 +810,7 @@ export function createDelivery(
       note: [
         stopIndexOf(d.id) < 0 ? '' : stops.length > 1 ? `Stop ${stopIndexOf(d.id) + 1}, ${stops[stopIndexOf(d.id)]?.name ?? ''}` : `For ${stops[0]?.name ?? ''}`,
         noteFor(d),
-        'Worth ' + itemBasePoints(d, itemSettings(d.id)) + ' points',
+        'Worth ' + itemBasePoints(d, settingsOf(d.id)) + ' points',
       ]
         // Some notes end in a full stop of their own; the join gives each one.
         .map((part) => part.replace(/\.+$/, ''))
@@ -809,7 +819,7 @@ export function createDelivery(
       ...(d.pet ? { pet: d.pet } : {}),
       ...(d.bonus ? { optional: true } : {}),
       make(x, y) {
-        const tuning = itemSettings(d.id);
+        const tuning = settingsOf(d.id);
         const b = makeShape(d.shape, x, y, d.scale * f * tuning.size);
         const m = meta(b);
         m.shape = d.shape;
@@ -854,6 +864,7 @@ export function createDelivery(
   hud.level(levels.indexOf(level), levels.length, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job));
   // A player level has no leaderboard dialog: its place is on the result card.
   hud.showLeaderboardButton(!custom);
+  if (custom) hints.push(...balanceHints(custom.spec));
   hud.hint(hints.join(' '));
 
   const ed = new Editor({
@@ -877,9 +888,11 @@ export function createDelivery(
       coachPicked();
       update();
     },
-    bounds: [left + 8 * f, oy - ch + 4 * f, right - 8 * f, oy - 4 * f],
+    // On an open truck a piece can go in anywhere up to the top of the picture.
+    bounds: [left + 8 * f, job.roof ? oy - ch + 4 * f : frame.y0 + 8, right - 8 * f, oy - 4 * f],
     dropPoint: { x: ox, y: oy - ch * 0.7 },
-    obstacles: walls,
+    maxRight: right,
+    obstacles: guard ? [...walls, guard] : walls,
     isPlanning: () => st.phase === 'plan' && !watching,
     pointerDown: () => st.pointerDown,
     pairs: env.pairs,
@@ -1291,12 +1304,15 @@ export function createDelivery(
     hud.say((target ? ed.calledCap(target) : 'The truck floor') + ' is coated with glue. ' + remaining);
   }
 
-  /** Whether a piece is resting inside the bed, not hanging out the back, and under the load limit. */
+  /**
+   * Whether a piece is resting inside the bed, not hanging out the back. An open truck can be
+   * stacked as high as the player likes; on a covered one a piece must be under the roof.
+   */
   const settledIn = (b: Body) =>
     b.bounds.max.y <= oy + 4 * f &&
     b.bounds.min.x >= left - 3 * f &&
     b.bounds.max.x <= right + 3 * f &&
-    b.bounds.min.y >= oy - ch - 3 * f;
+    !(job.roof && b.position.y < oy - ch - 2 * f);
   /** Whether a piece has dropped off the truck while packing; it then goes back to the cargo list. */
   const fellOff = (b: Body) =>
     b.bounds.min.y > oy + 35 * f ||
@@ -1343,7 +1359,7 @@ export function createDelivery(
     const playerLoad = tryFill ? save() : [];
     const inTruck = new Map<string, number>();
     for (const b of ed.bodies) inTruck.set(meta(b).kind ?? '', (inTruck.get(meta(b).kind ?? '') ?? 0) + 1);
-    const sized = (d: CargoDef) => ({ ...d, scale: d.scale * itemSettings(d.id).size });
+    const sized = (d: CargoDef) => ({ ...d, scale: d.scale * settingsOf(d.id).size });
     /** What to pack: everything, or only what the player hasn't placed yet. */
     const inputFor = (fill: boolean) => {
       const rest = (list: CargoDef[]) =>
@@ -1380,8 +1396,8 @@ export function createDelivery(
     };
     /**
      * How good the load in the truck is. Required pieces the delivery can start with count
-     * most: on board (one that falls off goes back to the cargo list) and under the load
-     * limit. Then the ones fully settled.
+     * most: on board (one that falls off goes back to the cargo list). Then the ones fully
+     * settled.
      */
     // A piece for the stop only counts as packed within the workers' reach there.
     const reachable = (b: Body) => {
@@ -1395,7 +1411,7 @@ export function createDelivery(
         return { value, done: false };
       }
       const settled = ed.bodies.filter((b) => required(b) && settledIn(b) && reachable(b)).length;
-      const aboard = ed.bodies.filter((b) => required(b) && !fellOff(b) && b.bounds.min.y >= oy - ch - 3 * f).length;
+      const aboard = ed.bodies.filter((b) => required(b) && !fellOff(b)).length;
       return { value: aboard * 100 + settled, done: settled === total };
     };
     /**
@@ -1472,8 +1488,8 @@ export function createDelivery(
       settle(90);
       if (rate().value < best.value) putBack();
     }
-    // An optional bonus that didn't settle inside the bed (perched above the load limit, say)
-    // would stop the delivery from starting: it goes back to the cargo list instead.
+    // An optional bonus that didn't settle inside the bed (hanging out the back, say) goes
+    // back to the cargo list instead.
     // Where not everything fits, so does any piece that didn't settle: it stays at the warehouse.
     const loose = ed.bodies.filter((b) => (!required(b) || choosing) && !settledIn(b));
     for (const b of loose) ed.returnItem(b);
@@ -1506,10 +1522,6 @@ export function createDelivery(
     }
     if (missing > 0 && !choosing) {
       hud.say(missing === 1 ? 'One piece is still to load. Place it or use Auto-pack.' : `${missing} pieces are still to load. Place them or use Auto-pack.`);
-      return;
-    }
-    if (ed.bodies.some((b) => b.bounds.min.y < oy - ch - 3 * f)) {
-      hud.say('Something sticks up above the dashed line. Lower it before you drive.');
       return;
     }
     // Every drive starts from a rebuilt load: the pieces go to their saved spots, at rest,
@@ -1776,7 +1788,7 @@ export function createDelivery(
         : '';
     const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + stayedLine + bonusLine;
     // One short tip for what went wrong. The fragile advice only where the job carries something fragile.
-    const hasFragile = job.cargo.some((d) => itemSettings(d.id).fragile);
+    const hasFragile = job.cargo.some((d) => settingsOf(d.id).fragile);
     const tip = perfect
       ? ''
       : pastStop
@@ -1823,6 +1835,8 @@ export function createDelivery(
     if (custom) {
       const run: CustomRun = { delivered: delivered.length, broken, lost, missed, points, mission: !mission || missionDone, ...(time ? { time } : {}) };
       playerRun = { run, proven: provesLevel(run, job) };
+      // Remembered with the draft, so it can be published from the list of drafts later.
+      if (custom.draft && playerRun.proven && !customRun) saveProof(custom.draft, custom.spec, run);
     }
     // Say how far off the next star is, counted without the bonus as the stars are.
     // What was lost and broken is listed under the photos.
@@ -1845,7 +1859,7 @@ export function createDelivery(
           unloaded: unloaded.filter(required).length,
           bestStreak: streak,
         });
-    const unlockLine = unlocked.map((r) => (r.kind === 'paint' ? `New paint for your truck: ${r.name}.` : `New outfit for the animals: ${r.name}.`)).join(' ');
+    const unlockLine = unlocked.map((r) => (r.kind === 'paint' ? `New paint for your truck: ${r.name}.` : `New outfit for the driver: ${r.name}.`)).join(' ');
     if (unlockLine) hud.say(`${title}. ${unlockLine} Pick ${unlocked.length === 1 ? 'it' : 'them'} in the Garage.`);
     const show = () => {
       if (disposed) return;
@@ -1958,7 +1972,7 @@ export function createDelivery(
       return [
         { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
         ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
-        ...(!customId && !inNewTab && playerRun?.proven && !customRun ? [{ key: 'publish', label: 'Publish this level', primary: true, onClick: () => void publish() }] : []),
+        ...(!customId && !inNewTab && playerRun?.proven && !customRun ? [{ key: 'publish', label: custom.of ? 'Publish changes' : 'Publish this level', primary: true, onClick: () => void publish() }] : []),
         ...(!customId ? [{ key: 'edit', label: 'Edit this level', onClick: env.openEditor }] : []),
         { key: 'next', label: 'More levels', onClick: env.openLevels },
       ];
@@ -2005,7 +2019,9 @@ export function createDelivery(
     if (!customId) {
       hud.updateResult({
         note: done.proven
-          ? 'This run shows your level can be done, so you can publish it.'
+          ? customRun
+            ? 'Reset the item settings under Items and levels to publish your level. Use Balance in the level editor instead.'
+            : 'This run shows your level can be done, so you can publish it here or from your drafts.'
           : 'To publish your level, finish it with two stars and its mission complete.',
       });
       return;
@@ -2030,7 +2046,8 @@ export function createDelivery(
     if (!custom || customId || !done?.proven || publishing) return;
     publishing = true;
     hud.updateResult({ note: 'Publishing your level…' });
-    const outcome = await withName(() => publishCustom(custom.spec, done.run));
+    const changes = !!custom.of;
+    const outcome = await withName(() => publishCustom(custom.spec, done.run, custom.of ?? undefined));
     publishing = false;
     if (disposed) return;
     if (!outcome.ok) {
@@ -2047,7 +2064,11 @@ export function createDelivery(
     markPublished(outcome.value);
     // Publish and Edit have done their work: the card keeps Try again and More levels.
     hud.resultActions(resultActions());
-    hud.updateResult({ note: 'Your level is published. You and other players will find it under Levels, on the Players tab.' });
+    hud.updateResult({
+      note: changes
+        ? 'Your changes are published. They replaced the level on the Players tab, and its board starts again.'
+        : 'Your level is published. You and other players will find it under Levels, on the Players tab.',
+    });
   }
 
   /** This run's id. A delivery is one run: Try again and Next delivery build a new one. */
@@ -3289,7 +3310,8 @@ export function createDelivery(
       road,
       travel,
       !!light && light.state !== 'green' && st.phase === 'run',
-      currentPaint()
+      currentPaint(),
+      currentOutfit()
     );
     for (const b of walls) illustratedTruckSurface(P, b, f);
     for (const p of features) illustratedTruckSurface(P, p, f);
@@ -3419,10 +3441,10 @@ export function createDelivery(
       P.restore();
     }
     if (!job.roof) {
-      // The same height start() checks against.
-      const limit = oy - ch - 3 * f;
-      P.line(left, limit, right, limit, '#2b4a5e', 2, [8, 6]);
-      if (signs) P.text('LOAD LIMIT', right, limit - 8, labelSize, '#2b4a5e', 'right');
+      // No height limit, but the wall over the headboard (fixtures.ts) keeps the cab clear.
+      const top = Math.min(oy - ch, frame.y0 + 8);
+      P.line(right + 5 * f, oy - ch, right + 5 * f, top, '#2b4a5e', 2.5, [8, 6]);
+      if (signs) P.text('NO CARGO OVER THE CAB', right - 6, oy - ch - 8, labelSize, '#2b4a5e', 'right');
     }
     // The lowest thing over the road on the way: anything above this line gets hit.
     if (lowest && lowest.clearance * f < ch + 40 * f) {

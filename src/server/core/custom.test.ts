@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CustomDraft, CustomSpec } from '../../shared/custom.ts';
 import { memoryStore } from '../web/memory.ts';
-import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, syncDrafts } from './custom.ts';
+import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, syncDrafts, updateCustom } from './custom.ts';
 
 const SPEC: CustomSpec = {
   v: 1,
@@ -124,4 +124,35 @@ void test('a new name takes its drafts and its list of levels along', async () =
   assert.deepEqual(ids(await syncDrafts(store, 'New', [draft('zzzz9999', 30)], [], 300)), [['bbbb2222', 20], ['aaaa1111', 10]]);
   assert.deepEqual((await listMine(store, 'New')).map((l) => l.id), [built.id]);
   assert.deepEqual(await listMine(store, 'Old'), []);
+});
+
+void test('an author can replace a published level, and its board and counts start again', async () => {
+  const store = memoryStore();
+  const first = await publishCustom(store, 'ann', SPEC, 1_000_000);
+  const second = await publishCustom(store, 'ann', SPEC, 2_000_000);
+  assert.ok(first.ok && second.ok);
+  await recordCustomRun(store, first.id, 'bob', wrecked, 1_500_000);
+  await recordCustomRun(store, second.id, 'bob', clean, 2_500_000);
+  const changed: CustomSpec = { ...SPEC, road: ['mountain', 'hill'], balance: [{ id: 'carton', size: 100, weight: 200, strength: 100 }] };
+
+  assert.deepEqual(await updateCustom(store, 'bob', first.id, changed), { ok: false, status: 403, error: 'Only the player who built a level can change it.' });
+  assert.deepEqual((await readCustom(store, first.id))?.spec, SPEC, 'someone else changed nothing');
+  assert.equal((await updateCustom(store, 'ann', 'nothere1', changed)).ok, false);
+
+  assert.deepEqual(await updateCustom(store, 'ann', first.id, changed), { ok: true });
+  const read = await readCustom(store, first.id);
+  assert.deepEqual(read?.spec, changed);
+  assert.deepEqual([read?.level.plays, read?.level.wrecks], [0, 0]);
+  // The old scores are gone, so the next run is the first on the board.
+  assert.deepEqual(await recordCustomRun(store, first.id, 'cat', wrecked, 3_000_000), { rank: 1, players: 1, best: 300, plays: 1, wrecks: 1 });
+  // It keeps its id and place, still counts once, and the other level is untouched.
+  assert.deepEqual((await listMine(store, 'ann')).map((l) => l.id), [second.id, first.id]);
+  assert.deepEqual((await listCustom(store)).map((l) => [l.id, l.plays]), [[second.id, 1], [first.id, 1]]);
+});
+
+void test('a draft that changes a published level keeps that on the server', async () => {
+  const store = memoryStore();
+  const draft: CustomDraft = { id: 'abcdefgh', spec: SPEC, updated: 5, of: 'abc123' };
+  await syncDrafts(store, 'ann', [draft], [], 10);
+  assert.deepEqual(await syncDrafts(store, 'ann', [], [], 20), [draft]);
 });

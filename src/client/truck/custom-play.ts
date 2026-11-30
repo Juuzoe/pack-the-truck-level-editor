@@ -1,7 +1,7 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
 import { customLevel, customTitle, type CustomSpec } from '../../shared/custom';
 import { setCustomJob } from '../../shared/levels';
-import { deleteDraft, syncDrafts } from './drafts';
+import { deleteDraft, findDraft, syncDrafts } from './drafts';
 import { setCustomRoute } from './road';
 
 /**
@@ -14,6 +14,8 @@ export type CustomPlay = {
   id: string | null;
   /** The draft on a test drive, so Edit opens it again. Null for a published level. */
   draft: string | null;
+  /** The published level the draft changes, if it does. */
+  of: string | null;
   /** The author as shown, "u/name" on Reddit; empty for the player's own draft. */
   by: string;
   title: string;
@@ -32,11 +34,11 @@ function load(play: CustomPlay): void {
 }
 
 export function playPublished(level: CustomSummary, spec: CustomSpec, site: 'web' | undefined): void {
-  load({ spec, id: level.id, draft: null, by: handleOf(level.author, site), title: level.title });
+  load({ spec, id: level.id, draft: null, of: null, by: handleOf(level.author, site), title: level.title });
 }
 
 export function playDraft(draft: string, spec: CustomSpec): void {
-  load({ spec, id: null, draft, by: '', title: customTitle(spec) });
+  load({ spec, id: null, draft, of: findDraft(draft)?.of ?? null, by: '', title: customTitle(spec) });
 }
 
 /**
@@ -49,5 +51,5 @@ export function markPublished(id: string): void {
     deleteDraft(playing.draft);
     void syncDrafts();
   }
-  playing = { ...playing, id, draft: null };
+  playing = { ...playing, id, draft: null, of: null };
 }

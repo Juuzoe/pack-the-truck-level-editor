@@ -1,4 +1,4 @@
-import { ITEM_CATALOG, itemBasePoints } from './items.ts';
+import { ITEM_CATALOG, itemBasePoints, type ItemSettings } from './items.ts';
 import { PEDAL_SECONDS, clockWorth, loadPoints, roadPedals } from './clock.ts';
 import { bonusOf, piecesOf, totalPieces, type CargoDef, type Job, type Passenger, type Stop } from './levels.ts';
 import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
@@ -57,6 +57,18 @@ export const CUSTOM_LIMITS = {
 /** An obstacle on a part of the road: `at` is how far along the part its middle is, in percent. */
 export type CustomObstacle = { kind: ObstacleKind; part: number; at: number };
 
+/** What an author can change about a kind of piece on their level, in percent of its usual value. */
+export const BALANCE_STEPS = {
+  size: [75, 90, 100, 110, 125],
+  weight: [50, 75, 100, 150, 200, 300],
+  strength: [25, 50, 100, 200, 400],
+} as const;
+export type BalanceSide = keyof typeof BALANCE_STEPS;
+export const BALANCE_SIDES = ['size', 'weight', 'strength'] as const satisfies readonly BalanceSide[];
+/** One kind of piece, changed for this level only. */
+export type CustomBalance = { id: string } & Record<BalanceSide, number>;
+export const isUsual = (b: CustomBalance): boolean => BALANCE_SIDES.every((side) => b[side] === 100);
+
 export type CustomStop = {
   /** A key of `PLACES`. */
   place: string;
@@ -82,6 +94,8 @@ export type CustomSpec = {
   /** Seconds of each pedal. Without them the level gets what its road's length suggests. */
   faster?: number;
   slower?: number;
+  /** Pieces that are not their usual size, weight or strength on this level. */
+  balance?: CustomBalance[];
 };
 
 /** The road of a player level, in the shape road.ts uses for the built-in ones. */
@@ -167,6 +181,20 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
   const { faster, slower } = input;
   const isSeconds = (v: unknown): v is number | undefined => v === undefined || isInt(v, PEDAL_SECONDS[0], PEDAL_SECONDS[1]);
   if (!isSeconds(faster) || !isSeconds(slower)) return no('The pedal times are not valid.');
+
+  const tuned: CustomBalance[] = [];
+  const balance = input.balance ?? [];
+  if (!Array.isArray(balance) || balance.length > CARGO_KINDS.length + ANIMAL_KINDS.length) return no('The balance is not valid.');
+  for (const b of balance) {
+    if (!isRecord(b) || (!isCargoKind(b.id) && !isAnimalKind(b.id))) return no('The balance is not valid.');
+    const { size, weight, strength } = b;
+    const allowed = (side: BalanceSide, v: unknown): v is number => typeof v === 'number' && (BALANCE_STEPS[side] as readonly number[]).includes(v);
+    if (!allowed('size', size) || !allowed('weight', weight) || !allowed('strength', strength)) return no('The balance is not valid.');
+    if (tuned.some((t) => t.id === b.id)) return no('A piece is balanced twice.');
+    const entry = { id: b.id, size, weight, strength };
+    // Balance for a piece that is not on board, or that changes nothing, says nothing.
+    if (!isUsual(entry) && (load.some((c) => c.id === entry.id) || riders.includes(entry.id))) tuned.push(entry);
+  }
   return {
     ok: true,
     spec: {
@@ -174,6 +202,7 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
       ...(blocks.length ? { obstacles: blocks } : {}),
       ...(faster === undefined ? {} : { faster }),
       ...(slower === undefined ? {} : { slower }),
+      ...(tuned.length ? { balance: tuned } : {}),
     },
   };
 }
@@ -183,7 +212,16 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
  * player's name when the server knows who they are, so they follow the player to other devices.
  * `updated` is when the draft last changed, in milliseconds: the newest copy of a draft wins.
  */
-export type CustomDraft = { id: string; spec: CustomSpec; updated: number };
+export type CustomDraft = {
+  id: string;
+  spec: CustomSpec;
+  updated: number;
+  /** The published level this draft changes: publishing the draft replaces that level. */
+  of?: string;
+};
+
+/** The id of a published level. */
+export const isCustomId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{6,16}$/.test(v);
 
 /** A player can start a new draft while they have fewer than this many. */
 export const MAX_DRAFTS = 5;
@@ -207,7 +245,7 @@ export const isDraftId = (v: unknown): v is string => typeof v === 'string' && /
 export function parseCustomDraft(input: unknown): CustomDraft | null {
   if (!isRecord(input) || !isDraftId(input.id) || !isInt(input.updated, 0, Number.MAX_SAFE_INTEGER)) return null;
   const parsed = parseCustomSpec(input.spec, 'draft');
-  return parsed.ok ? { id: input.id, spec: parsed.spec, updated: input.updated } : null;
+  return parsed.ok ? { id: input.id, spec: parsed.spec, updated: input.updated, ...(isCustomId(input.of) ? { of: input.of } : {}) } : null;
 }
 
 /** Reads a list of drafts, leaving out any that can't be read. */
@@ -302,10 +340,16 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     if (!found) throw new Error(`Unknown piece in a player level: ${id}`);
     return found;
   };
-  const cargo: CargoDef[] = spec.cargo.map((c) => ({ ...def(c.id), limit: c.count }));
+  const tuned = new Map((spec.balance ?? []).map((b) => [b.id, b]));
+  // A changed size is a changed scale, which the points follow; weight and strength go with the job.
+  const scaleOf = (id: string, scale: number) => (scale * (tuned.get(id)?.size ?? 100)) / 100;
+  const cargo: CargoDef[] = spec.cargo.map((c) => {
+    const d = def(c.id);
+    return { ...d, scale: scaleOf(c.id, d.scale), limit: c.count };
+  });
   const animals: Passenger[] = spec.animals.map((id) => {
     const d = def(id);
-    return { shape: d.shape, label: d.name, scale: d.scale, mass: d.mass };
+    return { shape: d.shape, label: d.name, scale: scaleOf(id, d.scale), mass: d.mass };
   });
 
   const blocks = spec.obstacles ?? [];
@@ -339,6 +383,7 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     ...(spec.roof ? { roof: true } : {}),
     ...(spec.glue ? { glue: spec.glue } : {}),
     ...(animals.length ? { animals } : {}),
+    ...(tuned.size ? { balance: Object.fromEntries([...tuned].map(([id, b]) => [id, { weight: b.weight / 100, strength: b.strength / 100 }])) } : {}),
     ...(stops.length
       ? {
           stops,
@@ -354,6 +399,27 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     cargo,
   };
   return { job, route };
+}
+
+/** A piece's settings on a level, with the level's own balance on top of the game's. */
+export function balancedSettings(settings: ItemSettings, job: Pick<Job, 'balance'>, id: string): ItemSettings {
+  const b = job.balance?.[id];
+  return b ? { ...settings, weight: settings.weight * b.weight, resistance: settings.resistance * b.strength } : settings;
+}
+
+/** What is unusual about a level's pieces, a sentence for each, so nobody is caught out by it. */
+export function balanceHints(spec: CustomSpec): string[] {
+  return (spec.balance ?? []).flatMap((b) => {
+    const d = ITEM_CATALOG.get(b.id);
+    if (!d) return [];
+    const words = [
+      b.size > 100 ? 'bigger' : b.size < 100 ? 'smaller' : '',
+      b.weight > 100 ? 'heavier' : b.weight < 100 ? 'lighter' : '',
+      b.strength > 100 ? 'tougher' : b.strength < 100 ? 'easier to break' : '',
+    ].filter(Boolean);
+    const many = (spec.cargo.find((c) => c.id === b.id)?.count ?? 1) > 1;
+    return words.length ? [`The ${many ? d.name.toLowerCase() : d.single} ${many ? 'are' : 'is'} ${listed(words)} than usual on this level.`] : [];
+  });
 }
 
 /** A finished run of a player level, as the game reports it. */

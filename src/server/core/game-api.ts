@@ -23,7 +23,7 @@ import { JOBS } from '../../shared/levels.ts';
 import { isRunId } from '../../shared/player.ts';
 import { isReplay } from '../../shared/replay.ts';
 import { parseResult } from '../../shared/score.ts';
-import { deleteCustom, isCustomId, listCustom, listMine, publishCustom, readCustom, recordCustomRun, syncDrafts } from './custom.ts';
+import { deleteCustom, isCustomId, listCustom, listMine, publishCustom, readCustom, recordCustomRun, syncDrafts, updateCustom } from './custom.ts';
 import { readDaily, recordDailyRun } from './daily.ts';
 import { readCrashReplay, readLeaderboard, readReplay, submitDayCrash, submitDayResult, submitResult } from './leaderboard.ts';
 import { firstSend } from './run-once.ts';
@@ -246,7 +246,10 @@ export function gameApi(platform: Platform): Hono {
     }
   });
 
-  /** Publishing: the level's description, and the author's own run of it as proof it can be done. */
+  /**
+   * Publishing: the level's description, and the author's own run of it as proof it can be done.
+   * With `of`, it replaces the level the author published under that id.
+   */
   api.post('/custom', bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json(fail('The level is too large to save.'), 413) }), async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
     const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
@@ -261,6 +264,15 @@ export function gameApi(platform: Platform): Hono {
       if (!saver.ok) {
         if (saver.retryAfter !== undefined) c.header('Retry-After', String(saver.retryAfter));
         return c.json(saver.body, saver.status);
+      }
+      if (isCustomId(fields.of)) {
+        const updated = await updateCustom(store, saver.name, fields.of, parsed.spec);
+        if (updated.ok) {
+          await recordCustomRun(store, fields.of, saver.name, proof.run, Date.now());
+          return c.json<CustomPublishResponse>({ type: 'custom-published', id: fields.of });
+        }
+        // A level deleted in the meantime is published afresh; someone else's is not touched.
+        if (updated.status === 403) return c.json(fail(updated.error), 403);
       }
       const published = await publishCustom(store, saver.name, parsed.spec, Date.now());
       if (!published.ok) return c.json(fail(published.error), 409);

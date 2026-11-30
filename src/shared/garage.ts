@@ -1,5 +1,5 @@
 /**
- * The garage: paints for the truck and outfits for the animals, earned by playing. This file
+ * The garage: paints for the truck and outfits for the driver, earned by playing. This file
  * holds what there is to earn and the rules; the colours and drawings are in the client, and
  * so is the storage, since what a player has earned is kept in their browser.
  */
@@ -49,7 +49,7 @@ export const REWARDS: readonly Reward[] = [
   reward('plum', 'paint', 'Plum purple', 'Finish the delivery of the day three days in a row.', (s) => [s.bestStreak, 3]),
   reward('midnight', 'paint', 'Midnight blue', 'Earn three stars on five deliveries.', (s) => [s.threeStars.length, 5]),
   reward('gold', 'paint', 'Gold with a star', 'Earn three stars on ten deliveries.', (s) => [s.threeStars.length, 10]),
-  reward('none', 'outfit', 'No outfit', '', () => [1, 1]),
+  reward('none', 'outfit', 'Green cap', '', () => [1, 1]),
   reward('cap', 'outfit', 'Driver’s cap', 'Bring three animals home.', (s) => [s.animals, 3]),
   reward('party', 'outfit', 'Party hat', 'Finish the delivery of the day.', (s) => [s.bestStreak, 1]),
   reward('shades', 'outfit', 'Sunglasses', 'Bring fifteen animals home.', (s) => [s.animals, 15]),

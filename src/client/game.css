@@ -2580,6 +2580,24 @@ button.icon[hidden] {
   min-width: 0;
 }
 
+/* Under a draft's row: what takes it to the list of levels. */
+.own-level:has(.own-publish) {
+  flex-wrap: wrap;
+}
+
+.levels-list .own-level button.own-publish {
+  display: block;
+  flex: 1 1 100%;
+  min-height: var(--tap);
+  padding: 6px 14px;
+  text-align: center;
+  font-weight: 800;
+}
+
+.levels-list .own-level button.own-publish.ready {
+  background: var(--sun);
+}
+
 .levels-list .own-level button.icon {
   display: inline-flex;
   flex: none;
@@ -2889,6 +2907,31 @@ button.icon[hidden] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   gap: 0 12px;
+}
+
+.custom-note {
+  margin: 0;
+  font-size: 13px;
+}
+
+.custom-balance {
+  display: grid;
+  gap: 10px;
+}
+
+.custom-balance-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.custom-balance-row legend {
+  padding: 0;
+  font-weight: 800;
 }
 
 .custom-road,

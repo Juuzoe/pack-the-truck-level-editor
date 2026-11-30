@@ -1,5 +1,5 @@
 import type { CustomSummary } from '../../shared/api.ts';
-import { customLevel, customTitle, isWreck, mergeDrafts, parseCustomDraft, parseCustomSpec, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
+import { customLevel, customTitle, isCustomId, isWreck, mergeDrafts, parseCustomDraft, parseCustomSpec, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
 import { totalPieces } from '../../shared/levels.ts';
 import { pointsFromRankScore, rankScore } from '../../shared/score.ts';
 import type { Ranked, Store } from './store.ts';
@@ -36,7 +36,7 @@ const LISTED_MINE = 100;
 /** Levels read and rewritten at a time when every level has to be looked at. */
 const MOVE_BATCH = 50;
 
-export const isCustomId = (id: string): boolean => /^[a-z0-9]{6,16}$/.test(id);
+export { isCustomId };
 
 type Stored = { author: string; spec: CustomSpec };
 
@@ -87,6 +87,29 @@ export async function publishCustom(store: Store, author: string, spec: CustomSp
     store.hIncrBy(PUBLISHED, author, 1),
   ]);
   return { ok: true, id };
+}
+
+export type Updated = { ok: true } | { ok: false; status: 403 | 404; error: string };
+
+/**
+ * Replaces a published level with a changed one, under the same id and in the same place in the
+ * lists. Scores on the old one don't compare with the new one, so its board and its counts start
+ * again. Only its author can.
+ */
+export async function updateCustom(store: Store, author: string, id: string, spec: CustomSpec): Promise<Updated> {
+  const stored = parseStored(await store.hGet(SPECS, id));
+  if (!stored) return { ok: false, status: 404, error: 'That player level is gone.' };
+  if (stored.author !== author) return { ok: false, status: 403, error: 'Only the player who built a level can change it.' };
+  const board = boardOf(id);
+  const rows = await store.zTop(board, await store.zCard(board));
+  await Promise.all([
+    store.hSet(SPECS, { [id]: JSON.stringify({ author, spec }) }),
+    store.hDel(PLAYS, [id]),
+    store.hDel(WRECKS, [id]),
+    // Row by row: the key itself goes on being used.
+    ...rows.map((r) => store.zRem(board, r.member)),
+  ]);
+  return { ok: true };
 }
 
 /** Every published level, newest first, with when it was published. */
@@ -160,7 +183,7 @@ function storedDrafts(held: Record<string, string>): CustomDraft[] {
   });
 }
 
-const draftValue = (draft: CustomDraft): string => JSON.stringify({ spec: draft.spec, updated: draft.updated });
+const draftValue = (draft: CustomDraft): string => JSON.stringify({ spec: draft.spec, updated: draft.updated, ...(draft.of ? { of: draft.of } : {}) });
 
 /**
  * Takes in the drafts a browser sent and the ones it deleted, and answers with the player's

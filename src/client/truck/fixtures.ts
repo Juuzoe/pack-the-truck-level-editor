@@ -11,6 +11,8 @@ export type TruckBody = {
   features: Body[];
   /** One plain sentence per feature, shown under the game. */
   hints: string[];
+  /** On an open truck, the wall that keeps cargo off the cab, all the way up. */
+  guard: Body | null;
 };
 
 export function addBody(world: Phaser.Physics.Matter.World, b: Body, color: string): Body {
@@ -44,6 +46,9 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   floor.frictionStatic = 0.3;
   const front = box(right + 5 * f, oy - ch / 2, 10 * f, ch, '#5aa6a0', { friction: 0.2 });
   const walls: Body[] = [floor, front];
+  // An open truck has no height limit, but nothing goes over the cab: the headboard carries on
+  // up out of sight as a wall of its own. It is not part of the drawn truck (see planMarkers).
+  const guard = job.roof ? null : box(right + 5 * f, oy - ch - 500 * f, 10 * f, 1000 * f, '#5aa6a0', { friction: 0.2 });
   const features: Body[] = [];
   const hints: string[] = [];
 
@@ -132,5 +137,5 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   if (job.mission) hints.unshift(job.mission.goal);
   if (job.faster || job.slower) hints.push('Hold Faster or Slower while you drive, or use the arrow keys. The sooner the truck arrives, the more it scores.');
 
-  return { walls, features, hints };
+  return { walls, features, hints, guard };
 }

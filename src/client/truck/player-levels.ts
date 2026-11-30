@@ -1,13 +1,15 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
 import { MAX_DRAFTS, customPieces, customTitle, parseCustomSpec, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
-import { deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels } from './api';
+import { deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, publishCustom } from './api';
 import { openCustomEditor } from './custom-editor';
-import { playPublished } from './custom-play';
-import { canStartDraft, deleteDraft, listDrafts, startDraft, syncDrafts } from './drafts';
+import { playDraft, playPublished } from './custom-play';
+import { canStartDraft, deleteDraft, draftOf, findDraft, listDrafts, proofOf, startDraft, syncDrafts } from './drafts';
+import { madeUpName, setWebPlayerName } from './storage';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 
 export const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" /></svg>';
+const EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18zM14 7l3 3" /></svg>';
 const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10" /></svg>';
 const CLIPBOARD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v4H9zM9 6H6v14h12V6h-3M9 12h6M9 16h4" /></svg>';
 const PUBLISH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 14v5h14v-5" /></svg>';
@@ -51,6 +53,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
   /** The row asking whether to delete it: `draft:<id>` or `level:<id>`. */
   let confirming: string | null = null;
   let deleting: string | null = null;
+  /** The draft being published. */
+  let publishing: string | null = null;
 
   const say = (text: string) => {
     said.textContent = text;
@@ -130,6 +134,68 @@ export function showPlayerLevels(tab: PlayerTab): void {
     });
   };
 
+  /** Edits a published level: its draft if there is one already, otherwise a new one tied to it. */
+  const change = (level: CustomSummary, from: HTMLButtonElement) => {
+    const started = draftOf(level.id);
+    if (started) {
+      edit(started.id);
+      return;
+    }
+    if (!canStartDraft()) {
+      say(full);
+      return;
+    }
+    from.disabled = true;
+    void fetchCustom(level.id).then((got) => {
+      if (!tab.stillHere()) return;
+      from.disabled = false;
+      if (!got.ok) {
+        say(got.message);
+        return;
+      }
+      const draft = startDraft(got.value.spec, level.id);
+      if (!draft) say(full);
+      else edit(draft.id);
+    });
+  };
+
+  /** Publishes a draft whose test drive proved it, as a new level or in place of the one it changes. */
+  const publish = async (draft: CustomDraft, title: string): Promise<void> => {
+    // Read again: the draft may have changed on another device since the row was drawn.
+    const latest = findDraft(draft.id);
+    const proof = latest ? proofOf(latest) : null;
+    if (!latest || !proof || publishing) return;
+    publishing = draft.id;
+    say(`Publishing ${title}…`);
+    render();
+    const send = () => publishCustom(proof.spec, proof.run, latest.of);
+    let outcome = await send();
+    // A web player without a name gets a made-up one, as for a first score.
+    for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
+      setWebPlayerName(madeUpName());
+      outcome = await send();
+    }
+    publishing = null;
+    if (outcome.ok) {
+      // The draft has become the published level.
+      deleteDraft(draft.id);
+      void syncDrafts();
+    }
+    if (!tab.stillHere()) return;
+    say(outcome.ok ? (latest.of ? `The changes to ${title} are published.` : `${title} is published. Other players find it on this tab.`) : outcome.message);
+    render(outcome.ok ? `level:${outcome.value}` : undefined);
+    if (outcome.ok) loadLists();
+  };
+
+  /** Takes a draft for a test drive straight from the list. */
+  const testDrive = (draft: CustomDraft) => {
+    const level = parseCustomSpec(draft.spec);
+    if (!level.ok) return;
+    playDraft(draft.id, level.spec);
+    tab.finish();
+    go(CUSTOM_LEVEL);
+  };
+
   const play = (level: CustomSummary, from: HTMLButtonElement) => {
     from.disabled = true;
     void fetchCustom(level.id).then((got) => {
@@ -175,7 +241,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
         render('build');
       }, `del:${key}`);
     }
-    const details = `${customPieces(draft.spec)} pieces, ${stopsOf(draft.spec.stops.length)}. ${savedWhen(draft.updated)}`;
+    const details = `${draft.of ? 'Changes to your published level. ' : ''}${customPieces(draft.spec)} pieces, ${stopsOf(draft.spec.stops.length)}. ${savedWhen(draft.updated)}`;
     const open = button(key, `Edit ${title}, a draft. ${details}`, () => edit(draft.id), 'player-level');
     open.append(what(title, details));
     const remove = iconButton(`del:${key}`, `Delete the draft ${title}`, TRASH, () => {
@@ -190,6 +256,15 @@ export function showPlayerLevels(tab: PlayerTab): void {
       item.append(iconButton(`text:${key}`, `Copy ${title} as text`, CLIPBOARD, () => void copyText(draft, title)));
     }
     item.append(remove);
+    // From a draft to the list of levels: proven ones publish here, others need a test drive first.
+    if (!noServer && parseCustomSpec(draft.spec).ok) {
+      const proven = proofOf(draft) !== null;
+      const words = proven ? (draft.of ? 'Publish changes' : 'Publish to the Players tab') : 'Test drive to publish';
+      const on = button(`go:${key}`, `${words}: ${title}`, () => (proven ? void publish(draft, title) : testDrive(draft)), proven ? 'own-publish ready' : 'own-publish');
+      on.textContent = publishing === draft.id ? 'Publishing…' : words;
+      on.disabled = publishing !== null;
+      item.append(on);
+    }
     return item;
   };
 
@@ -241,13 +316,14 @@ export function showPlayerLevels(tab: PlayerTab): void {
     const tally = level.plays === 0 ? 'Nobody else has driven it yet.' : `It wrecked ${level.wrecks} of ${level.plays} trucks.`;
     const open = button(key, `Play ${level.title}, your level. ${details} ${tally}`, () => play(level, open), 'player-level');
     open.append(what(level.title, details), make('span', wrecked(level), 'best'));
+    const changed = iconButton(`edit:${key}`, `Edit ${level.title}`, EDIT, () => change(level, changed));
     const copied = iconButton(`copy:${key}`, `Edit a copy of ${level.title}`, COPY, () => copy(level, copied));
     const remove = iconButton(`del:${key}`, `Delete ${level.title}`, TRASH, () => {
       confirming = key;
       render(`no:${key}`);
     });
     const item = make('li', '', 'own-level');
-    item.append(open, copied, remove);
+    item.append(open, changed, copied, remove);
     return item;
   };
 
@@ -301,16 +377,21 @@ export function showPlayerLevels(tab: PlayerTab): void {
     syncNote = !outcome.ok && outcome.kind === 'signed-out' ? 'Log in to Reddit to keep your drafts on your account. Until then they stay in this browser.' : '';
     render();
   });
-  void fetchMyLevels().then((outcome) => {
-    if (!tab.stillHere() || !outcome.ok) return;
-    mine = outcome.value;
-    render();
-  });
-  void fetchCustomList().then((outcome) => {
-    if (!tab.stillHere()) return;
-    if (outcome.ok) others = outcome.value;
-    else if (outcome.kind === 'unavailable') noServer = true;
-    else othersStatus = outcome.message;
-    render();
-  });
+  loadLists();
+
+  /** Reads the player's published levels and everyone's, again after one is published. */
+  function loadLists(): void {
+    void fetchMyLevels().then((outcome) => {
+      if (!tab.stillHere() || !outcome.ok) return;
+      mine = outcome.value;
+      render();
+    });
+    void fetchCustomList().then((outcome) => {
+      if (!tab.stillHere()) return;
+      if (outcome.ok) others = outcome.value;
+      else if (outcome.kind === 'unavailable') noServer = true;
+      else othersStatus = outcome.message;
+      render();
+    });
+  }
 }

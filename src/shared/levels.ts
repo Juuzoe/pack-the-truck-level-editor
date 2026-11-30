@@ -85,6 +85,8 @@ export type Job = {
    * fixtures its draft had, in place of the ones its number would give it.
    */
   fromDraft?: boolean;
+  /** On a level from the level editor: how much heavier and tougher a kind of piece is, as multiples of usual. */
+  balance?: Readonly<Record<string, { weight: number; strength: number }>>;
   cargo: CargoDef[];
 };
 

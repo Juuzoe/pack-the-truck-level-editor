@@ -1,4 +1,4 @@
-import { MAX_DRAFTS, afterDraftSync, isDraftId, mergeDrafts, parseCustomDrafts, parseCustomSpec, type CustomDraft, type CustomSpec } from '../../shared/custom';
+import { MAX_DRAFTS, afterDraftSync, customLevel, isDraftId, mergeDrafts, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom';
 import { sendDrafts, type Failure } from './api';
 import { madeUpName, setWebPlayerName } from './storage';
 
@@ -87,11 +87,17 @@ export const findDraft = (id: string): CustomDraft | null => read().drafts.find(
 /** Whether there is room for another draft. */
 export const canStartDraft = (): boolean => read().drafts.length < MAX_DRAFTS;
 
-/** Starts a new draft, from the starter or from a copy of a level. Null when there is no room. */
-export function startDraft(spec: CustomSpec = STARTER): CustomDraft | null {
+/** The draft that changes a published level, if there is one. */
+export const draftOf = (level: string): CustomDraft | null => read().drafts.find((d) => d.of === level) ?? null;
+
+/**
+ * Starts a new draft, from the starter or from a copy of a level. With `of`, the draft changes
+ * that published level. Null when there is no room.
+ */
+export function startDraft(spec: CustomSpec = STARTER, of?: string): CustomDraft | null {
   const now = read();
   if (now.drafts.length >= MAX_DRAFTS) return null;
-  const draft = { id: newDraftId(), spec: structuredClone(spec), updated: Date.now() };
+  const draft: CustomDraft = { id: newDraftId(), spec: structuredClone(spec), updated: Date.now(), ...(of ? { of } : {}) };
   write({ ...now, drafts: [draft, ...now.drafts] });
   return draft;
 }
@@ -100,15 +106,56 @@ export function startDraft(spec: CustomSpec = STARTER): CustomDraft | null {
 export function saveDraft(id: string, spec: CustomSpec): void {
   const now = read();
   if (now.gone.includes(id)) return;
-  const before = now.drafts.find((d) => d.id === id)?.updated ?? 0;
+  const old = now.drafts.find((d) => d.id === id);
   // Always later than the copy it replaces, even if the clock went back.
-  const draft = { id, spec: structuredClone(spec), updated: Math.max(Date.now(), before + 1) };
+  const draft: CustomDraft = { id, spec: structuredClone(spec), updated: Math.max(Date.now(), (old?.updated ?? 0) + 1), ...(old?.of ? { of: old.of } : {}) };
   write({ ...now, drafts: mergeDrafts(now.drafts.filter((d) => d.id !== id), [draft]) });
 }
 
 export function deleteDraft(id: string): void {
   const now = read();
   write({ drafts: now.drafts.filter((d) => d.id !== id), gone: [...now.gone.filter((g) => g !== id), id].slice(-GONE_KEPT) });
+}
+
+/** Test drives that proved a draft, kept in this browser so it can be published from the list later. */
+const PROOFS_KEY = 'pack-the-truck:draft-proofs:v1';
+/** Kept in the page too, so a proof works in a browser that stores nothing. */
+let proofs: Record<string, unknown> | null = null;
+
+function readProofs(): Record<string, unknown> {
+  if (proofs) return proofs;
+  let found: Record<string, unknown> = {};
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(PROOFS_KEY) ?? '{}');
+    if (isRecord(raw)) found = { ...raw };
+  } catch {
+    // No storage or a damaged copy: the drafts need a new test drive.
+  }
+  proofs = found;
+  return found;
+}
+
+/** Remembers a run that proves a draft can be done, for the draft exactly as it was driven. */
+export function saveProof(id: string, spec: CustomSpec, run: CustomRun): void {
+  const alive = new Set(read().drafts.map((d) => d.id));
+  const next = Object.fromEntries(Object.entries(readProofs()).filter(([k]) => alive.has(k)));
+  next[id] = { spec: JSON.stringify(spec), run };
+  proofs = next;
+  try {
+    localStorage.setItem(PROOFS_KEY, JSON.stringify(next));
+  } catch {
+    // The proof lasts as long as the page.
+  }
+}
+
+/** The run that proves this draft as it is now, or null: any change to it asks for a new test drive. */
+export function proofOf(draft: CustomDraft): { spec: CustomSpec; run: CustomRun } | null {
+  const held = readProofs()[draft.id];
+  const level = parseCustomSpec(draft.spec);
+  if (!level.ok || !isRecord(held) || held.spec !== JSON.stringify(level.spec)) return null;
+  const { job } = customLevel(level.spec);
+  const run = parseCustomRun(held.run, job);
+  return run.ok && provesLevel(run.run, job) ? { spec: level.spec, run: run.run } : null;
 }
 
 export type DraftSync = { ok: true } | Failure;

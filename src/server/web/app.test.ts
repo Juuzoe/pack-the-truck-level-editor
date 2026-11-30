@@ -7,7 +7,7 @@ import { jobAt, totalPieces } from '../../shared/levels.ts';
 import type { Replay } from '../../shared/replay.ts';
 import { rankScore } from '../../shared/score.ts';
 import { BALANCE_REVISION } from '../../shared/team-balance.ts';
-import { listCustom, publishCustom, recordCustomRun } from '../core/custom.ts';
+import { deleteCustom, listCustom, publishCustom, readCustom, recordCustomRun } from '../core/custom.ts';
 import { recordDailyRun } from '../core/daily.ts';
 import { readDayBoard, submitDayCrash, submitDayResult } from '../core/leaderboard.ts';
 import { firstSend } from '../core/run-once.ts';
@@ -362,4 +362,30 @@ void test('a level is published only with a run that proves it can be done', asy
   assert.equal((await publish({ spec: SPEC, proof: { ...customRun, points: 10 } })).status, 400);
   assert.equal((await publish({ spec: SPEC, proof: customRun })).status, 200);
   assert.equal((await listCustom(balanceStore(store))).length, 1);
+});
+
+void test('publishing changes replaces the author’s own level, never anyone else’s', async () => {
+  const store = memoryStore();
+  const scores = balanceStore(store);
+  const app = createWebApp(store, memoryCounter());
+  const publish = async (name: string, key: string, body: unknown) => {
+    const res = await app.request('/api/custom', { method: 'POST', headers: asPlayer(name, key), body: JSON.stringify(body) });
+    const json: unknown = await res.json();
+    return { status: res.status, id: typeof json === 'object' && json !== null && 'id' in json ? String(json.id) : '' };
+  };
+  const first = await publish('Maks', KEY, { spec: SPEC, proof: customRun });
+  assert.equal(first.status, 200);
+  const changed: CustomSpec = { ...SPEC, road: ['mountain', 'hill'] };
+  const other = await publish('Dana', OTHER_KEY, { spec: changed, proof: customRun, of: first.id });
+  assert.equal(other.status, 403);
+  assert.deepEqual((await readCustom(scores, first.id))?.spec.road, SPEC.road);
+  assert.equal((await publish('Maks', KEY, { spec: changed, proof: { ...customRun, points: 10 }, of: first.id })).status, 400, 'changes need proof too');
+  assert.deepEqual(await publish('Maks', KEY, { spec: changed, proof: customRun, of: first.id }), { status: 200, id: first.id });
+  assert.deepEqual((await readCustom(scores, first.id))?.spec.road, ['mountain', 'hill']);
+  assert.equal((await listCustom(scores)).length, 1, 'no second copy');
+  // Deleted in the meantime: the changes are published as a new level.
+  await deleteCustom(scores, 'Maks', first.id);
+  const again = await publish('Maks', KEY, { spec: changed, proof: customRun, of: first.id });
+  assert.equal(again.status, 200);
+  assert.equal((await listCustom(scores)).length, 1);
 });

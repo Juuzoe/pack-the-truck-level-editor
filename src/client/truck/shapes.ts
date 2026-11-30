@@ -1,6 +1,7 @@
 import { SvgArt, glueArtIcon } from './svg-art';
 import { BONUS_POINTS } from '../../shared/levels';
 import { drawAnimal } from './animals';
+import { animalLook } from './garage';
 import { drawIllustratedCargo } from './cargo-art';
 import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
 import type { Painter } from './painter';
@@ -364,26 +365,31 @@ const icons = new Map<string, string>();
 
 /** A matching SVG thumbnail rendered with the same detailed object artwork. */
 export function shapeIcon(kind: string): string {
-  const cached = icons.get(kind);
+  // An animal is drawn in this delivery's look, so its icon is kept per look.
+  const look = ANIMALS.has(kind) ? animalLook(kind) : 'none';
+  const key = `${kind}:${look}`;
+  const cached = icons.get(key);
   if (cached) return cached;
   if (kind === 'glue') {
     const svg = glueArtIcon();
-    icons.set(kind, svg);
+    icons.set(key, svg);
     return svg;
   }
   const b = makeShape(kind, 0, 0, 1);
   const bb = b.bounds;
   const margin = ['elephant', 'sloth'].includes(kind) ? 32 : 12;
+  // Room over the head for a hat or ears.
+  const hat = look === 'none' || look === 'shades' ? 0 : 22;
   const view = [
     bb.min.x - margin,
-    bb.min.y - margin,
+    bb.min.y - margin - hat,
     bb.max.x - bb.min.x + margin * 2,
-    bb.max.y - bb.min.y + margin * 2,
+    bb.max.y - bb.min.y + margin * 2 + hat,
   ];
   const art = new SvgArt();
   drawCargo(art.pen(), b, 0);
   const svg = art.svg(view);
-  icons.set(kind, svg);
+  icons.set(key, svg);
   return svg;
 }
 

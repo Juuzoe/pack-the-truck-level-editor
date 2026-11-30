@@ -1,7 +1,7 @@
 import { drawApprovedAnimal, ELEPHANT_NOSTRIL } from './animal-art';
 import { REACTIVE_ANIMALS, reactionPoint, updateAnimalReaction } from './animal-reactions';
 import { INK } from './ink-art';
-import { currentOutfit, drawOutfit, drawShades } from './garage';
+import { animalLook, drawOutfit, drawShades } from './garage';
 import { PUSH_WINDUP_TICKS } from '../../shared/specials';
 import {
   C,
@@ -534,8 +534,9 @@ export function drawAnimal(P: Painter, b: Body): void {
     const py = y + 1 + (1 - cover) * 9;
     P.ellipse(x, py, 6, 5.2, col, '#182b2b', 1.3);
   };
-  // The outfit from the garage goes on with the first eye: a hat once, a lens for each eye.
-  const outfit = currentOutfit();
+  // This delivery's look for the animal goes on with the first eye: a hat or ears once, a lens
+  // for each eye (garage.ts picks it at random).
+  const outfit = animalLook(k ?? '');
   let dressed = false;
   const eye = (x: number, y: number) => {
     if (!dressed && outfit !== 'none' && outfit !== 'shades') drawOutfit(P, outfit, k ?? '', x, y);

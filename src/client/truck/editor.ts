@@ -29,6 +29,8 @@ type EditorOptions = {
   bounds: readonly [number, number, number, number];
   /** Where a piece placed from the keyboard appears. */
   dropPoint: Vec;
+  /** How far right a held piece can go: the headboard, so nothing is put down on the cab. */
+  maxRight?: number;
   obstacles: Body[];
   isPlanning: () => boolean;
   pointerDown: () => boolean;
@@ -214,7 +216,16 @@ export class Editor {
   move(p: Vec): void {
     this.pointer = p;
     const b = this.held;
-    if (b && this.o.pointerDown()) M.Body.setPosition(b, M.Vector.add(p, meta(b).offset ?? { x: 0, y: 0 }));
+    if (b && this.o.pointerDown()) {
+      M.Body.setPosition(b, M.Vector.add(p, meta(b).offset ?? { x: 0, y: 0 }));
+      this.keepOffCab(b);
+    }
+  }
+
+  /** Slides a held piece back in from over the cab, however it was moved. */
+  private keepOffCab(b: Body): void {
+    const most = this.o.maxRight;
+    if (most !== undefined && b.bounds.max.x > most) M.Body.translate(b, { x: most - b.bounds.max.x, y: 0 });
   }
 
   valid(b: Body): boolean {
@@ -379,6 +390,7 @@ export class Editor {
     if (!b) return false;
     const [x0, y0, x1, y1] = this.o.bounds;
     M.Body.setPosition(b, { x: clamp(b.position.x + dx, x0 - 40, x1 + 40), y: clamp(b.position.y + dy, y0 - 40, y1) });
+    this.keepOffCab(b);
     return true;
   }
 

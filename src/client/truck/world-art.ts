@@ -31,6 +31,45 @@ const box = (
   P.rect(x, y, w, h, fill, r);
 };
 
+/**
+ * The driver's head from the eyes up, in what they wear: their usual green cap, or an outfit
+ * from the garage. The window leaves little room over the head, so the hats are low ones.
+ */
+function driverOutfit(P: Painter, outfit: string): void {
+  const capped = outfit === 'none' || outfit === 'cap' || outfit === 'shades' || outfit === 'flower';
+  if (capped) {
+    // The cap, green as ever, or red with a white front for the Driver's cap.
+    const cap = outfit === 'cap' ? '#d6453d' : '#6b7d5a';
+    poly(P, [[39, -43], [37, -48], [41, -53], [52, -54], [58, -50], [57, -45], [46, -46], [44, -40]], cap, INK, 1.3);
+    poly(P, [[48, -47], [63, -47], [65, -44], [54, -44]], cap, INK, 1.2);
+    if (outfit === 'cap') poly(P, [[47, -53], [52, -54], [57, -50], [56, -47], [48, -47]], '#ffffff', null);
+  } else {
+    // Hair, with the hat on top of it.
+    poly(P, [[39, -43], [38, -48], [42, -52], [51, -53], [57, -49], [56, -45], [47, -45], [44, -40]], '#5a3d2b', INK, 1.3);
+  }
+  if (outfit === 'flower') {
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      P.circle(42 + Math.cos(a) * 2.6, -49 + Math.sin(a) * 2.6, 1.9, '#f4a3b5', INK, 0.7);
+    }
+    P.circle(42, -49, 1.5, '#ffcb47', INK, 0.7);
+  } else if (outfit === 'party') {
+    poly(P, [[42, -51], [47, -65], [53, -52]], '#ff7b5c', INK, 1.2);
+    P.line(44, -56, 51, -56, '#ffcb47', 1.6);
+    P.circle(47, -65.5, 1.8, '#ffcb47', INK, 0.8);
+  } else if (outfit === 'crown') {
+    poly(P, [[41, -51], [41, -59], [44, -55], [47.5, -61], [51, -55], [54, -59], [54, -51]], '#ffcb47', INK, 1.2);
+    P.circle(47.5, -53.5, 1.1, '#ee8c7a');
+  }
+  // The eye, with its brow; sunglasses over it for the Sunglasses outfit.
+  P.line(52, -41, 57, -40, INK, 1.4);
+  if (outfit === 'shades') {
+    P.rect(50.5, -41.5, 8.5, 5.5, INK, 2);
+    P.line(51, -40, 44, -42, INK, 1.2);
+    P.line(52.5, -40, 55.5, -40, '#8ebbd2', 1);
+  } else P.ellipse(55, -38, 1, 1.6, INK);
+}
+
 /** Pure drawing: the road pose and all truck/cargo collision bodies stay untouched. */
 export function illustratedTruck(
   P: Painter,
@@ -38,7 +77,9 @@ export function illustratedTruck(
   wheels: { wheelX: number[]; wheelY: number; radius: number },
   travel: number,
   braking: boolean,
-  paint: TruckPaint
+  paint: TruckPaint,
+  /** The driver's outfit from the garage (shared/garage.ts). */
+  outfit = 'none'
 ): void {
   const { right, oy, ox, cw, f } = bed;
   P.save();
@@ -130,36 +171,7 @@ export function illustratedTruck(
     INK,
     1.3
   );
-  poly(
-    P,
-    [
-      [39, -43],
-      [37, -48],
-      [41, -53],
-      [52, -54],
-      [58, -50],
-      [57, -45],
-      [46, -46],
-      [44, -40],
-    ],
-    '#6b7d5a',
-    INK,
-    1.3
-  );
-  poly(
-    P,
-    [
-      [48, -47],
-      [63, -47],
-      [65, -44],
-      [54, -44],
-    ],
-    '#6b7d5a',
-    INK,
-    1.2
-  );
-  P.line(52, -41, 57, -40, INK, 1.4);
-  P.ellipse(55, -38, 1, 1.6, INK);
+  driverOutfit(P, outfit);
   P.line(55, -31, 58, -31, INK, 0.9);
   P.restore();
   P.ellipse(72, -27, 7, 5, null, INK, 2);

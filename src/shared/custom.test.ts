@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PEDAL_SECONDS, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, DRAFTS_KEPT, afterDraftSync, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec } from './custom.ts';
+import { CUSTOM_LIMITS, DRAFTS_KEPT, afterDraftSync, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -213,4 +213,42 @@ void test('after a sync the browser keeps what changed while the request was out
   const answer = [draft('aaaa1111', 10), draft('cccc3333', 10), draft('eeee5555', 11)];
   const after = afterDraftSync(local, sent, answer, new Set(['eeee5555']));
   assert.deepEqual(after.map((d) => [d.id, d.updated]), [['aaaa1111', 15], ['dddd4444', 12], ['cccc3333', 10]]);
+});
+
+void test('a level can balance the pieces on board, within the steps the editor offers', () => {
+  const balance = [{ id: 'carton', size: 125, weight: 200, strength: 50 }];
+  const parsed = parseCustomSpec({ ...SPEC, balance: balance.map((b) => ({ ...b, note: 'x' })) });
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.spec.balance, balance);
+  // Balance that changes nothing, or is for a piece left at the warehouse, is dropped.
+  const idle = parseCustomSpec({ ...SPEC, balance: [{ id: 'carton', size: 100, weight: 100, strength: 100 }, { id: 'rug', size: 75, weight: 100, strength: 100 }] });
+  assert.ok(idle.ok && !('balance' in idle.spec));
+  const bad: [string, unknown][] = [
+    ['not a list', { id: 'carton' }],
+    ['an unknown piece', [{ id: 'volcano', size: 125, weight: 100, strength: 100 }]],
+    ['a size between the steps', [{ id: 'carton', size: 101, weight: 100, strength: 100 }]],
+    ['a weight off the end', [{ id: 'carton', size: 100, weight: 9000, strength: 100 }]],
+    ['no strength', [{ id: 'carton', size: 100, weight: 200 }]],
+    ['one piece twice', [...balance, ...balance]],
+  ];
+  for (const [what, value] of bad) assert.equal(parseCustomSpec({ ...SPEC, balance: value }).ok, false, what);
+
+  const plain = customLevel(SPEC).job;
+  const { job } = customLevel(parsed.spec);
+  const scale = (j: typeof job) => j.cargo.find((c) => c.id === 'carton')?.scale ?? 0;
+  assert.ok(Math.abs(scale(job) - scale(plain) * 1.25) < 1e-9);
+  assert.ok(customMaximum(job) > customMaximum(plain), 'bigger pieces are worth more');
+  const usual = { weight: 0.4, resistance: 2 } as Parameters<typeof balancedSettings>[0];
+  assert.deepEqual(balancedSettings(usual, job, 'carton'), { weight: 0.8, resistance: 1 });
+  assert.equal(balancedSettings(usual, job, 'parcel'), usual);
+  assert.equal(balancedSettings(usual, plain, 'carton'), usual);
+  assert.deepEqual(balanceHints(parsed.spec), ['The small cartons are bigger, heavier and easier to break than usual on this level.']);
+  assert.deepEqual(balanceHints(SPEC), []);
+});
+
+void test('a draft remembers which published level it changes', () => {
+  const draft = parseCustomDraft({ id: 'abcdefgh', spec: SPEC, updated: 5, of: 'abc123' });
+  assert.equal(draft?.of, 'abc123');
+  const other = parseCustomDraft({ id: 'abcdefgh', spec: SPEC, updated: 5, of: '<script>' });
+  assert.ok(other && !('of' in other));
 });

@@ -1,4 +1,4 @@
-import { ANIMAL_KINDS, CARGO_KINDS, CUSTOM_LIMITS, PLACES, ROAD_PARTS, customLevel, customMaximum, customTitle, parseCustomSpec, type CustomSpec, type RoadPart } from '../../shared/custom';
+import { ANIMAL_KINDS, BALANCE_SIDES, BALANCE_STEPS, CARGO_KINDS, CUSTOM_LIMITS, PLACES, ROAD_PARTS, customLevel, customMaximum, customTitle, isUsual, parseCustomSpec, type CustomSpec, type RoadPart } from '../../shared/custom';
 import { ITEM_CATALOG } from '../../shared/items';
 import { PEDAL_SECONDS, STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
@@ -11,6 +11,8 @@ import { createRoadMap } from './road-map';
 /** The truck sizes the editor offers, in bed units (50 per metre). */
 const LENGTHS: [number, string][] = [[240, 'Short, 4.8 m'], [300, 'Medium, 6.0 m'], [360, 'Long, 7.2 m'], [420, 'Extra long, 8.4 m']];
 const HEIGHTS: [number, string][] = [[130, 'Low'], [160, 'Medium'], [190, 'High']];
+
+const SIDE_LABELS = { size: 'Size', weight: 'Weight', strength: 'Strength' } as const;
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 const nameOf = (id: string): string => ITEM_CATALOG.get(id)?.name ?? id;
@@ -49,7 +51,7 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
   };
 
   const header = make('header');
-  const title = make('h2', 'Build a level');
+  const title = make('h2', opened.of ? 'Edit your level' : 'Build a level');
   title.id = 'custom-title';
   const close = make('button', '', 'icon');
   close.type = 'button';
@@ -57,7 +59,7 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
   close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>';
   header.append(title, close);
 
-  const intro = make('p', 'Pick a truck, a load, stops and a road, put obstacles on the road map, then take it for a test drive. Finish it with two stars and you can publish it for other players. Every truck that loses something on your level counts as a wreck for you. Your draft saves as you go.');
+  const intro = make('p', opened.of ? 'Change your published level, then take it for a test drive. Finish it with two stars and you can publish the changes. They replace the level, and its board and its count of wrecks start again. Until then players still get the old one.' : 'Pick a truck, a load, stops and a road, put obstacles on the road map, then take it for a test drive. Finish it with two stars and you can publish it for other players. Every truck that loses something on your level counts as a wreck for you. Your draft saves as you go.');
   const body = make('div', '', 'custom-body');
   const summary = make('p', '', 'custom-summary');
   summary.setAttribute('role', 'status');
@@ -103,6 +105,9 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       .map((s) => ({ ...s, after: Math.min(s.after, draft.road.length - 1) }))
       .sort((a, b) => a.after - b.after);
     if (draft.obstacles) draft.obstacles = draft.obstacles.filter((o) => o.part < draft.road.length);
+    const balance = (draft.balance ?? []).filter((b) => onBoard.has(b.id) && !isUsual(b));
+    if (balance.length) draft.balance = balance;
+    else delete draft.balance;
   };
 
   /** What the level comes to, or what is wrong with it. */
@@ -223,6 +228,32 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       riders.append(wrap);
     }
     body.append(section('Passengers', riders));
+
+    // ---- The balance: each piece on board can be changed for this level only.
+    const balance = make('div', '', 'custom-balance');
+    for (const id of [...draft.cargo.map((c) => c.id), ...draft.animals]) {
+      const now = draft.balance?.find((b) => b.id === id) ?? { id, size: 100, weight: 100, strength: 100 };
+      const row = make('fieldset', '', 'custom-balance-row');
+      row.append(make('legend', nameOf(id)));
+      for (const side of BALANCE_SIDES) {
+        const field = select(SIDE_LABELS[side], BALANCE_STEPS[side].map((n) => [String(n), n === 100 ? 'Usual' : `${n}%`]), String(now[side]), (v) => {
+          draft.balance = [...(draft.balance ?? []).filter((b) => b.id !== id), { ...now, [side]: Number(v) }];
+        });
+        const control = field.querySelector('select');
+        if (control) control.dataset.at = `balance-${id}-${side}`;
+        row.append(field);
+      }
+      balance.append(row);
+    }
+    const usual = make('button', 'Make everything usual again');
+    usual.type = 'button';
+    usual.dataset.at = 'balance-reset';
+    usual.disabled = !draft.balance?.length;
+    usual.onclick = () => {
+      delete draft.balance;
+      render();
+    };
+    body.append(section('Balance on this level', make('p', 'Change how big, heavy and strong each piece is, on this level only. A bigger piece is worth more points.', 'custom-note'), balance, usual));
 
     // ---- The road: its parts in order.
     const road = make('div', '', 'custom-road');
