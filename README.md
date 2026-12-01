@@ -98,7 +98,7 @@ Each delivery has its own leaderboard. In the Reddit post it ranks Reddit userna
 
 The web version at https://pack-the-truck.vercel.app has a leaderboard of its own, separate from Reddit's. There, a new player's first score goes up under a made-up name such as Driver 4821, which they can change from the result card. Changing it moves their scores on every board, their streak and the player levels they built to the new name, and frees the old one. The browser keeps a secret key that stops anyone else saving under that name. Web names never get a u/ prefix. The game also keeps your best scores in the browser.
 
-The web API limits each client address (hashed, never stored in plain form) to 30 score posts a minute and 5 new names an hour; saving again under a name you already own is free. Over a limit the API answers HTTP 429 with a `Retry-After` header. The counters are expiring keys in the same Upstash database (memory locally); limits are in `src/server/web/limit.ts`. To see it with `npm run preview` running, post an empty result 32 times: the first 30 are answered as usual (400, or 409 when the balance changed) and the last two get 429.
+The web API limits each client address (hashed, never stored in plain form) to 30 score posts a minute and 5 new names an hour; saving again under a name you already own is free. Over a limit the API answers HTTP 429 with a `Retry-After` header. The counters are expiring rows in the same database (memory locally); limits are in `src/server/web/limit.ts`. To see it with `npm run preview` running, post an empty result 32 times: the first 30 are answered as usual (400, or 409 when the balance changed) and the last two get 429.
 
 ```
 for i in $(seq 1 32); do curl -s -o /dev/null -w "%{http_code} " -X POST localhost:5199/api/score -d '{}'; done
@@ -130,7 +130,7 @@ You need Node 24 or newer.
 | `npm run deploy` | Type-check, lint, test and upload a new app version |
 | `npm run launch` | Deploy and submit the app for review |
 
-The client is Phaser 4 with its built-in Matter.js physics, bundled by Vite. The server is a small Hono app, and leaderboards are Redis sorted sets: Devvit's Redis in the Reddit post, and an Upstash database on Vercel. Both run the same routes from `src/server/core/game-api.ts`. Vercel deploys every push to `main` once type-check, lint and tests pass, and gives other branches a preview link. The web leaderboard needs an Upstash Redis database connected to the Vercel project; until then it says it isn't set up, and the game plays on without it.
+The client is Phaser 4 with its built-in Matter.js physics, bundled by Vite. The server is a small Hono app, and leaderboards are Redis sorted sets: Devvit's Redis in the Reddit post, and on Vercel the same commands on a Turso (SQLite) database, or on Upstash if the project has that instead. Both run the same routes from `src/server/core/game-api.ts`. Vercel deploys every push to `main` once type-check, lint and tests pass, and gives other branches a preview link. The web leaderboard and published player levels need that database connected to the Vercel project (`TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, or `KV_REST_API_URL` and `KV_REST_API_TOKEN`); without one the server says it isn't set up, and the game plays on. Only production has it, so a preview link has no leaderboard. The Turso plan and its monthly limits belong to the whole Vercel team, so the game shares them with the team's other Turso databases.
 
 Leaderboard and personal-best keys carry a version (`board:v7`). Change it whenever routes or scoring change, so old scores don't mix with new ones.
 
@@ -162,7 +162,7 @@ src/client/
 src/server/
   core/                leaderboards (all time and by day), streaks, stats and the shared API routes, on a swappable store
   routes/              Devvit routes: the API, post menu, install trigger
-  web/                 the web version's API: names, Upstash, memory store, Vercel entry
+  web/                 the web version's API: names, Turso, Upstash, memory store, Vercel entry
 tools/                 local preview server, web API bundle, Vercel output
 ```
 
