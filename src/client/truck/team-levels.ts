@@ -42,12 +42,15 @@ function write(levels: TeamLevel[]): boolean {
 /** The levels in the order they were put in, the first one first. */
 export const listTeamLevels = (): TeamLevel[] => read().sort((a, b) => a.at - b.at);
 
-/** Puts a draft in the New tab, or replaces the level it put there before. Returns what to tell the player. */
-export function putTeamLevel(draft: string, spec: CustomSpec, title: string): { ok: boolean; says: string } {
+/**
+ * Puts a draft in the New tab, or replaces the level it put there before. Returns what to tell the
+ * player. `changes` is set for a draft that changes a level which is online already.
+ */
+export function putTeamLevel(draft: string, spec: CustomSpec, title: string, changes: boolean): { ok: boolean; says: string } {
   const levels = read();
   const before = levels.find((l) => l.draft === draft);
   const ok = write([...levels.filter((l) => l.draft !== draft), { draft, spec: structuredClone(spec), at: before?.at ?? Date.now() }]);
-  return { ok, says: ok ? `${title} is in the New tab, on this device.` : `${title} could not go in the New tab, because this browser is not saving anything.` };
+  return { ok, says: ok ? `${title} is in the New tab on this device only. ${changes ? 'The changes are' : 'It is'} not online.` : `${title} could not go in the New tab, because this browser is not saving anything.` };
 }
 
 export function removeTeamLevel(draft: string): void {

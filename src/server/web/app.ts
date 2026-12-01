@@ -120,7 +120,8 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
   const app = new Hono().basePath('/api');
   app.notFound((c) => c.json(fail('There is nothing at this address.'), 404));
   if (!store) {
-    // 501, not 503: nothing will change on a retry, so the game stops asking until a reload.
+    // 501, not 503: nothing will change on a retry, so the game stops asking until the player
+    // publishes a level, opens the Players tab or reloads.
     const notYet = (c: Context) => c.json(fail('The leaderboard is not set up on this site yet.'), 501);
     app.get('/leaderboard/:level', notYet);
     app.get('/daily', notYet);

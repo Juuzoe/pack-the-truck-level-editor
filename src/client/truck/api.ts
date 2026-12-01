@@ -53,9 +53,17 @@ export function inRedditPost(): boolean {
 
 /**
  * Set once a request shows there is no leaderboard here (a static copy, or a web copy with no
- * database), so later calls skip the network.
+ * database), so later calls skip the network until `askAgain`.
  */
 let noServer = false;
+
+/**
+ * Lets the next calls reach the network again. A page can be older than the site's database, so
+ * publishing a level and opening the Players tab ask the site itself.
+ */
+export function askAgain(): void {
+  noServer = false;
+}
 
 async function call(path: string, init?: RequestInit, timeout = TIMEOUT_MS): Promise<{ status: number; body: unknown } | null> {
   if (noServer) return { status: 404, body: null };
@@ -273,9 +281,30 @@ export async function fetchCustom(id: string): Promise<Outcome<{ level: CustomSu
 
 /** Publishes a level with the author's own run of it as proof, in place of their level `of` if there is one. Returns its id. */
 export async function publishCustom(spec: CustomSpec, proof: CustomRun, of?: string): Promise<Outcome<string>> {
+  askAgain();
   const res = await call('/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, proof, ...(of ? { of } : {}) }) });
   if (res && isCustomPublishResponse(res.body)) return { ok: true, value: res.body.id };
   return failure(res);
+}
+
+/**
+ * What to tell the player when publishing did not work, starting with whether the level is
+ * online. A request that got no proper answer may still have published it.
+ */
+export function notPublished(title: string, outcome: Failure, changes: boolean): string {
+  const what = changes ? `The changes to ${title}` : title;
+  if (outcome.kind === 'failed') return `${what} may not be online. ${outcome.message} Check Your levels before you publish again.`;
+  const not = `${what} ${changes ? 'are' : 'is'} not online`;
+  switch (outcome.kind) {
+    case 'unavailable':
+      return `${not}, because this copy of the game has no server.`;
+    case 'offline':
+      return `${not}, because you are offline.`;
+    case 'signed-out':
+      return `${not}. Log in to Reddit to publish.`;
+    default:
+      return `${not}. ${outcome.message}`;
+  }
 }
 
 /** The levels this player has published, newest first. `site` says whose names these are. */

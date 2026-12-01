@@ -1,7 +1,7 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
 import { MAX_DRAFTS, customPieces, customTitle, parseCustomSpec, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
-import { deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, publishCustom } from './api';
+import { askAgain, deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, notPublished, publishCustom } from './api';
 import { openCustomEditor } from './custom-editor';
 import { playDraft, playPublished } from './custom-play';
 import { canStartDraft, deleteDraft, draftOf, findDraft, listDrafts, proofOf, startDraft, syncDrafts } from './drafts';
@@ -182,9 +182,10 @@ export function showPlayerLevels(tab: PlayerTab): void {
       void syncDrafts();
     }
     if (!tab.stillHere()) return;
-    say(outcome.ok ? (latest.of ? `The changes to ${title} are published.` : `${title} is published. Other players find it on this tab.`) : outcome.message);
+    say(outcome.ok ? (latest.of ? `The changes to ${title} are published.` : `${title} is published. Other players find it on this tab.`) : notPublished(title, outcome, !!latest.of));
     render(outcome.ok ? `level:${outcome.value}` : undefined);
-    if (outcome.ok) loadLists();
+    // With no proper answer, the lists say whether it was published.
+    if (outcome.ok || outcome.kind === 'failed') loadLists();
   };
 
   /** Takes a draft for a test drive straight from the list. */
@@ -252,7 +253,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
     item.append(open);
     // The team's tool, while it is on: only a draft that is a whole level can go in the New tab.
     if (teamLevelsOn() && parseCustomSpec(draft.spec).ok) {
-      item.append(iconButton(`pub:${key}`, `Put ${title} in the New tab`, PUBLISH, () => toNewTab(draft, title)));
+      item.append(iconButton(`pub:${key}`, `Put ${title} in the New tab on this device`, PUBLISH, () => toNewTab(draft, title)));
       item.append(iconButton(`text:${key}`, `Copy ${title} as text`, CLIPBOARD, () => void copyText(draft, title)));
     }
     item.append(remove);
@@ -272,7 +273,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
   const toNewTab = (draft: CustomDraft, title: string) => {
     const level = parseCustomSpec(draft.spec);
     if (!level.ok) return;
-    say(putTeamLevel(draft.id, level.spec, title).says);
+    say(putTeamLevel(draft.id, level.spec, title, !!draft.of).says);
   };
 
   /** The team's tool: copies a draft as text, so it can be added to the game for everyone (tools/add-level.mjs). */
@@ -372,6 +373,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
   say('');
   render();
 
+  askAgain();
   void syncDrafts().then((outcome) => {
     if (!tab.stillHere()) return;
     syncNote = !outcome.ok && outcome.kind === 'signed-out' ? 'Log in to Reddit to keep your drafts on your account. Until then they stay in this browser.' : '';

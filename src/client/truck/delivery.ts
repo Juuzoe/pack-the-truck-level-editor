@@ -52,7 +52,7 @@ import {
   updateCargoBrains,
 } from './animals';
 import { balanceHints, balancedSettings, provesLevel, type CustomRun } from '../../shared/custom';
-import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
+import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, notPublished, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished } from './custom-play';
 import { saveProof } from './drafts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
@@ -2052,12 +2052,12 @@ export function createDelivery(
     if (disposed) return;
     if (!outcome.ok) {
       // The team's tool: with no server to publish to, the draft goes in the New tab instead.
-      const put = outcome.kind === 'unavailable' && custom.draft && teamLevelsOn() ? putTeamLevel(custom.draft, custom.spec, custom.title) : null;
+      const put = outcome.kind === 'unavailable' && custom.draft && teamLevelsOn() ? putTeamLevel(custom.draft, custom.spec, custom.title, changes) : null;
       if (put?.ok) {
         inNewTab = true;
         hud.resultActions(resultActions());
       }
-      hud.updateResult({ note: put?.says ?? sorry(outcome) });
+      hud.updateResult({ note: put?.ok ? put.says : notPublished(custom.title, outcome, changes) });
       return;
     }
     customId = outcome.value;
