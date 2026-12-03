@@ -2,44 +2,45 @@ import type { Painter } from './painter';
 import { INK } from './ink-art';
 
 /**
- * The life in the background: landmarks on the far hills, a hot-air balloon and a few birds.
- * Everything here moves slowly and on its own clock, so the picture is alive while packing as
- * well as on the road. A `clock` of 0 stills it all, for reduced motion.
+ * The life in the background: buildings along the road, a hot-air balloon and a few birds.
+ * Everything moves slowly on its own clock, so the picture is alive while packing as well as
+ * on the road. A `clock` of 0 stills it all, for reduced motion.
  */
 
-/** Distant things take on the sky's colour: pale fills and a soft teal edge, never ink. */
-const FAR_EDGE = '#5a8f8f';
-const FAR_WALL = '#f4ead6';
-const FAR_ROOF = '#ec9d84';
-const FAR_RED = '#e48a74';
-const FAR_TRIM = '#fff7ea';
-const FAR_GLASS = '#9fc7d6';
+/** Where the roadside scenery goes in this frame's picture. */
+export type Scenery = {
+  /** The road's height under the truck, on screen. The scenery stands behind it. */
+  base: number;
+  /** The scale the delivery is built at (`f`), which sets where the buildings stand. */
+  scale: number;
+  /** How far the camera has pulled back or closed in: the buildings shrink and grow with the truck. */
+  zoom: number;
+  /** Bumper to open back while packing: the buildings there stand either side, never behind the load. */
+  clear: [number, number];
+  /** The depot on screen once it is near, and its size: buildings fade out around it. */
+  depot?: { x: number; size: number };
+};
+
+const PAPER = '#fff4df';
+const CORAL = '#ff7b5c';
+const SUN = '#ffcb47';
+const GLASS = '#bfe7f3';
+const WOOD = '#c48d55';
+const SLATE = '#5b5563';
 
 type Pt = [number, number];
 
-function shape(
-  P: Painter,
-  pts: Pt[],
-  fill: string,
-  edge = FAR_EDGE,
-  width = 1.2
-): void {
+function shape(P: Painter, pts: Pt[], fill: string, width = 1.6): void {
   P.poly(
     pts.map(([x, y]) => ({ x, y })),
     fill,
-    edge,
+    INK,
     width
   );
 }
 
-function block(
-  P: Painter,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  fill: string
-): void {
+/** A wall, door or window: a rectangle with an ink edge. */
+function box(P: Painter, x: number, y: number, w: number, h: number, fill: string, width = 1.4): void {
   shape(
     P,
     [
@@ -48,209 +49,199 @@ function block(
       [x + w, y + h],
       [x, y + h],
     ],
-    fill
+    fill,
+    width
   );
 }
 
-/** A door, window or chimney: a plain fill, as fine outlines vanish at this distance. */
-function pane(P: Painter, x: number, y: number, w: number, h: number, fill: string): void {
-  P.rect(x, y, w, h, fill);
-}
-
-/** Smoke from a chimney at (x, y): four puffs rising and thinning, one every 0.6 s. */
+/** Smoke from a chimney top at (x, y): four puffs rising and thinning, one every 0.7 s. */
 function smoke(P: Painter, x: number, y: number, clock: number): void {
   const alpha = P.alpha;
   for (let k = 0; k < 4; k++) {
-    const t = (clock / 2400 + k / 4) % 1;
-    P.alpha = alpha * 0.75 * (1 - t);
-    P.circle(x + t * 9, y - 3 - t * 26, 2.4 + t * 4.5, '#ffffff');
+    const t = (clock / 2800 + k / 4) % 1;
+    P.alpha = alpha * 0.85 * (1 - t);
+    P.circle(x + t * 12, y - 4 - t * 38, 3.5 + t * 6, '#ffffff');
   }
   P.alpha = alpha;
 }
 
+function cottage(P: Painter, clock: number): void {
+  box(P, 6, -62, 8, 18, WOOD, 1.2);
+  box(P, -30, -34, 52, 34, PAPER, 1.6);
+  shape(P, [
+    [-35, -33],
+    [-4, -58],
+    [27, -33],
+  ], CORAL);
+  box(P, -7, -20, 10, 20, WOOD, 1.2);
+  box(P, -24, -25, 10, 9, GLASS, 1.1);
+  box(P, 9, -25, 9, 9, GLASS, 1.1);
+  smoke(P, 10, -62, clock);
+}
+
+function barn(P: Painter): void {
+  // The silo first, so the barn's roof overlaps it.
+  box(P, 14, -62, 17, 62, '#dfe8ea', 1.6);
+  P.ellipse(22.5, -62, 8.5, 6, '#b8c9cd', INK, 1.4);
+  P.line(14, -44, 31, -44, '#b8c9cd', 1.4);
+  P.line(14, -24, 31, -24, '#b8c9cd', 1.4);
+  box(P, -34, -40, 50, 40, '#e2574c', 1.6);
+  shape(P, [
+    [-37, -39],
+    [-30, -53],
+    [-9, -62],
+    [12, -53],
+    [19, -39],
+  ], '#b94a40');
+  box(P, -20, -26, 22, 26, PAPER, 1.3);
+  P.line(-19, -25, 1, -1, '#e2574c', 2);
+  P.line(1, -25, -19, -1, '#e2574c', 2);
+  box(P, -13, -51, 8, 7, PAPER, 1.1);
+}
+
 function windmill(P: Painter, clock: number): void {
-  shape(
-    P,
-    [
-      [-10, 0],
-      [10, 0],
-      [5.5, -46],
-      [-5.5, -46],
-    ],
-    FAR_WALL
-  );
-  pane(P, -2.5, -10, 5, 10, '#d8b48a');
-  pane(P, -2, -30, 4, 5, FAR_GLASS);
-  shape(
-    P,
-    [
-      [-8, -45],
-      [8, -45],
-      [0, -56],
-    ],
-    FAR_ROOF
-  );
-  // The sails turn once every seven seconds.
-  const hub = { x: 0, y: -48 };
+  shape(P, [
+    [-13, 0],
+    [13, 0],
+    [7.5, -60],
+    [-7.5, -60],
+  ], PAPER);
+  box(P, -4, -13, 8, 13, WOOD, 1.1);
+  P.circle(0, -38, 3.2, GLASS, INK, 1.1);
+  shape(P, [
+    [-10, -58],
+    [10, -58],
+    [6, -67],
+    [0, -71],
+    [-6, -67],
+  ], CORAL);
+  // The sails turn once every eight seconds.
+  const hub = { x: 0, y: -63 };
   for (let b = 0; b < 4; b++) {
-    const a = clock * 0.0009 + (b * Math.PI) / 2;
+    const a = clock * 0.00079 + (b * Math.PI) / 2;
     const dx = Math.cos(a);
     const dy = Math.sin(a);
-    const nx = -dy;
-    const ny = dx;
-    const at = (r: number, side: number): Pt => [
-      hub.x + dx * r + nx * side,
-      hub.y + dy * r + ny * side,
-    ];
-    P.line(hub.x, hub.y, hub.x + dx * 31, hub.y + dy * 31, FAR_EDGE, 1.3);
-    shape(P, [at(6, 1), at(31, 1), at(31, 7), at(6, 7)], FAR_TRIM, FAR_EDGE, 1);
+    const at = (r: number, side: number): Pt => [hub.x + dx * r - dy * side, hub.y + dy * r + dx * side];
+    P.line(hub.x, hub.y, hub.x + dx * 42, hub.y + dy * 42, INK, 1.4);
+    shape(P, [at(8, 1.5), at(42, 1.5), at(42, 10), at(8, 10)], '#fffaf1', 1.1);
+    const [mx, my] = at(25, 1.5);
+    const [nx, ny] = at(25, 10);
+    P.line(mx, my, nx, ny, '#d8c4a0', 0.9);
   }
-  P.circle(hub.x, hub.y, 2.4, FAR_ROOF, FAR_EDGE, 1);
+  P.circle(hub.x, hub.y, 3.4, SUN, INK, 1.2);
 }
 
-function farm(P: Painter): void {
-  // The silo first, so the barn's roof overlaps it.
-  block(P, 18, -50, 15, 50, '#d3e0e2');
-  P.ellipse(25.5, -50, 7.5, 5.5, '#b9cdd1', FAR_EDGE, 1.2);
-  P.line(18, -34, 33, -34, '#a9bfc4', 1);
-  P.line(18, -18, 33, -18, '#a9bfc4', 1);
-  block(P, -24, -26, 44, 26, FAR_RED);
-  shape(
-    P,
-    [
-      [-27, -26],
-      [-19, -38],
-      [-2, -45],
-      [15, -38],
-      [23, -26],
-    ],
-    '#cf6f5c'
-  );
-  pane(P, -9, -17, 14, 17, FAR_TRIM);
-  P.line(-9, -17, 5, 0, FAR_RED, 1.4);
-  P.line(5, -17, -9, 0, FAR_RED, 1.4);
-  pane(P, -5, -35, 6, 5, FAR_TRIM);
+function waterTower(P: Painter): void {
+  P.line(-15, 0, -11, -58, INK, 2.2);
+  P.line(15, 0, 11, -58, INK, 2.2);
+  P.line(-13, -18, 13, -38, INK, 1.2);
+  P.line(13, -18, -13, -38, INK, 1.2);
+  P.rect(-21, -88, 42, 31, INK, 7);
+  P.rect(-19.5, -86.5, 39, 28, PAPER, 6);
+  P.rect(-19.5, -78, 39, 8, CORAL);
+  shape(P, [
+    [-23, -87],
+    [0, -101],
+    [23, -87],
+  ], SLATE);
 }
 
-function village(P: Painter, clock: number): void {
-  // A cottage with a smoking chimney, a taller house and the church.
-  block(P, -40, -18, 20, 18, FAR_WALL);
-  pane(P, -26, -30, 4, 9, '#d8b48a');
-  shape(
-    P,
-    [
-      [-43, -18],
-      [-30, -29],
-      [-17, -18],
-    ],
-    FAR_ROOF
-  );
-  pane(P, -34, -12, 5, 5, FAR_GLASS);
-  smoke(P, -24, -30, clock);
-  block(P, -15, -28, 19, 28, '#f6dcc0');
-  shape(
-    P,
-    [
-      [-17, -28],
-      [-5.5, -38],
-      [6, -28],
-    ],
-    '#d98a7a'
-  );
-  pane(P, -11, -22, 4, 5, FAR_GLASS);
-  pane(P, -3, -22, 4, 5, FAR_GLASS);
-  block(P, 9, -22, 22, 22, FAR_WALL);
-  block(P, 15, -42, 10, 20, FAR_WALL);
-  shape(
-    P,
-    [
-      [13.5, -42],
-      [26.5, -42],
-      [20, -60],
-    ],
-    '#d98a7a'
-  );
-  P.circle(20, -34, 2.6, FAR_GLASS);
-  pane(P, 17.5, -10, 5, 10, '#d8b48a');
-}
+/** The buildings, each with its width in its own units. */
+const BUILDINGS: { w: number; draw: (P: Painter, clock: number) => void }[] = [
+  { w: 66, draw: cottage },
+  { w: 70, draw: barn },
+  { w: 84, draw: windmill },
+  { w: 46, draw: waterTower },
+];
 
-const LANDMARKS = [windmill, farm, village] as const;
-
-/** How far apart the landmarks stand on their hills. */
-const LANDMARK_GAP = 560;
+/** Buildings are drawn at this share of the truck's scale: a little way behind the fence. */
+const SIZE = 0.85;
+/** They pass at this share of the road's speed. */
+const DEPTH = 0.36;
 
 /**
- * Landmarks standing on a range of hills that drifts at `depth` of the road's speed. `ridge`
- * gives the hills' height at a screen x. `seed` picks the order, so deliveries differ.
+ * Buildings along the road, standing behind the fence. While packing, one stands just behind
+ * the open back and one just past the cab, so neither sits behind the load; the drive brings
+ * the rest. `seed` picks which, so neighbouring deliveries differ.
  */
-export function drawLandmarks(
+export function drawRoadside(
   P: Painter,
   x0: number,
   x1: number,
-  ridge: (x: number) => number,
+  scenery: Scenery,
   travel: number,
-  depth: number,
   clock: number,
   seed: number
 ): void {
-  const n = Math.ceil((x1 - x0 + 400) / LANDMARK_GAP) + 1;
-  const span = n * LANDMARK_GAP;
-  // Neighbouring deliveries get unrelated spacing and order.
+  const n = BUILDINGS.length;
   const mix = Math.imul(seed + 1, 2654435761) >>> 0;
-  const shift = mix % LANDMARK_GAP;
-  const first = (mix >>> 9) % LANDMARKS.length;
-  for (let i = 0; i < n; i++) {
-    const x =
-      x0 -
-      200 +
-      ((((i * LANDMARK_GAP + shift - travel * depth) % span) + span) % span);
-    if (x < x0 - 80 || x > x1 + 80) continue;
-    const draw = LANDMARKS[(i + first) % LANDMARKS.length];
-    if (!draw) continue;
+  const kind = (k: number) => BUILDINGS[(((k + mix) % n) + n) % n] ?? BUILDINGS[0];
+  /** Space between two buildings, in screen units, different from slot to slot. */
+  const gap = (k: number) => (150 + ((Math.imul(k + mix, 40503) >>> 7) % 190)) * (scenery.scale / 2);
+  const at = scenery.scale * SIZE;
+  const shift = travel * DEPTH;
+  const y = scenery.base - 44 * scenery.scale * scenery.zoom;
+  const size = scenery.scale * scenery.zoom * SIZE;
+  const draw = (k: number, centre: number) => {
+    const x = centre - shift;
+    const b = kind(k);
+    if (!b) return;
+    const half = (b.w / 2) * size;
+    if (x + half < x0 - 20 || x - half > x1 + 20) return;
+    // Buildings make way for the depot, fading as it comes near.
+    let fade = 1;
+    if (scenery.depot) {
+      const dx = Math.abs(x - scenery.depot.x);
+      fade = Math.max(0, Math.min(1, (dx - 190 * scenery.depot.size) / (120 * scenery.depot.size)));
+    }
+    if (fade <= 0) return;
+    const alpha = P.alpha;
+    P.alpha = alpha * fade;
     P.save();
-    P.translate(x, ridge(x) + 5);
-    P.scale(0.9);
-    draw(P, clock);
+    P.translate(x, y);
+    P.scale(size);
+    b.draw(P, clock);
     P.restore();
+    P.alpha = alpha;
+  };
+  // Behind the open back, and further back down the road.
+  let left = scenery.clear[0] - 18 - ((kind(-1)?.w ?? 60) / 2) * at;
+  for (let k = -1; k >= -4 && left - shift > x0 - 400; k--) {
+    draw(k, left);
+    left -= (((kind(k)?.w ?? 60) + (kind(k - 1)?.w ?? 60)) / 2) * at + gap(k);
+  }
+  // Past the cab, and on down the road ahead.
+  let right = scenery.clear[1] + 18 + ((kind(0)?.w ?? 60) / 2) * at;
+  for (let k = 0; k < 200 && right - shift < x1 + 400; k++) {
+    draw(k, right);
+    right += (((kind(k)?.w ?? 60) + (kind(k + 1)?.w ?? 60)) / 2) * at + gap(k + 1);
   }
 }
 
 /** A hot-air balloon in the home screen's colours, bobbing as it drifts. */
-export function drawBalloon(
-  P: Painter,
-  x: number,
-  y: number,
-  clock: number
-): void {
+export function drawBalloon(P: Painter, x: number, y: number, clock: number): void {
   const bob = Math.sin(clock / 2600) * 6;
   P.save();
   P.translate(x, y + bob);
   P.line(-9, 20, -5, 34, INK, 1.2);
   P.line(9, 20, 5, 34, INK, 1.2);
   P.rect(-7, 33, 14, 10, INK, 2.5);
-  P.rect(-5.6, 34.4, 11.2, 7.2, '#c48d55', 1.8);
+  P.rect(-5.6, 34.4, 11.2, 7.2, WOOD, 1.8);
   // Nested ellipses read as the envelope's stripes.
-  P.ellipse(0, 0, 22, 25, '#ff7b5c');
-  P.ellipse(0, 0, 13, 25, '#ffcb47');
-  P.ellipse(0, 0, 5, 25, '#fff4df');
+  P.ellipse(0, 0, 22, 25, CORAL);
+  P.ellipse(0, 0, 13, 25, SUN);
+  P.ellipse(0, 0, 5, 25, PAPER);
   P.ellipse(0, 0, 22, 25, null, INK, 1.8);
-  P.rect(-9, 19, 18, 4, '#ff7b5c', 1.5);
+  P.rect(-9, 19, 18, 4, CORAL, 1.5);
   P.restore();
 }
 
 /** A few birds in a loose V, flapping about once a second. */
-export function drawBirds(
-  P: Painter,
-  x: number,
-  y: number,
-  clock: number
-): void {
+export function drawBirds(P: Painter, x: number, y: number, clock: number): void {
   for (let j = 0; j < 3; j++) {
     const bx = x - j * 15;
-    const by = y + (j % 2 ? 7 : -1) * (j ? 1 : 0) + j * 3;
-    const k = clock
-      ? 2.6 + 2.4 * Math.sin((clock / 1100) * Math.PI * 2 + j * 0.9)
-      : 3;
+    const by = y + (j === 2 ? 7 : 0) + j * 3;
+    const k = clock ? 2.6 + 2.4 * Math.sin((clock / 1100) * Math.PI * 2 + j * 0.9) : 3;
     P.polyline(
       [
         { x: bx - 7, y: by - k },

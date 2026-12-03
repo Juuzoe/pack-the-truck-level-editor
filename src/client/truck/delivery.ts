@@ -3552,10 +3552,19 @@ export function createDelivery(
    * A bright moving day: sky, sun, drifting clouds and two layers of hills at different
    * depths. It covers everything the canvas shows, not only the play area.
    */
-  function paintSky(P: Painter): void {
+  /** The road's height under the truck on screen, eased so the roadside doesn't bob on bumps. */
+  let roadsideBase = NaN;
+  function paintSky(P: Painter, under: number, depot?: { x: number; size: number }): void {
+    roadsideBase = st.phase === 'plan' || Number.isNaN(roadsideBase) ? under : roadsideBase + (under - roadsideBase) * 0.08;
     // The background's own life (sails, smoke, a balloon, birds) runs on the wall clock and
-    // stands still for reduced motion. The level picks which landmarks stand on the hills.
-    illustratedSky(P, W, H, view, travel, reducedMotion() ? 0 : performance.now(), level % 997);
+    // stands still for reduced motion. The level picks which buildings line the road.
+    illustratedSky(P, W, H, view, travel, reducedMotion() ? 0 : performance.now(), level % 997, {
+      base: roadsideBase,
+      scale: f,
+      zoom: st.phase === 'plan' ? 1 : zoom,
+      clear: [frame.x0, frame.x1],
+      ...(depot ? { depot } : {}),
+    });
   }
 
   /** Grass with an asphalt road along its top edge. */
@@ -3730,13 +3739,13 @@ export function createDelivery(
     bg.begin();
     truck.begin();
     fg.begin();
-    paintSky(bg);
     if (st.phase === 'plan') {
       truckLayer.setPosition(0, 0).setRotation(0).setScale(1);
       const base = road.roadPose(0).y;
       const ground: Vec[] = [];
       for (let x = Math.floor(view.x0) - 5; x <= view.x1 + 5; x += 5)
         ground.push({ x, y: oy + road.roadY(x - ox) - base });
+      paintSky(bg, oy + road.roadY(0) - base);
       paintGround(bg, ground);
       paintObstacles(bg, 'back', ox, oy);
       drawTruck(truck);
@@ -3786,6 +3795,10 @@ export function createDelivery(
           y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom,
         });
       }
+      paintSky(bg, ty + (road.roadY(travel) - pose.y) * zoom, {
+        x: tx + (routeEnd + 110 * f - travel) * zoom,
+        size: zoom * f,
+      });
       paintGround(bg, ground);
       // Signs stand behind the truck, so they never cover the cargo.
       for (const sign of road.signs) {

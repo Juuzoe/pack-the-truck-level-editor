@@ -3,7 +3,7 @@ import { meta, partsOf, type Body, type Vec } from './core';
 import type { Bed } from './fixtures';
 import { INK } from './ink-art';
 import type { TruckPaint } from './garage';
-import { drawBalloon, drawBirds, drawLandmarks } from './scenery';
+import { drawBalloon, drawBirds, drawRoadside, type Scenery } from './scenery';
 
 const poly = (
   P: Painter,
@@ -336,7 +336,8 @@ export function illustratedSky(
   view: View,
   travel: number,
   clock = 0,
-  seed = 0
+  seed = 0,
+  scenery?: Scenery
 ): void {
   const { x0, y0, x1, y1 } = view,
     vw = x1 - x0;
@@ -393,28 +394,31 @@ export function illustratedSky(
       P.restore();
     }
   }
-  // A balloon drifts across far away, and now and then a few birds fly over.
-  const balloonSpan = vw + 500;
+  // The balloon hangs in the sky across from the sun, swaying a little, and now and then a
+  // few birds cross high up.
+  // Where there is sky left of the open back it hangs in the middle of it; otherwise it keeps
+  // clear of the piece count in the top left corner.
+  const flank = scenery ? scenery.clear[0] - x0 : 0;
   drawBalloon(
     P,
-    x0 - 250 + ((((W * 0.3 + seed * 137 - travel * 0.02 - clock * 0.004) % balloonSpan) + balloonSpan) % balloonSpan),
-    H * 0.31,
+    (scenery && flank > 140 ? (x0 + scenery.clear[0]) / 2 : x0 + Math.max(vw * 0.1, 130)) +
+      Math.sin(clock / 7000) * 14 -
+      travel * 0.003,
+    Math.max(y0 + 95, H * 0.12),
     clock
   );
   const birdSpan = vw + 1600;
   drawBirds(
     P,
     x0 - 300 + ((((seed * 211 + W * 0.45 + clock * 0.028 - travel * 0.06) % birdSpan) + birdSpan) % birdSpan),
-    H * 0.19 + (seed % 3) * 14,
+    Math.max(y0 + 30, H * 0.07),
     clock
   );
-  for (const [layer, [depth, fill, base, amp, period]] of (
-    [
-      [0.045, '#a9d8c9', 0.55, 0.1, 650],
-      [0.095, '#93cdb2', 0.65, 0.11, 470],
-      [0.18, '#7fbf9c', 0.76, 0.075, 390],
-    ] as const
-  ).entries()) {
+  for (const [depth, fill, base, amp, period] of [
+    [0.045, '#a9d8c9', 0.55, 0.1, 650],
+    [0.095, '#93cdb2', 0.65, 0.11, 470],
+    [0.18, '#7fbf9c', 0.76, 0.075, 390],
+  ] as const) {
     const ridge = (x: number) => {
       const u = x + travel * depth;
       return H * (base - Math.sin((u / period) * Math.PI) * amp - Math.sin(u / 117) * amp * 0.14);
@@ -430,9 +434,11 @@ export function illustratedSky(
         '#5f9f82',
         0.8
       );
-    // The landmarks stand on the middle range, and the near hills hide their feet.
-    if (layer === 1) drawLandmarks(P, x0, x1, ridge, travel, depth, clock, seed);
   }
+  // The trees, the buildings and the fence stand behind the road, wherever it is on screen;
+  // without scenery they keep the old heights.
+  const behind = (units: number, fallback: number) =>
+    scenery ? scenery.base - units * scenery.scale * scenery.zoom : H * fallback;
   // Distant orchard trees and a loose fence move more slowly than the road.
   const treeSpan = vw + 480;
   for (let i = 0; i < Math.ceil(treeSpan / 420); i++) {
@@ -440,7 +446,7 @@ export function illustratedSky(
         x0 +
         ((((i * 427 + 81 - travel * 0.27) % treeSpan) + treeSpan) % treeSpan) -
         160,
-      y = H * 0.77,
+      y = behind(52, 0.77),
       s = 0.68 + (i % 3) * 0.16;
     P.save();
     P.translate(x, y);
@@ -477,13 +483,14 @@ export function illustratedSky(
     );
     P.restore();
   }
+  if (scenery) drawRoadside(P, x0, x1, scenery, travel, clock, seed);
   const fenceSpan = vw + 300;
   for (let i = 0; i < Math.ceil(fenceSpan / 120); i++) {
     const x =
         x0 +
         ((((i * 121 - travel * 0.4) % fenceSpan) + fenceSpan) % fenceSpan) -
         140,
-      y = H * 0.82 + Math.sin(i * 1.3) * 8;
+      y = behind(37, 0.82) + Math.sin(i * 1.3) * 8;
     P.line(x, y - 20, x + 118, y - 18, '#d9a86c', 3);
     P.line(x, y - 9, x + 118, y - 7, '#d9a86c', 3);
     P.line(x, y, x - 2, y - 38, '#a8774c', 5);
