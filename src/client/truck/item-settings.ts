@@ -1,3 +1,5 @@
+import { DEFAULT_PHYSICS, customPhysics, physicsSettings, setPhysicsSettings } from './physics-settings';
+import { PHYSICS_RANGES } from '../../shared/physics';
 import { createTeamControls, LEVEL_DRAFT_KEY } from './team-editor';
 import { BALANCE_REVISION, BOARD_SEASON, parseTeamBalance } from '../../shared/team-balance';
 import { getPreviewLevels, hasPreviewLevels, setPreviewLevels } from '../../shared/levels';
@@ -60,7 +62,7 @@ try {
 } catch { /* Storage may be unavailable. Session settings still work. */ }
 
 export const itemSettings = (id: string): ItemSettings => ({ ...(overrides[id] ?? defaultItemSettings(id)) });
-export const customItems = (): boolean => hasPreviewLevels() || customGel() || Object.keys(overrides).some((id) => {
+export const customItems = (): boolean => hasPreviewLevels() || customPhysics() || customGel() || Object.keys(overrides).some((id) => {
   const defaults = defaultItemSettings(id);
   return Object.entries(overrides[id] ?? {}).some(([key, value]) => defaults[key as keyof ItemSettings] !== value);
 });
@@ -71,7 +73,7 @@ const fingerprint = (text: string): string => {
   return (h >>> 0).toString(16).padStart(8, '0');
 };
 /** Where this browser's bests are kept: a custom run's own place, or the boards' season. */
-export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig, levels: getPreviewLevels() })) : BOARD_SEASON);
+export const settingsProfile = (): string => (customItems() ? 'custom-' + fingerprint(JSON.stringify({ items: overrides, gel: gelConfig, physics: physicsSettings(), levels: getPreviewLevels() })) : BOARD_SEASON);
 
 /** The animals in the catalogue, for the one checkbox that makes them all invulnerable. */
 const ANIMAL_IDS = [...ITEM_CATALOG].filter(([, d]) => ANIMALS.has(d.shape)).map(([id]) => id);
@@ -80,9 +82,9 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
   const dialog = document.createElement('dialog');
   dialog.className = 'item-settings';
   dialog.setAttribute('aria-labelledby', 'settings-title');
-  const title = document.createElement('h2'); title.id = 'settings-title'; title.textContent = 'Items and deliveries';
+  const title = document.createElement('h2'); title.id = 'settings-title'; title.textContent = 'Items, physics and deliveries';
   const description = document.createElement('p');
-  description.textContent = 'Edit items or choose Delivery settings below. Apply settings tests your draft immediately. GitLab publishing shares it with the team. Custom test runs stay off the leaderboard.';
+  description.textContent = 'Choose an item, Physics settings or Delivery settings below. Apply settings tests your draft immediately. GitLab publishing shares it with the team. Custom test runs stay off the leaderboard.';
   const opener = document.activeElement;
   const pick = document.createElement('label'); pick.className = 'item-pick'; pick.textContent = 'Piece to change';
   const select = document.createElement('select'); pick.append(select);
@@ -105,19 +107,41 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
     render();
   };
   for (const [id, d] of ITEM_CATALOG) if (d.shape !== 'glue') select.add(new Option(d.name, id));
+  select.add(new Option('Physics settings', '__physics'));
   select.add(new Option('Glue (placement tool)', '__gel'));
   select.add(new Option('Delivery settings', '__levels'));
   select.add(new Option('GitLab publishing', '__publish'));
   const gelDraft = gripSettings();
+  const physicsDraft = physicsSettings();
   const fields = document.createElement('form'); fields.className = 'item-fields';
   fields.onsubmit = (e) => e.preventDefault();
-  const team = createTeamControls(draft, gelDraft, level, render);
+  const team = createTeamControls(draft, gelDraft, physicsDraft, level, render);
   function render(): void {
     fields.replaceChildren();
     syncGuard();
     guard.hidden = select.value.startsWith('__');
     if (select.value === '__levels') { fields.append(team.levelPanel); return; }
     if (select.value === '__publish') { fields.append(team.publishPanel); return; }
+    if (select.value === '__physics') {
+      const hint = document.createElement('p');
+      hint.textContent = 'These values apply to every delivery. Movement and jump strength increase the response to the road. Higher friction and damping reduce movement. Safe impact bonus ignores small hits; damage multiplier controls harder hits. Apply settings restarts the selected delivery with your draft.';
+      fields.append(hint);
+      for (const [key, label] of [
+        ['motionStrength', 'Movement strength'], ['jumpStrength', 'Jump strength'],
+        ['frictionScale', 'Friction multiplier'], ['bounceBoost', 'Extra bounce'],
+        ['dragScale', 'Motion damping multiplier'], ['safeImpactBonus', 'Extra safe impact speed'],
+        ['damageScale', 'Impact damage multiplier'], ['edgeAssist', 'Edge forgiveness'],
+        ['edgeZone', 'Edge forgiveness distance'],
+      ] as const) {
+        const row = document.createElement('label'); row.textContent = label;
+        const input = document.createElement('input'); input.type = 'number';
+        const [min, max] = PHYSICS_RANGES[key];
+        input.min = String(min); input.max = String(max); input.step = 'any'; input.required = true; input.value = String(physicsDraft[key]);
+        input.oninput = () => { if (input.checkValidity()) physicsDraft[key] = input.valueAsNumber; };
+        row.append(input); fields.append(row);
+      }
+      return;
+    }
     if (select.value === '__gel') {
       for (const [key, label, min, max, step] of [['applications', 'Glue supply (3 is standard)', 0, 10, 1], ['friction', 'Coated sliding friction', 0, 3, 0.1], ['staticFriction', 'Coated resting grip', 0, 10, 0.1], ['radius', 'Floor patch radius', 5, 100, 1]] as const) {
         const row = document.createElement('label'); row.textContent = label;
@@ -161,12 +185,13 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   };
   dialog.addEventListener('cancel', close);
-  button('Reset selected values', () => { if (select.value === '__levels') { team.resetLevel(); return; } if (select.value === '__publish') return; if (select.value === '__gel') Object.assign(gelDraft, DEFAULT_GRIP); else draft[select.value] = defaultItemSettings(select.value); render(); });
-  button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); Object.assign(gelDraft, DEFAULT_GRIP); team.resetLevels(); render(); });
+  button('Reset selected values', () => { if (select.value === '__levels') { team.resetLevel(); return; } if (select.value === '__publish') return; if (select.value === '__physics') Object.assign(physicsDraft, DEFAULT_PHYSICS); else if (select.value === '__gel') Object.assign(gelDraft, DEFAULT_GRIP); else draft[select.value] = defaultItemSettings(select.value); render(); });
+  button('Reset all', () => { for (const id of ITEM_CATALOG.keys()) draft[id] = defaultItemSettings(id); Object.assign(gelDraft, DEFAULT_GRIP); Object.assign(physicsDraft, DEFAULT_PHYSICS); team.resetLevels(); render(); });
   button('Cancel', close);
   button('Apply settings', () => {
     if (!fields.reportValidity()) return;
     try { team.validate(); team.apply(); } catch (error) { team.status.textContent = error instanceof Error ? error.message : 'Check the draft values.'; return; }
+    setPhysicsSettings(physicsDraft);
     overrides = draft;
     gelConfig = parseGripSettings(gelDraft);
     try { localStorage.setItem(GEL_KEY, JSON.stringify(gelConfig)); } catch { /* Keep session values. */ }

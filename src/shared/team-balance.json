@@ -616,5 +616,16 @@
     "friction": 1.8,
     "staticFriction": 5,
     "radius": 5
+  },
+  "physics": {
+    "motionStrength": 1.55,
+    "jumpStrength": 2.2,
+    "frictionScale": 0.78,
+    "bounceBoost": 0.08,
+    "dragScale": 0.7,
+    "safeImpactBonus": 1.5,
+    "damageScale": 0.45,
+    "edgeAssist": 0.18,
+    "edgeZone": 55
   }
 }

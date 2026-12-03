@@ -1,10 +1,11 @@
+import { parsePhysicsPatch, type PhysicsSettings } from './physics.ts';
 import rawBalance from './team-balance.json' with { type: 'json' };
 import type { ItemSettings } from './items.ts';
 import type { GripSettings } from './specials.ts';
 
 export type PieceBalance = { limit: number; scale: number };
 export type LevelBalance = { name?: string; w?: number; h?: number; roof?: boolean; light?: boolean; glue?: number; faster?: number; slower?: number; pieces?: Record<string, PieceBalance> };
-export type TeamBalance = { version: 1; items: Record<string, Partial<ItemSettings>>; levels: Record<string, LevelBalance>; glue: Partial<GripSettings> };
+export type TeamBalance = { version: 1; items: Record<string, Partial<ItemSettings>>; levels: Record<string, LevelBalance>; glue: Partial<GripSettings>; physics?: Partial<PhysicsSettings> };
 export const ITEM_RANGES = {
   weight: [0.001, 200], score: [0, 100000], size: [0.1, 4], maxHealth: [1, 10000], resistance: [0.05, 100],
   safeImpact: [0, 50], impactDamage: [0, 1000], friction: [0, 2], staticFriction: [0, 4], bounce: [0, 1], airDrag: [0, 0.5],
@@ -18,7 +19,7 @@ const keysOnly = (v: Record<string, unknown>, keys: readonly string[]) => Object
 const idOK = (id: string) => /^[a-z][a-z0-9_]{0,63}$/.test(id);
 /** Reject malformed downloads rather than trusting a network response or executing source. */
 export function parseTeamBalance(input: unknown): TeamBalance {
-  if (!isRecord(input) || input.version !== 1 || !keysOnly(input, ['version', 'items', 'levels', 'glue']) || !isRecord(input.items) || !isRecord(input.levels) || !isRecord(input.glue)) throw new Error('This is not a valid balance file.');
+  if (!isRecord(input) || input.version !== 1 || !keysOnly(input, ['version', 'items', 'levels', 'glue', 'physics']) || !isRecord(input.items) || !isRecord(input.levels) || !isRecord(input.glue)) throw new Error('This is not a valid balance file.');
   const out: TeamBalance = { version: 1, items: {}, levels: {}, glue: {} };
   for (const [id, raw] of Object.entries(input.items)) {
     if (!idOK(id) || !isRecord(raw) || !keysOnly(raw, [...Object.keys(ITEM_RANGES), ...FLAGS])) throw new Error('An item setting is invalid.');
@@ -72,6 +73,7 @@ export function parseTeamBalance(input: unknown): TeamBalance {
     out.glue[key] = input.glue[key];
   }
   if (!keysOnly(input.glue, ['applications', 'friction', 'staticFriction', 'radius'])) throw new Error('An unknown glue setting was supplied.');
+  if (input.physics !== undefined) out.physics = parsePhysicsPatch(input.physics);
   return out;
 }
 export const TEAM_BALANCE = parseTeamBalance(rawBalance);
@@ -83,7 +85,7 @@ export function balanceFingerprint(value: unknown): string {
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
   return (hash >>> 0).toString(16);
 }
-export const BALANCE_REVISION = Object.keys(TEAM_BALANCE.items).length || Object.keys(TEAM_BALANCE.levels).length || Object.keys(TEAM_BALANCE.glue).length ? balanceFingerprint(TEAM_BALANCE) : 'standard';
+export const BALANCE_REVISION = Object.keys(TEAM_BALANCE.items).length || Object.keys(TEAM_BALANCE.levels).length || Object.keys(TEAM_BALANCE.glue).length || Object.keys(TEAM_BALANCE.physics ?? {}).length ? balanceFingerprint(TEAM_BALANCE) : 'standard';
 /**
  * Where the leaderboards, stats, replays and personal bests are kept. Until 22 November 2026
  * this was the balance revision, so every tuning commit started every board again; the boards

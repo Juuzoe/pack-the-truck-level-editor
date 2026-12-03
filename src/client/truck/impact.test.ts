@@ -1,3 +1,4 @@
+import { ORIGINAL_PHYSICS, cargoAcceleration, collisionDamage } from '../../shared/physics.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -39,7 +40,7 @@ function rig(load: Body[]) {
     if (pair.isSensor) return;
     const speed = impactSpeed(a, b, collision);
     peak = Math.max(peak, speed);
-    const amount = Math.max(0, speed - 3.5) * 9;
+    const amount = collisionDamage(speed, 3.5, 9, ORIGINAL_PHYSICS);
     tracker.record(a.id + ':' + b.id, a, b, speed, a.isStatic ? 0 : amount, b.isStatic ? 0 : amount);
   };
   setContactRule(rule);
@@ -89,7 +90,7 @@ await test('a falling object is measured before the solver removes its incoming 
     body.setVelocity(box, { x: 0, y: 10 });
     r.step(8);
     assert.ok(r.peak() > 9);
-    assert.ok(r.health(box) < 60);
+    assert.ok(r.health(box) > 50 && r.health(box) < 90, 'a visible hard hit should hurt without destroying the cargo');
     const landedHealth = r.health(box);
     r.step(120);
     assert.equal(r.health(box), landedHealth);
@@ -162,4 +163,43 @@ await test('mass response preserves heavy cargo without treating the floor as tw
   assert.equal(impactMassFactor(1, 1, false), 1);
   assert.ok(impactMassFactor(12, 0.2, false) < 0.04);
   assert.ok(impactMassFactor(0.2, 12, false) > 1.9);
+});
+
+await test('small real taps stay harmless through repeated settle and strike cycles', () => {
+  const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
+  const box = bodies.rectangle(0, 80, 20, 20, { frictionAir: 0 });
+  const r = rig([floor, box]);
+  try {
+    for (let tap = 0; tap < 20; tap++) {
+      r.step(20);
+      body.setVelocity(box, { x: 0, y: 4.5 });
+      r.step();
+    }
+    assert.equal(r.health(box), 100);
+    body.setVelocity(box, { x: 0, y: 11 });
+    r.step();
+    assert.ok(r.health(box) < 100);
+  } finally { r.close(); }
+});
+
+await test('the stronger road response produces a visibly higher jump in the Matter solver', () => {
+  function jump(strength: number): number {
+    const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
+    const box = bodies.rectangle(0, 80, 20, 20, { frictionAir: 0 });
+    const r = rig([floor, box]);
+    try {
+      r.step(30);
+      const start = box.position.y;
+      let top = start;
+      for (let step = 0; step < 100; step++) {
+        const a = cargoAcceleration(0, step < 2 ? 0.8 : 0, 0, 0, 0, 0, { ...ORIGINAL_PHYSICS, jumpStrength: strength });
+        body.applyForce(box, box.position, { x: 0, y: box.mass * a.y / (1000 / 60) ** 2 });
+        r.step();
+        top = Math.min(top, box.position.y);
+      }
+      return start - top;
+    } finally { r.close(); }
+  }
+  const old = jump(1), stronger = jump(ORIGINAL_PHYSICS.jumpStrength);
+  assert.ok(stronger > old * 2 && stronger > 15, JSON.stringify({ old, stronger }));
 });

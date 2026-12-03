@@ -1,3 +1,5 @@
+import { DEFAULT_PHYSICS } from './physics-settings';
+import type { PhysicsSettings } from '../../shared/physics';
 import { TEAM_BALANCE, BALANCE_REVISION, balanceFingerprint, isRecord, parseTeamBalance, type TeamBalance, type LevelBalance } from '../../shared/team-balance';
 import { JOBS, ORIGINAL_JOBS, applyLevelBalance, getPreviewLevels, setPreviewLevels, piecesOf, totalPieces } from '../../shared/levels';
 import { ITEM_CATALOG, defaultItemSettings, type ItemSettings } from '../../shared/items';
@@ -15,7 +17,7 @@ function metadata(raw: unknown): { revision: string; data: TeamBalance } {
 }
 
 /** Panels share the item dialog's draft; nothing changes in the game until Apply is pressed. */
-export function createTeamControls(items: Record<string, ItemSettings>, glue: GripSettings, startLevel: number, refreshItems: () => void) {
+export function createTeamControls(items: Record<string, ItemSettings>, glue: GripSettings, physics: PhysicsSettings, startLevel: number, refreshItems: () => void) {
   let levels: Record<string, LevelBalance> = { ...clone(TEAM_BALANCE.levels), ...getPreviewLevels() };
   const levelPanel = document.createElement('div'); levelPanel.className = 'team-level-panel';
   const publishPanel = document.createElement('div'); publishPanel.className = 'team-publish-panel';
@@ -70,7 +72,7 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
   levelPanel.append(label('Delivery to edit', levelPick), body); renderLevel();
 
   function snapshot(): TeamBalance {
-    const all: TeamBalance = { version: 1, items: clone(TEAM_BALANCE.items), levels: clone(levels), glue: balanceFingerprint(glue) === balanceFingerprint(DEFAULT_GRIP) ? clone(TEAM_BALANCE.glue) : { ...glue } };
+    const all: TeamBalance = { version: 1, items: clone(TEAM_BALANCE.items), levels: clone(levels), physics: { ...physics }, glue: balanceFingerprint(glue) === balanceFingerprint(DEFAULT_GRIP) ? clone(TEAM_BALANCE.glue) : { ...glue } };
     for (const [id, config] of Object.entries(items)) {
       if (ITEM_CATALOG.get(id)?.shape === 'glue') continue;
       if (balanceFingerprint(config) !== balanceFingerprint(defaultItemSettings(id))) all.items[id] = { ...config };
@@ -123,7 +125,7 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
       }
       if (Object.keys(data.items).some(id => !ITEM_CATALOG.has(id))) throw new Error('This draft contains an unknown item.');
       for (const id of Object.keys(items)) items[id] = { ...defaultItemSettings(id), ...(data.items[id] ?? {}) };
-      Object.assign(glue, DEFAULT_GRIP, data.glue); levels = clone(data.levels); snapshot(); renderLevel(); refreshItems(); status.textContent = 'Draft imported. Apply it to test, or commit it for the team.';
+      Object.assign(glue, DEFAULT_GRIP, data.glue); Object.assign(physics, DEFAULT_PHYSICS, data.physics); levels = clone(data.levels); snapshot(); renderLevel(); refreshItems(); status.textContent = 'Draft imported. Apply it to test, or commit it for the team.';
     } catch (error) { status.textContent = error instanceof Error ? error.message : 'This draft could not be imported.'; }
     finally { load.value = ''; }
   })(); };

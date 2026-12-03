@@ -1,3 +1,5 @@
+import { cargoAcceleration, collisionDamage, edgeMotion, edgeWeight } from '../../shared/physics';
+import { physicsSettings } from './physics-settings';
 import { animalOutcome, animalPoster } from './animal-posters';
 import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
 import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
@@ -371,6 +373,7 @@ export function createDelivery(
   const job = jobAt(level);
   // Each new attempt dresses the animals afresh; a resize mid-packing keeps their looks.
   if (!quiet) rerollAnimalLooks();
+  const physics = physicsSettings();
   const gravity = world.localWorld.gravity;
   const bed = bedFor(W, H, level);
   const { f, cw, ch, ox, oy, left, right } = bed;
@@ -1191,7 +1194,7 @@ export function createDelivery(
       { key: 'route', label: 'View route', icon: ICONS.route, menu: true, onClick: showRoute },
       // The paint and the outfits are picked before the drive, like the load.
       { key: 'garage', label: 'Garage', icon: ICONS.garage, menu: true, onClick: openGarage },
-      ...(showSettings ? [{ key: 'settings', label: 'Items and levels', icon: ICONS.settings, menu: true, onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
+      ...(showSettings ? [{ key: 'settings', label: 'Items, physics and levels', icon: ICONS.settings, menu: true, onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
     ]);
   }
   function holdThrottle(side: keyof typeof held, who: string, down: boolean): void {
@@ -2020,7 +2023,7 @@ export function createDelivery(
       hud.updateResult({
         note: done.proven
           ? customRun
-            ? 'Reset the item settings under Items and levels to publish your level. Use Balance in the level editor instead.'
+            ? 'Reset the item settings under Items, physics and levels to publish your level. Use Balance in the level editor instead.'
             : 'This run shows your level can be done, so you can publish it here or from your drafts.'
           : 'To publish your level, finish it with two stars and its mission complete.',
       });
@@ -2486,6 +2489,7 @@ export function createDelivery(
     for (const b of ed.bodies) {
       const m = meta(b);
       if (b.isStatic || m.dead || m.lost) continue;
+      b.frictionAir = settingsFor(b).airDrag * (st.phase === 'run' ? physics.dragScale : 1);
       const onMat = features.some(
         (p) =>
           (meta(p).surface === 'grip' || meta(p).surface === 'shelf') &&
@@ -2544,7 +2548,7 @@ export function createDelivery(
       meta(other).surface === 'grip' ? 0.25 :
       ed.bodies.includes(other) && !meta(other).animal ? materialFor(other).cushion : 1;
     const tuning = settingsFor(part);
-    return cushion * Math.max(0, speed - tuning.safeImpact) * tuning.impactDamage *
+    return cushion * collisionDamage(speed, tuning.safeImpact, tuning.impactDamage, physics) *
       impactMassFactor(part.mass, other.mass, other.isStatic);
   }
 
@@ -2560,18 +2564,26 @@ export function createDelivery(
   // Contacts with their own friction, set inside Matter's pair update so they take effect in
   // the same step (the collisionactive event comes after the step is solved).
   const contacts = (pair: Tunable, a: Body, b: Body, collision: Pair['collision']) => {
+    let contactSpeed = 0;
     // Pair.update runs before both solvers, for new AND continuing contacts.
     if (st.phase === 'run' && !watching && !a.isSensor && !b.isSensor &&
         !pair.isSensor && !meta(a).dead && !meta(b).dead && !meta(a).lost && !meta(b).lost &&
         !meta(a).debris && !meta(b).debris && !meta(a).trunk && !meta(b).trunk) {
-      const speed = impactSpeed(a, b, collision, f);
-      impacts.record(a.id + ':' + b.id, a, b, speed, contactDamage(a, b, speed), contactDamage(b, a, speed));
+      contactSpeed = impactSpeed(a, b, collision, f);
+      impacts.record(a.id + ':' + b.id, a, b, contactSpeed, contactDamage(a, b, contactSpeed), contactDamage(b, a, contactSpeed));
     }
     if (meta(a).surface === 'grip' || meta(b).surface === 'grip') {
       pair.friction = 0.65;
       pair.frictionStatic = MAT_STATIC;
       pair.restitution = 0.02;
     }
+    if (st.phase === 'run' && (ed.bodies.includes(a) || ed.bodies.includes(b))) {
+      pair.friction *= physics.frictionScale;
+      pair.frictionStatic *= physics.frictionScale;
+      // A bounce belongs to a visible landing, never a barely moving resting contact.
+      if (contactSpeed > 1.5) pair.restitution = Math.min(0.65, pair.restitution + physics.bounceBoost);
+    }
+    // Glue and ice keep their specific contact behaviour after global ride tuning.
     tuneSpecialContact(a, b, pair, floorGel, walls[0], f, gel);
     // An animal is no shelf: fur is slippery, so whatever lands on its back slides off.
     const beast = meta(a).animal ? a : meta(b).animal ? b : null;
@@ -3170,9 +3182,11 @@ export function createDelivery(
       if (b.isStatic || m.dead || m.lost) continue;
       const rx = b.position.x - ox;
       const ry = b.position.y - oy;
+      const edge = edgeWeight(b.bounds, left, oy, f, physics.edgeZone);
+      const acceleration = cargoAcceleration(ax, acc, alpha, omega, rx, ry, physics, edge);
       M.Body.applyForce(b, b.position, {
-        x: (-b.mass * (ax - alpha * ry - omega * omega * rx)) / STEP_MS ** 2,
-        y: (-b.mass * (acc + alpha * rx - omega * omega * ry)) / STEP_MS ** 2,
+        x: b.mass * acceleration.x / STEP_MS ** 2,
+        y: b.mass * acceleration.y / STEP_MS ** 2,
       });
       if (!m.animal) M.Body.setAngularVelocity(b, clamp(b.angularVelocity - alpha * 0.6, -0.2, 0.2));
     }
@@ -3187,6 +3201,17 @@ export function createDelivery(
     blowGusts();
     moveOverheads();
     passObstacles();
+    // A small continuous reduction in outward drift, after all road/animal forces.
+    // No attraction, vertical slowdown, position correction or recovery of lost cargo.
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (b.isStatic || m.dead || m.lost || !physics.edgeAssist) continue;
+      const weight = edgeWeight(b.bounds, left, oy, f, physics.edgeZone);
+      if (!weight) continue;
+      const eased = edgeMotion(b.velocity.x, b.angularVelocity, weight, physics.edgeAssist);
+      if (eased.x !== b.velocity.x) M.Body.setVelocity(b, { x: eased.x, y: b.velocity.y });
+      if (!m.animal) M.Body.setAngularVelocity(b, eased.spin);
+    }
     // The aquarium's water sloshes against the truck's acceleration, then settles.
     for (const b of ed.bodies) {
       const m = meta(b);
