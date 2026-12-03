@@ -85,6 +85,11 @@ export type Job = {
    * fixtures its draft had, in place of the ones its number would give it.
    */
   fromDraft?: boolean;
+  /**
+   * A level from the level editor that is kept for everyone and listed on the Players tab: the
+   * name of the player who built it, as it is shown.
+   */
+  by?: string;
   /** On a level from the level editor: how much heavier and tougher a kind of piece is, as multiples of usual. */
   balance?: Readonly<Record<string, { weight: number; strength: number }>>;
   cargo: CargoDef[];
@@ -810,7 +815,7 @@ export const CLASSIC_COUNT = 23;
 const NEW_COUNT = 10;
 const NORMAL_COUNT = 1;
 /** `more` is the levels added to a set later. Their numbers come after every other level's, so none of those move. */
-export type LevelSet = { id: 'classic' | 'new' | 'normal' | 'maksym' | 'player'; first: number; count: number; more?: { first: number; count: number } };
+export type LevelSet = { id: 'classic' | 'new' | 'normal' | 'maksym' | 'player' | 'picked'; first: number; count: number; more?: readonly number[] };
 /**
  * The level number of the player level being played: a delivery a player built (see custom.ts),
  * which is not in the list of levels. The game puts its job here with `setCustomJob` first.
@@ -821,16 +826,21 @@ let customJob: Job | null = null;
 export function setCustomJob(job: Job | null): void {
   customJob = job;
 }
+/** The numbers of the levels kept from the level editor: the team's (`by` empty) or players' picked ones. */
+const houseNumbers = (picked: boolean): number[] => HOUSE_LEVELS.flatMap((level, i) => (!!level.job.by === picked ? [BUILT_IN_COUNT + i] : []));
 export const LEVEL_SETS: readonly LevelSet[] = [
   { id: 'classic', first: 0, count: CLASSIC_COUNT },
-  { id: 'new', first: CLASSIC_COUNT, count: NEW_COUNT, more: { first: BUILT_IN_COUNT, count: HOUSE_LEVELS.length } },
+  { id: 'new', first: CLASSIC_COUNT, count: NEW_COUNT, more: houseNumbers(false) },
+  // Levels players built, picked by the team and kept for everyone: on the Players tab, with
+  // boards of their own like any other level, whether or not there is a server for player levels.
+  { id: 'picked', first: 0, count: 0, more: houseNumbers(true) },
   { id: 'normal', first: CLASSIC_COUNT + NEW_COUNT, count: NORMAL_COUNT },
   { id: 'maksym', first: CLASSIC_COUNT + NEW_COUNT + NORMAL_COUNT, count: BUILT_IN_COUNT - CLASSIC_COUNT - NEW_COUNT - NORMAL_COUNT },
 ];
 
 const run = (first: number, count: number): number[] => Array.from({ length: count }, (_, i) => first + i);
 /** The numbers of a set's levels, in the order they are played. */
-export const levelsOf = (set: LevelSet): number[] => [...run(set.first, set.count), ...(set.more ? run(set.more.first, set.more.count) : [])];
+export const levelsOf = (set: LevelSet): number[] => [...run(set.first, set.count), ...(set.more ?? [])];
 
 const jobNumbers = new WeakMap<Job, number>();
 let previewLevels: Record<string, LevelBalance> = {};

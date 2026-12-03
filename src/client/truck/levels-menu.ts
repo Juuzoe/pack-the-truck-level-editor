@@ -92,6 +92,10 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
       finish,
       reopen: () => openLevelsMenu(current, go, 'player'),
       stillHere: () => ask === asked && dialog.isConnected,
+      picked: () => {
+        const set = LEVEL_SETS.find((s) => s.id === 'picked');
+        return set ? levelsOf(set).map((level, i) => levelRow(level, i, `By ${jobAt(level).by ?? 'a player'}. `)) : [];
+      },
     });
   };
 
@@ -141,6 +145,44 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
       return item;
     });
 
+  /** Set by `levelRow` to the row of the level being played, so it can take the focus. */
+  let playing: HTMLButtonElement | null = null;
+
+  /** A built-in level's row: its number, name and load, and this browser's best. */
+  function levelRow(level: number, i: number, before = ''): HTMLLIElement {
+    const job = jobAt(level);
+    const best = localBest(level);
+    const item = document.createElement('li');
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.dataset.at = `level-${level}`;
+    const number = document.createElement('span');
+    number.className = 'num';
+    number.textContent = String(i + 1);
+    const what = document.createElement('span');
+    what.className = 'what';
+    const name = document.createElement('b');
+    name.textContent = job.name;
+    const details = document.createElement('small');
+    details.textContent = `${before}${cap(describeJob(job))}.`;
+    what.append(name, details);
+    const score = document.createElement('span');
+    score.className = 'best';
+    score.textContent = best ? `Best ${best.points}` : 'New';
+    pick.append(number, what, score);
+    pick.setAttribute('aria-label', `${i + 1}. ${job.name}. ${before}${cap(describeJob(job))}. ${best ? `Your best is ${best.points}.` : 'Not played yet.'}`);
+    if (level === current) {
+      pick.setAttribute('aria-current', 'true');
+      playing = pick;
+    }
+    pick.onclick = () => {
+      finish();
+      go(level);
+    };
+    item.append(pick);
+    return item;
+  }
+
   /** Fills the list with one tab's levels. Returns the button of the level being played, if it is there. */
   const show = (id: LevelSet['id']): HTMLButtonElement | null => {
     const tab = TABS.find((t) => t.id === id);
@@ -155,40 +197,8 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
     asked++;
     const set = LEVEL_SETS.find((s) => s.id === id);
     if (!set) return null;
-    let playing: HTMLButtonElement | null = null;
-    const rows: HTMLLIElement[] = [];
-    for (const [i, level] of levelsOf(set).entries()) {
-      const job = jobAt(level);
-      const best = localBest(level);
-      const item = document.createElement('li');
-      const pick = document.createElement('button');
-      pick.type = 'button';
-      const number = document.createElement('span');
-      number.className = 'num';
-      number.textContent = String(i + 1);
-      const what = document.createElement('span');
-      what.className = 'what';
-      const name = document.createElement('b');
-      name.textContent = job.name;
-      const details = document.createElement('small');
-      details.textContent = `${cap(describeJob(job))}.`;
-      what.append(name, details);
-      const score = document.createElement('span');
-      score.className = 'best';
-      score.textContent = best ? `Best ${best.points}` : 'New';
-      pick.append(number, what, score);
-      pick.setAttribute('aria-label', `${i + 1}. ${job.name}. ${cap(describeJob(job))}. ${best ? `Your best is ${best.points}.` : 'Not played yet.'}`);
-      if (level === current) {
-        pick.setAttribute('aria-current', 'true');
-        playing = pick;
-      }
-      pick.onclick = () => {
-        finish();
-        go(level);
-      };
-      item.append(pick);
-      rows.push(item);
-    }
+    playing = null;
+    const rows = levelsOf(set).map((level, i) => levelRow(level, i));
     if (id === 'new' && teamLevelsOn()) rows.push(...teamRows());
     list.replaceChildren(...rows);
     return playing;
@@ -205,7 +215,8 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
 
   const actions = document.createElement('div');
   actions.className = 'levels-actions';
-  const here = setOf(current).id;
+  // A picked player level is on the Players tab.
+  const here = setOf(current).id === 'picked' ? 'player' : setOf(current).id;
   if (here !== 'classic') {
     const back = document.createElement('button');
     back.type = 'button';
@@ -227,7 +238,7 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
   document.body.append(dialog);
   // The menu opens on the tab of the level being played, or on the first tab from a classic one.
   // Or on the tab the caller asked for: the home screen's link to the levels from players.
-  const playing = show(tab && TABS.some((t) => t.id === tab) ? tab : TABS.some((t) => t.id === here) ? here : 'maksym');
+  const shown = show(tab && TABS.some((t) => t.id === tab) ? tab : TABS.some((t) => t.id === here) ? here : 'maksym');
   dialog.showModal();
-  (playing ?? list.querySelector('button'))?.focus();
+  (shown ?? playing ?? list.querySelector('button'))?.focus();
 }

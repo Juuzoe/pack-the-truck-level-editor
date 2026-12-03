@@ -25,6 +25,8 @@ export type PlayerTab = {
   reopen: () => void;
   /** False once the menu closed or another tab was picked. */
   stillHere: () => boolean;
+  /** The players' levels the team picked and kept for everyone, which need no server. */
+  picked: () => HTMLLIElement[];
 };
 
 const stopsOf = (n: number): string => (n === 0 ? 'no stops' : n === 1 ? 'one stop' : `${n} stops`);
@@ -359,6 +361,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
       if (syncNote) rows.push(status(syncNote));
     }
     if (mine?.levels.length) rows.push(group('Your levels'), ...mine.levels.map(mineRow));
+    const picked = tab.picked();
+    if (picked.length) rows.push(group('Picked levels'), ...picked);
     const yours = new Set(mine?.levels.map((l) => l.id) ?? []);
     const theirs = others?.levels.filter((l) => !yours.has(l.id)) ?? [];
     if (!noServer) rows.push(group('By other players'));

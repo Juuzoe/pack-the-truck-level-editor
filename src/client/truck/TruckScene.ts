@@ -22,6 +22,8 @@ const STEP_MS = 1000 / 60;
 const TUTORIAL_LEVEL = 0;
 /** Keys that also work while focus is on the page rather than the truck. */
 const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G']);
+/** Keys that act once per press, however long they are held. */
+const ONCE_KEYS = new Set(['q', 'r', 'g']);
 
 export class TruckScene extends Phaser.Scene {
   private delivery: Delivery;
@@ -234,6 +236,12 @@ export class TruckScene extends Phaser.Scene {
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
       const key = LETTERS[e.code] ?? e.key;
+      // Holding R or Q turns a piece once, not round and round, and holding G doesn't flick the
+      // glue on and off: the keyboard's own repeat is ignored for them. The arrows still repeat.
+      if (e.repeat && ONCE_KEYS.has(key.toLowerCase())) {
+        e.preventDefault();
+        return;
+      }
       // On a level with a speed control the arrows drive the truck wherever the focus is.
       if (this.delivery.throttleKey(key, true)) {
         e.preventDefault();

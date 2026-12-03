@@ -4,7 +4,10 @@ import * as Phaser from 'phaser';
 import { showAnimalTip } from './truck/animal-tips';
 import { HAT_AT, rerollAnimalLooks } from './truck/garage';
 import { sharePhoto } from './truck/share-photo';
-import { shapeIcon } from './truck/shapes';
+import { drawCargo, makeShape, shapeIcon } from './truck/shapes';
+import { SvgArt } from './truck/svg-art';
+import { meta } from './truck/core';
+import { animalLook } from './truck/garage';
 import { bindSound } from './truck/sound';
 import { TruckScene, type View } from './truck/TruckScene';
 
@@ -39,7 +42,15 @@ const game = new Phaser.Game({
 // Only in `vite build --mode test`: lets a test drive the game loop directly, since a
 // background browser tab throttles requestAnimationFrame to almost nothing.
 declare const __TEST_HOOKS__: boolean;
-if (__TEST_HOOKS__) Object.assign(window, { __game: game, __scene: scene, __hats: HAT_AT, __sharePhoto: sharePhoto, __animalPoster: animalPoster, __showTrip: showTrip, __animalTip: showAnimalTip, __animalIcon: shapeIcon, __reroll: rerollAnimalLooks });
+if (__TEST_HOOKS__) Object.assign(window, { __game: game, __scene: scene, __hats: HAT_AT, __sharePhoto: sharePhoto, __animalPoster: animalPoster, __showTrip: showTrip, __animalTip: showAnimalTip, __animalIcon: shapeIcon, __reroll: rerollAnimalLooks, __makeShape: makeShape, __animalLook: animalLook,
+  // An animal's drawing alone, in its builder's units, for fitting its body to it.
+  __artOf: (kind: string) => {
+    const b = makeShape(kind, 0, 0, 1);
+    const art = new SvgArt();
+    drawCargo(art.pen(), b, 0);
+    return { svg: art.svg([-300, -300, 600, 600]), offset: meta(b).visualOffset };
+  },
+});
 
 // The canvas takes the stage's own shape, in device pixels, and the scene fills it edge to
 // edge around the play area. The stage shrinks once the inventory and stats fill in (and on

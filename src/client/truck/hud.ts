@@ -2,6 +2,7 @@
 
 import confetti from 'canvas-confetti';
 import { bellAt, topShare, type Spread } from '../../shared/spread';
+import { TIME_SCORES } from '../../shared/clock';
 import { openGarage } from './garage';
 
 const el = (id: string): HTMLElement => {
@@ -297,7 +298,9 @@ export const hasKeyboard = (): boolean => window.matchMedia('(hover: hover) and 
 
 /** How to use the pedals a level gives: by key where there is a keyboard, by button on a touch screen. */
 export function pedalHelp(faster: boolean, slower: boolean, keys: boolean): string {
-  const go = keys ? 'Hold D to go faster and score more' : 'Hold Faster to score more';
+  const go = TIME_SCORES
+    ? keys ? 'Hold D to go faster and score more' : 'Hold Faster to score more'
+    : keys ? 'Hold D to go faster' : 'Hold Faster to speed up';
   const ease = keys ? 'A to slow down over the bumps' : 'Slower to protect the load';
   if (faster && slower) return `${go}, or ${ease}.`;
   if (faster) return `${go}.`;

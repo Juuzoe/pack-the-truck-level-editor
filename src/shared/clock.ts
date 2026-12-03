@@ -27,8 +27,16 @@ export function roadPedals(length: number): Pedals {
 /** A delivery's times in physics steps, and the most its clock can add or take away. */
 export type ClockPlan = { earliest: number; cruise: number; latest: number; reward: number; penalty: number };
 
+/**
+ * Whether arriving early or late scores. Off: the team found it ruined the game, so the pedals
+ * are only a choice the driver makes, and every delivery's clock is worth nothing. The rest of
+ * the clock stays, so turning this on brings it all back.
+ */
+export const TIME_SCORES = false;
+
 /** What the clock is worth on a delivery: a quarter of its required load, in fives. */
 export function clockWorth(job: Job): number {
+  if (!TIME_SCORES) return 0;
   const load = job.par ?? piecesOf(job).filter((d) => !d.bonus).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0);
   return Math.round(load / 20) * 5;
 }

@@ -1,6 +1,7 @@
 import { SvgArt, glueArtIcon } from './svg-art';
 import { BONUS_POINTS } from '../../shared/levels';
 import { drawAnimal } from './animals';
+import { ANIMAL_BODIES } from './animal-bodies';
 import { animalLook } from './garage';
 import { drawIllustratedCargo } from './cargo-art';
 import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
@@ -336,6 +337,26 @@ function special(kind: string, x: number, y: number, size: number): Body {
     default:
       R(0, 0, 58, 58);
       color = '#a8aaa3';
+  }
+  // An animal with a body fitted to its drawing uses that instead (animal-bodies.ts).
+  const fitted = ANIMAL_BODIES[kind];
+  if (fitted) {
+    parts.length = 0;
+    for (const poly of fitted) {
+      const v = poly.map(([a, c]) => ({ x: x + a * s, y: y + c * s }));
+      // Placed by the polygon's true centre, which is where Matter puts the piece's own centre.
+      let area = 0;
+      let cx = 0;
+      let cy = 0;
+      v.forEach((p, i) => {
+        const q = v[(i + 1) % v.length] ?? p;
+        const cross = p.x * q.y - q.x * p.y;
+        area += cross;
+        cx += (p.x + q.x) * cross;
+        cy += (p.y + q.y) * cross;
+      });
+      parts.push(M.Bodies.fromVertices(cx / (3 * area), cy / (3 * area), [v], {}, true));
+    }
   }
   const b = M.Body.create({ parts, friction: 0.85, frictionStatic: 1, restitution: 0.06, density: 0.0018 });
   settle(b, { color, kind, shape: kind }, x, y, s);

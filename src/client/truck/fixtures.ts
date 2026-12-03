@@ -1,5 +1,6 @@
 import type * as Phaser from 'phaser';
 import { CUSTOM_LEVEL, animalsOf, calledCap, type FixtureKind, type Job } from '../../shared/levels';
+import { TIME_SCORES } from '../../shared/clock';
 import { M, meta, type Body, type BodyOptions } from './core';
 
 export type Bed = { f: number; cw: number; ch: number; ox: number; oy: number; left: number; right: number };
@@ -135,7 +136,12 @@ export function buildTruck(world: Phaser.Physics.Matter.World, job: Job, level: 
   }
   // A special mission comes before everything else.
   if (job.mission) hints.unshift(job.mission.goal);
-  if (job.faster || job.slower) hints.push('Hold Faster or Slower while you drive, or use the arrow keys. The sooner the truck arrives, the more it scores.');
+  if (job.faster || job.slower)
+    hints.push(
+      TIME_SCORES
+        ? 'Hold Faster or Slower while you drive, or use the arrow keys. The sooner the truck arrives, the more it scores.'
+        : 'Hold Faster or Slower while you drive if you like, or use the arrow keys. The time does not change the score.'
+    );
 
   return { walls, features, hints, guard };
 }

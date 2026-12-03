@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PEDAL_SECONDS, clockWorth, roadPedals } from './clock.ts';
+import { PEDAL_SECONDS, TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
 import { CUSTOM_LIMITS, DRAFTS_KEPT, afterDraftSync, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
@@ -127,7 +127,17 @@ void test('a level sets its own seconds of each pedal, and an older level gets t
   }
 });
 
-void test('the clock counts in a run but never proves a level on its own', () => {
+void test('with time scoring off, the clock is worth nothing and a run claiming time points is refused', () => {
+  if (TIME_SCORES) return;
+  const { job } = customLevel(SPEC);
+  assert.equal(clockWorth(job), 0);
+  const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, mission: true };
+  assert.equal(parseCustomRun({ ...clean, points: 500, time: 50 }, job).ok, false);
+  assert.equal(parseCustomRun({ ...clean, points: customMaximum(job) + 1 }, job).ok, false);
+  assert.ok(parseCustomRun({ ...clean, points: customMaximum(job) }, job).ok);
+});
+
+void test('the clock counts in a run but never proves a level on its own', { skip: !TIME_SCORES && 'time scoring is off' }, () => {
   const { job } = customLevel(SPEC);
   const worth = clockWorth(job);
   const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, mission: true };

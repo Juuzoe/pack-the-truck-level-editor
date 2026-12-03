@@ -453,7 +453,9 @@ export function createDelivery(
       : custom.of
         ? 'Changes to your level, not published yet'
         : 'Your level, not published yet'
-    : set.id === 'new'
+    : set.id === 'picked'
+      ? `Player level by ${job.by ?? 'a player'}`
+      : set.id === 'new'
       ? 'New level'
       : set.id === 'normal'
         ? 'Normal level'

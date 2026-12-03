@@ -117,7 +117,9 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       const { job, route } = customLevel(checked.spec);
       const clock = planClock(job, route);
       const best = (clock.earliest / STEPS_PER_SECOND).toFixed(1);
-      summary.textContent = `${customTitle(checked.spec)}. ${cap(describeJob(job))}, worth up to ${customMaximum(job) + clock.reward} points. The earliest it can arrive is ${best} seconds.`;
+      // The earliest time only matters while arriving early scores.
+      const when = clock.reward ? ` The earliest it can arrive is ${best} seconds.` : '';
+      summary.textContent = `${customTitle(checked.spec)}. ${cap(describeJob(job))}, worth up to ${customMaximum(job) + clock.reward} points.${when}`;
       error.textContent = '';
     } else {
       summary.textContent = '';
