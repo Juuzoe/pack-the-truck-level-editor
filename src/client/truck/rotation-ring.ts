@@ -46,7 +46,7 @@ export function createRotationRing({ editor, toClient, active }: Options) {
   };
   const update = () => {
     const b = editor.selected;
-    const visible = canRotate() && (!editor.held || !!drag);
+    const visible = canRotate();
     if (!visible || !b) {
       cancel();
       host.hidden = true;

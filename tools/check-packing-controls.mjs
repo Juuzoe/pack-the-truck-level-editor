@@ -47,6 +47,77 @@ try {
   }, angle);
   await page.setViewportSize({ width: 375, height: 810 });
   await page.goto('http://127.0.0.1:5199/game.html'); await waitPlan();
+  // A new keyboard-held item keeps its ring, and using the ring must not drop it.
+  await restart();
+  await page.locator('#game-container canvas').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.rotation-tool:not([hidden])').waitFor();
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => document.querySelector('.rotation-hit')?.getAttribute('aria-valuenow') === '15');
+  const heldStart = (await load())[0], heldRing = await ringPoint(Math.PI / 12);
+  await page.mouse.move(heldRing.x, heldRing.y); await page.mouse.down();
+  for (let deg = 16; deg <= 43; deg++) await page.mouse.move(heldRing.cx + Math.cos(deg * Math.PI / 180) * heldRing.r, heldRing.cy + Math.sin(deg * Math.PI / 180) * heldRing.r);
+  await page.mouse.up();
+  const heldRotated = (await load())[0];
+  assert.ok(Math.abs(heldRotated.a - 43 * Math.PI / 180) < 0.02);
+  assert.ok(Math.hypot(heldRotated.p.x - heldStart.p.x, heldRotated.p.y - heldStart.p.y) < 0.01);
+  assert.equal(await page.evaluate(() => {
+    const b = window.__scene.matter.world.engine.world.bodies.find(b => b.plugin.kind);
+    return b.isStatic && b.isSensor;
+  }), true, 'releasing the ring must leave an already-held item in hand');
+  await page.locator('.rotation-hit').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.ok(Math.abs((await load())[0].a - 44 * Math.PI / 180) < 0.02, 'the focused ring also rotates held items from the keyboard');
+  await page.locator('#game-container canvas').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+z');
+  assert.equal((await load()).length, 0, 'pickup, movement and rotation stay one placement history step');
+  await page.keyboard.press('Control+Shift+z');
+  const restoredHeld = (await load())[0];
+  assert.ok(Math.abs(restoredHeld.a - 44 * Math.PI / 180) < 0.02);
+
+  // The ring follows a real mouse drag and reflects rotation before the item is released.
+  await selectFirst();
+  const mouseCenter = await ringPoint();
+  await page.mouse.move(mouseCenter.cx, mouseCenter.cy);
+  await page.mouse.down();
+  await page.locator('.rotation-tool:not([hidden])').waitFor();
+  await page.keyboard.press('q');
+  await page.mouse.move(mouseCenter.cx - 18, mouseCenter.cy - 12, { steps: 4 });
+  await page.waitForFunction(() => document.querySelector('.rotation-hit')?.getAttribute('aria-valuenow') === '29');
+  const movedRing = await ringPoint();
+  assert.ok(Math.hypot(movedRing.cx - (mouseCenter.cx - 18), movedRing.cy - (mouseCenter.cy - 12)) < 2, 'the visible ring follows the held item');
+  await page.screenshot({ path: 'test-artifacts/held-item-rotation.png' });
+  await page.mouse.up();
+  await page.keyboard.press('Control+z');
+  const unmoved = (await load())[0];
+  assert.ok(Math.abs(unmoved.a - restoredHeld.a) < 0.001 && Math.hypot(unmoved.p.x - restoredHeld.p.x, unmoved.p.y - restoredHeld.p.y) < 0.1);
+
+  // Cancelling a rotation on a held item restores the original pickup, not an intermediate angle.
+  await selectFirst();
+  await page.locator('#game-container canvas').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  const cancelHeldRing = await ringPoint();
+  await page.mouse.move(cancelHeldRing.x, cancelHeldRing.y); await page.mouse.down();
+  await page.mouse.move(cancelHeldRing.cx, cancelHeldRing.cy + cancelHeldRing.r, { steps: 4 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  const cancelledHeld = (await load())[0];
+  assert.ok(Math.abs(cancelledHeld.a - unmoved.a) < 0.001 && Math.hypot(cancelledHeld.p.x - unmoved.p.x, cancelledHeld.p.y - unmoved.p.y) < 0.1);
+
+  // If the movement pointer is released during rotation, keep the pivot until rotation ends.
+  await selectFirst();
+  await page.locator('#game-container canvas').focus();
+  await page.keyboard.press('Enter');
+  const deferredRing = await ringPoint();
+  await page.mouse.move(deferredRing.x, deferredRing.y); await page.mouse.down();
+  await page.evaluate(() => window.__scene.delivery.up());
+  assert.equal(await page.evaluate(() => window.__scene.matter.world.engine.world.bodies.find(b => b.plugin.kind).isSensor), true);
+  await page.mouse.move(deferredRing.cx, deferredRing.cy + deferredRing.r, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => window.__scene.matter.world.engine.world.bodies.find(b => b.plugin.kind).isSensor), false, 'a deferred drop completes when rotation ends');
+
   // A real touch gesture follows the same ring path on the phone.
   await restart();
   await page.evaluate(() => { const d = window.__scene.delivery; d.key('Enter', false); d.key('Enter', false); });

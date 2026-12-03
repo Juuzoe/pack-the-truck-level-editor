@@ -208,7 +208,13 @@ export class TruckScene extends Phaser.Scene {
     canvas.setAttribute('aria-describedby', 'keys-help');
 
     const at = (p: Phaser.Input.Pointer): Vec => ({ x: p.worldX, y: p.worldY });
-    const up = () => {
+    let movementPointer: number | null = null;
+    const up = (p: Phaser.Input.Pointer) => {
+      // A ring gesture has its own pointer. Its release must not drop a keyboard-held item
+      // or end a different finger's movement gesture.
+      if (p.id !== movementPointer) return;
+      movementPointer = null;
+      if (!this.state.pointerDown) return;
       this.state.pointerDown = false;
       this.delivery.up();
     };
@@ -216,13 +222,18 @@ export class TruckScene extends Phaser.Scene {
       canvas.focus({ preventScroll: true });
       // Right-click cancels an adjustment; returning cargo is an explicit action.
       if (p.rightButtonDown()) {
+        movementPointer = null;
         this.delivery.cancel();
         return;
       }
+      if (movementPointer !== null && this.state.pointerDown) return;
+      movementPointer = p.id;
       this.state.pointerDown = true;
       this.delivery.down(at(p));
     });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.delivery.move(at(p)));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (movementPointer === null || p.id === movementPointer) this.delivery.move(at(p));
+    });
     this.input.on('pointerup', up);
     this.input.on('pointerupoutside', up);
     this.input.mouse?.disableContextMenu();
@@ -261,7 +272,7 @@ export class TruckScene extends Phaser.Scene {
     const onKeyUp = (e: KeyboardEvent) => {
       if (this.delivery.throttleKey(LETTERS[e.code] ?? e.key, false)) e.preventDefault();
     };
-    const onBlur = () => { this.delivery.releaseThrottle(); this.delivery.cancel(); };
+    const onBlur = () => { movementPointer = null; this.delivery.releaseThrottle(); this.delivery.cancel(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);

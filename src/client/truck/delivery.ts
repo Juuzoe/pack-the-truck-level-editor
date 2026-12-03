@@ -3910,7 +3910,7 @@ export function createDelivery(
       if (!gelMode) ed.move(p);
     },
     up: () => {
-      ed.release();
+      ed.releasePointer();
     },
     key(k, fine) {
       if (st.phase === 'run' && (k === 'Escape' || k === ' ' || k.toLowerCase() === 'p')) {

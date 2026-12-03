@@ -42,6 +42,7 @@ animal-posters:
 cargo-physics:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/packing-controls-held"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
     - if: '$CI_COMMIT_BRANCH == "codex/dynamic-cargo-physics"'
     - if: '$CI_COMMIT_BRANCH == "codex/cargo-impact-physics"'
@@ -112,6 +113,7 @@ dynamic-physics-browser:
 packing-controls-browser:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/packing-controls-held"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
   script:
     - npm ci
