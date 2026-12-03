@@ -396,17 +396,13 @@ export function illustratedSky(
   }
   // The balloon hangs in the sky across from the sun, swaying a little, and now and then a
   // few birds cross high up.
-  // Where there is sky left of the open back it hangs in the middle of it; otherwise it keeps
-  // clear of the piece count in the top left corner.
-  const flank = scenery ? scenery.clear[0] - x0 : 0;
-  drawBalloon(
-    P,
-    (scenery && flank > 140 ? (x0 + scenery.clear[0]) / 2 : x0 + Math.max(vw * 0.1, 130)) +
-      Math.sin(clock / 7000) * 14 -
-      travel * 0.003,
-    Math.max(y0 + 95, H * 0.12),
-    clock
-  );
+  // It keeps clear of the piece count in the top left corner, and where it would hang level
+  // with the packing area it moves out left of the open back.
+  const balloonY = Math.max(y0 + 95, H * 0.12);
+  let balloonX = x0 + Math.max(vw * 0.1, 130);
+  if (scenery && balloonY + 50 > scenery.top && balloonX + 40 > scenery.clear[0])
+    balloonX = Math.max(x0 + 35, Math.min(balloonX, scenery.clear[0] - 45));
+  drawBalloon(P, balloonX + Math.sin(clock / 7000) * 14 - travel * 0.003, balloonY, clock);
   const birdSpan = vw + 1600;
   drawBirds(
     P,

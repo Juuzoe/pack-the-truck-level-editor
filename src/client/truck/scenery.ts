@@ -17,6 +17,8 @@ export type Scenery = {
   zoom: number;
   /** Bumper to open back while packing: the buildings there stand either side, never behind the load. */
   clear: [number, number];
+  /** The top of the packing area while packing: the balloon keeps out of the area below it. */
+  top: number;
   /** The depot on screen once it is near, and its size: buildings fade out around it. */
   depot?: { x: number; size: number };
 };

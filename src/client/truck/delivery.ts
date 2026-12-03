@@ -3563,6 +3563,7 @@ export function createDelivery(
       scale: f,
       zoom: st.phase === 'plan' ? 1 : zoom,
       clear: [frame.x0, frame.x1],
+      top: frame.y0,
       ...(depot ? { depot } : {}),
     });
   }
