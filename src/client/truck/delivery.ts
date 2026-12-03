@@ -3553,7 +3553,9 @@ export function createDelivery(
    * depths. It covers everything the canvas shows, not only the play area.
    */
   function paintSky(P: Painter): void {
-    illustratedSky(P, W, H, view, travel);
+    // The background's own life (sails, smoke, a balloon, birds) runs on the wall clock and
+    // stands still for reduced motion. The level picks which landmarks stand on the hills.
+    illustratedSky(P, W, H, view, travel, reducedMotion() ? 0 : performance.now(), level % 997);
   }
 
   /** Grass with an asphalt road along its top edge. */

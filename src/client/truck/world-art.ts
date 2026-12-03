@@ -3,6 +3,7 @@ import { meta, partsOf, type Body, type Vec } from './core';
 import type { Bed } from './fixtures';
 import { INK } from './ink-art';
 import type { TruckPaint } from './garage';
+import { drawBalloon, drawBirds, drawLandmarks } from './scenery';
 
 const poly = (
   P: Painter,
@@ -333,7 +334,9 @@ export function illustratedSky(
   W: number,
   H: number,
   view: View,
-  travel: number
+  travel: number,
+  clock = 0,
+  seed = 0
 ): void {
   const { x0, y0, x1, y1 } = view,
     vw = x1 - x0;
@@ -344,65 +347,80 @@ export function illustratedSky(
   // The sun is the home screen's sticker: an ink-ringed disc with a pale halo.
   P.circle(W * 0.82, 91, 48, 'rgba(255,255,255,0.35)');
   P.circle(W * 0.82, 91, 37, '#ffd45c', INK, 2.5);
+  // Clouds drift on the wind as well as passing with the road. A tall phone picture reaches
+  // above the play area, and gets higher, smaller rows there.
   const span = vw + 300;
-  for (let i = 0; i < Math.ceil(span / 300); i++) {
-    const x = x0 + ((((i * 313 - travel * 0.035) % span) + span) % span) - 120,
-      y = 62 + (i % 3) * 43,
-      s = 0.8 + (i % 2) * 0.27;
-    P.save();
-    P.translate(x, y);
-    P.scale(s);
-    poly(
-      P,
-      [
-        [-45, 12],
-        [-51, 6],
-        [-48, -4],
-        [-39, -9],
-        [-27, -6],
-        [-26, -20],
-        [-15, -29],
-        [-2, -27],
-        [6, -17],
-        [17, -21],
-        [31, -19],
-        [38, -7],
-        [50, -4],
-        [54, 6],
-        [47, 12],
-      ],
-      '#ffffff',
-      '#9fd2ee',
-      1.4
-    );
-    P.polyline(
-      [
-        { x: -36, y: 8 },
-        { x: 0, y: 9 },
-        { x: 32, y: 8 },
-      ],
-      1,
-      '#dcf0fa'
-    );
-    P.restore();
-  }
-  for (const [depth, fill, base, amp, period] of [
-    [0.045, '#a9d8c9', 0.55, 0.1, 650],
-    [0.095, '#93cdb2', 0.65, 0.11, 470],
-    [0.18, '#7fbf9c', 0.76, 0.075, 390],
-  ] as const) {
-    const pts: Vec[] = [];
-    for (let x = x0 - 35; x <= x1 + 35; x += 24) {
-      const u = x + travel * depth;
-      pts.push({
-        x,
-        y:
-          H *
-          (base -
-            Math.sin((u / period) * Math.PI) * amp -
-            Math.sin(u / 117) * amp * 0.14),
-      });
+  for (let row = 0; row === 0 || 62 - row * 125 > y0 - 30; row++) {
+    for (let i = 0; i < Math.ceil(span / 300); i++) {
+      const x = x0 + ((((i * 313 + row * 157 - (travel * 0.035 + clock * 0.006) * (1 - row * 0.2)) % span) + span) % span) - 120,
+        y = 62 - row * 125 + (row ? (i % 2) * 34 : (i % 3) * 43),
+        s = row ? 0.68 + (i % 2) * 0.16 : 0.8 + (i % 2) * 0.27;
+      P.save();
+      P.translate(x, y);
+      P.scale(s);
+      poly(
+        P,
+        [
+          [-45, 12],
+          [-51, 6],
+          [-48, -4],
+          [-39, -9],
+          [-27, -6],
+          [-26, -20],
+          [-15, -29],
+          [-2, -27],
+          [6, -17],
+          [17, -21],
+          [31, -19],
+          [38, -7],
+          [50, -4],
+          [54, 6],
+          [47, 12],
+        ],
+        '#ffffff',
+        '#9fd2ee',
+        1.4
+      );
+      P.polyline(
+        [
+          { x: -36, y: 8 },
+          { x: 0, y: 9 },
+          { x: 32, y: 8 },
+        ],
+        1,
+        '#dcf0fa'
+      );
+      P.restore();
     }
+  }
+  // A balloon drifts across far away, and now and then a few birds fly over.
+  const balloonSpan = vw + 500;
+  drawBalloon(
+    P,
+    x0 - 250 + ((((W * 0.3 + seed * 137 - travel * 0.02 - clock * 0.004) % balloonSpan) + balloonSpan) % balloonSpan),
+    H * 0.31,
+    clock
+  );
+  const birdSpan = vw + 1600;
+  drawBirds(
+    P,
+    x0 - 300 + ((((seed * 211 + W * 0.45 + clock * 0.028 - travel * 0.06) % birdSpan) + birdSpan) % birdSpan),
+    H * 0.19 + (seed % 3) * 14,
+    clock
+  );
+  for (const [layer, [depth, fill, base, amp, period]] of (
+    [
+      [0.045, '#a9d8c9', 0.55, 0.1, 650],
+      [0.095, '#93cdb2', 0.65, 0.11, 470],
+      [0.18, '#7fbf9c', 0.76, 0.075, 390],
+    ] as const
+  ).entries()) {
+    const ridge = (x: number) => {
+      const u = x + travel * depth;
+      return H * (base - Math.sin((u / period) * Math.PI) * amp - Math.sin(u / 117) * amp * 0.14);
+    };
+    const pts: Vec[] = [];
+    for (let x = x0 - 35; x <= x1 + 35; x += 24) pts.push({ x, y: ridge(x) });
     const first = pts[0],
       last = pts.at(-1);
     if (first && last)
@@ -412,6 +430,8 @@ export function illustratedSky(
         '#5f9f82',
         0.8
       );
+    // The landmarks stand on the middle range, and the near hills hide their feet.
+    if (layer === 1) drawLandmarks(P, x0, x1, ridge, travel, depth, clock, seed);
   }
   // Distant orchard trees and a loose fence move more slowly than the road.
   const treeSpan = vw + 480;
