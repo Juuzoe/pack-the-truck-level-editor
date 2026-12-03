@@ -181,3 +181,33 @@ To publish from the web game or local preview:
 The publisher checks the balance file revision before saving and supplies GitLab's last_commit_id for the write, so a concurrent edit is rejected rather than overwritten. An older game build cannot connect over a newer branch balance. Export draft gives a JSON backup without credentials; import draft restores it for testing. GitLab publishing requires network access and a browser that permits the GitLab request, so use the web version if Reddit blocks it. Offline testing and draft export still work.
 
 Committed balance data is shared by the client and server. The boards are frozen for judging: leaderboards, stats, replays and personal bests stay in one namespace, `BOARD_SEASON` in `src/shared/team-balance.ts`, whatever the balance. Change it on purpose to start every board afresh. A game built for older tuning still has to reload before it can save a score, and queued offline results stay with their original balance. The original level and physics fixtures stay available to regression tests, while result-validation tests also check the currently configured rules.
+
+## Global physics tuning
+
+In the game menu, open **Items, physics and levels**, then select **Physics settings**.
+Apply settings restarts the selected delivery; values persist in that browser.
+Reset selected values restores the committed physics. Cancel discards unapplied changes.
+The existing draft export, import and GitLab publishing controls include physics.
+Custom physics runs use separate local bests and stay off the public leaderboard.
+
+The default ride uses 1.55 times the lateral road response and 2.2 times the vertical
+response, 0.78 times contact friction, 0.7 times air damping and 0.08 extra bounce on
+visible impacts. Glue and ice retain their special contact rules. Packing uses its
+existing physics so editing a ride does not disturb placement.
+
+Small hits have a hard dead zone: each item's safe impact speed plus 1.5. Damage
+eases in over the next two speed units, then uses 0.45 times the item's impact
+damage. Only closing speed along a contact normal counts, including rotating
+corners. Material resistance, cushions and mass response still apply. Glass's
+first-hit rule starts only above the safe threshold.
+
+Edge forgiveness is a developer setting, with no gameplay indicator. Within 55
+bed units of the open back it smoothly reduces extra road response and gently
+damps outward drift and spin (strength 0.18). It fades as the piece loses support,
+never adds inward velocity, and does not change gravity or recover lost cargo.
+Set forgiveness to zero to disable it.
+
+Implementation: `src/shared/physics.ts`, `src/client/truck/physics-settings.ts`,
+and the contact and road-force rules in `delivery.ts`. Check with the normal
+type, lint, test and build commands. The dynamic-physics CI browser job also
+tests the settings at phone and desktop sizes and saves screenshots and drive metrics.

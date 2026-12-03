@@ -42,6 +42,7 @@ animal-posters:
 cargo-physics:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/dynamic-cargo-physics"'
     - if: '$CI_COMMIT_BRANCH == "codex/cargo-impact-physics"'
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
@@ -84,6 +85,23 @@ approved-animal-redraw:
     - npx vite build --mode test
     - node tools/build-web-api.mjs
     - node tools/check-animal-ui.mjs
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-artifacts/
+
+dynamic-physics-browser:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/dynamic-cargo-physics"'
+  script:
+    - npm ci
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-physics-ui.mjs
   artifacts:
     when: always
     expire_in: 14 days
