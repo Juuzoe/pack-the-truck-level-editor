@@ -319,6 +319,15 @@ export function illustratedTruckSurface(P: Painter, b: Body, f: number): void {
 }
 
 type View = { x0: number; y0: number; x1: number; y1: number };
+
+/** The scene's day, from DESIGN.md and the home screen, so the game and its front door match. */
+const SKY_TOP = '#56b4ec';
+const SKY_LOW = '#bfe7f3';
+const ROAD = '#5b5563';
+const ROAD_LINE = '#e9dfc4';
+const GRASS = '#79b55a';
+const GRASS_LOW = '#6aa64d';
+
 export function illustratedSky(
   P: Painter,
   W: number,
@@ -328,19 +337,13 @@ export function illustratedSky(
 ): void {
   const { x0, y0, x1, y1 } = view,
     vw = x1 - x0;
-  P.rect(x0, y0, vw, y1 - y0, '#b9d6d6');
-  P.circle(W * 0.82, 91, 37, '#ecd28d', '#b5ad85', 2);
-  for (let i = 0; i < 9; i++) {
-    const a = (i * Math.PI * 2) / 9;
-    P.line(
-      W * 0.82 + Math.cos(a) * 46,
-      91 + Math.sin(a) * 46,
-      W * 0.82 + Math.cos(a) * 52,
-      91 + Math.sin(a) * 52,
-      '#d6c293',
-      2
-    );
-  }
+  // The home screen's day: deep sky at the top of the picture, paling to the horizon.
+  const horizon = Math.max(y0 + 1, H * 0.62);
+  P.gradient(x0, y0, vw, horizon - y0, SKY_TOP, SKY_LOW);
+  if (y1 > horizon) P.rect(x0, horizon, vw, y1 - horizon, SKY_LOW);
+  // The sun is the home screen's sticker: an ink-ringed disc with a pale halo.
+  P.circle(W * 0.82, 91, 48, 'rgba(255,255,255,0.35)');
+  P.circle(W * 0.82, 91, 37, '#ffd45c', INK, 2.5);
   const span = vw + 300;
   for (let i = 0; i < Math.ceil(span / 300); i++) {
     const x = x0 + ((((i * 313 - travel * 0.035) % span) + span) % span) - 120,
@@ -368,9 +371,9 @@ export function illustratedSky(
         [54, 6],
         [47, 12],
       ],
-      '#f5eddb',
-      '#97b8b4',
-      1.7
+      '#ffffff',
+      '#9fd2ee',
+      1.4
     );
     P.polyline(
       [
@@ -379,14 +382,14 @@ export function illustratedSky(
         { x: 32, y: 8 },
       ],
       1,
-      '#d6ddcf'
+      '#dcf0fa'
     );
     P.restore();
   }
   for (const [depth, fill, base, amp, period] of [
-    [0.045, '#a5bca1', 0.55, 0.1, 650],
-    [0.095, '#8eaa8b', 0.65, 0.11, 470],
-    [0.18, '#809b74', 0.76, 0.075, 390],
+    [0.045, '#a9d8c9', 0.55, 0.1, 650],
+    [0.095, '#93cdb2', 0.65, 0.11, 470],
+    [0.18, '#7fbf9c', 0.76, 0.075, 390],
   ] as const) {
     const pts: Vec[] = [];
     for (let x = x0 - 35; x <= x1 + 35; x += 24) {
@@ -406,7 +409,7 @@ export function illustratedSky(
       P.poly(
         [...pts, { x: last.x, y: y1 + 10 }, { x: first.x, y: y1 + 10 }],
         fill,
-        '#7c967c',
+        '#5f9f82',
         0.8
       );
   }
@@ -430,19 +433,19 @@ export function illustratedSky(
         [5, -66],
         [-3, -77],
       ],
-      '#a18059',
-      '#68795c',
+      '#a8774c',
+      '#4b8a4c',
       1.6
     );
-    P.line(1, -37, -20, -66, '#a18059', 7);
-    P.line(2, -43, 22, -74, '#a18059', 6);
+    P.line(1, -37, -20, -66, '#a8774c', 7);
+    P.line(2, -43, 22, -74, '#a8774c', 6);
     for (const [cx, cy, r, c] of [
-      [-20, -78, 28, '#93a567'],
-      [15, -95, 33, '#a4b477'],
-      [33, -69, 24, '#93a567'],
-      [-3, -64, 30, '#9caf72'],
+      [-20, -78, 28, '#5fae5a'],
+      [15, -95, 33, '#77c265'],
+      [33, -69, 24, '#5fae5a'],
+      [-3, -64, 30, '#6bb85f'],
     ] as const)
-      P.circle(cx, cy, r, c, '#758b60', 1.5);
+      P.circle(cx, cy, r, c, '#3f8a48', 1.5);
     P.polyline(
       [
         { x: -24, y: -85 },
@@ -450,7 +453,7 @@ export function illustratedSky(
         { x: -5, y: -90 },
       ],
       1,
-      '#bdc58b'
+      '#b4e39a'
     );
     P.restore();
   }
@@ -461,10 +464,10 @@ export function illustratedSky(
         ((((i * 121 - travel * 0.4) % fenceSpan) + fenceSpan) % fenceSpan) -
         140,
       y = H * 0.82 + Math.sin(i * 1.3) * 8;
-    P.line(x, y - 20, x + 118, y - 18, '#b09a73', 3);
-    P.line(x, y - 9, x + 118, y - 7, '#b09a73', 3);
-    P.line(x, y, x - 2, y - 38, '#8f805f', 5);
-    P.line(x - 1, y - 35, x + 1, y - 16, '#c9b58b', 1);
+    P.line(x, y - 20, x + 118, y - 18, '#d9a86c', 3);
+    P.line(x, y - 9, x + 118, y - 7, '#d9a86c', 3);
+    P.line(x, y, x - 2, y - 38, '#a8774c', 5);
+    P.line(x - 1, y - 35, x + 1, y - 16, '#f0cf9a', 1);
   }
 }
 
@@ -478,41 +481,61 @@ export function illustratedGround(
   const first = top[0],
     last = top.at(-1);
   if (!first || !last) return;
-  // Earth down to the bottom of the view, then the grass verge along the top.
-  P.strip(top, top.map((p) => ({ x: p.x, y: bottom + 10 })), '#9b805b');
-  P.strip(top, top.map((p) => ({ x: p.x, y: p.y + 18 * zoom })), '#91a56e');
+  // The home screen's road: asphalt under an ink edge, a dashed centre line, then grass down to
+  // the bottom of the view. The wheels sit on the ink edge, where the old road edge was.
+  const road = 22 * zoom;
+  const kerb = top.map((p) => ({ x: p.x, y: p.y + road }));
+  P.strip(kerb, top.map((p) => ({ x: p.x, y: bottom + 10 })), GRASS);
+  P.strip(
+    top.map((p) => ({ x: p.x, y: p.y + road + 26 * zoom })),
+    top.map((p) => ({ x: p.x, y: bottom + 10 })),
+    GRASS_LOW
+  );
+  P.strip(top, kerb, ROAD);
+  P.polyline(kerb, 2.4 * zoom, INK);
   P.polyline(
-    top.map((p) => ({ x: p.x, y: p.y + 5 * zoom })),
-    10 * zoom,
+    top.map((p) => ({ x: p.x, y: p.y + 1.6 * zoom })),
+    3.2 * zoom,
     INK
   );
-  P.polyline(
-    top.map((p) => ({ x: p.x, y: p.y + 5 * zoom })),
-    6.8 * zoom,
-    '#e4d6ad'
-  );
   const span = last.x - first.x;
+  const at = (x: number): Vec | undefined =>
+    top[
+      Math.min(
+        top.length - 1,
+        Math.max(0, Math.round(((x - first.x) / span) * (top.length - 1)))
+      )
+    ];
+  // Dashes run with the road, so they read as speed.
+  const dash = 34 * zoom;
+  const gap = 72 * zoom;
+  for (let i = 0; i < Math.ceil(span / gap) + 1; i++) {
+    const x = first.x + ((((i * gap - travel * zoom) % span) + span) % span);
+    const a = at(x),
+      b = at(x + dash);
+    if (!a || !b || x + dash > last.x) continue;
+    P.line(x, a.y + road * 0.55, x + dash, b.y + road * 0.55, ROAD_LINE, 3.4 * zoom);
+  }
+  // Grass tufts and a few flowers, passing at the road's speed.
   for (let i = 0; i < Math.ceil(span / 57); i++) {
     const x = first.x + ((((i * 59 - travel * zoom) % span) + span) % span);
-    const index = Math.min(
-      top.length - 1,
-      Math.max(0, Math.round(((x - first.x) / span) * (top.length - 1)))
-    );
-    const p = top[index];
+    const p = at(x);
     if (!p) continue;
-    const y = p.y + 27 * zoom + (i % 3) * 18 * zoom;
-    P.line(x, y, x + 7 * zoom, y - zoom, '#b6a07a', 1.4 * zoom);
-    P.ellipse(x + 19 * zoom, y + 15 * zoom, 3 * zoom, 1.7 * zoom, '#7e6d51');
-    if (i % 4 === 1)
-      P.polyline(
-        [
-          { x: x - 3 * zoom, y: p.y + 16 * zoom },
-          { x, y: p.y + 10 * zoom },
-          { x: x + 3 * zoom, y: p.y + 15 * zoom },
-        ],
-        zoom,
-        '#6d8a54'
-      );
+    const y = p.y + road + 12 * zoom + (i % 3) * 18 * zoom;
+    P.polyline(
+      [
+        { x: x - 4 * zoom, y: y - 1 * zoom },
+        { x: x - 1 * zoom, y: y - 7 * zoom },
+        { x, y },
+        { x: x + 2 * zoom, y: y - 8 * zoom },
+        { x: x + 4 * zoom, y: y - 1 * zoom },
+      ],
+      1.4 * zoom,
+      '#4f8f3c'
+    );
+    if (i % 5 === 2) {
+      P.circle(x + 16 * zoom, y + 9 * zoom, 2.6 * zoom, i % 10 === 2 ? '#fff4df' : '#ffcb47', INK, 0.8 * zoom);
+    }
   }
 }
 
@@ -525,10 +548,10 @@ export function illustratedDepot(
   P.save();
   P.translate(x, y);
   P.scale(size);
-  box(P, -92, -205, 184, 205, '#c5a577', 3, 3);
+  box(P, -92, -205, 184, 205, '#e7c48f', 3, 3);
   for (let yy = -192; yy < 0; yy += 20) {
-    P.line(-88, yy, 87, yy, '#aa895f', 1.2);
-    P.line(-83, yy + 4, -49, yy + 4, '#debf8e', 1);
+    P.line(-88, yy, 87, yy, '#c99f6a', 1.2);
+    P.line(-83, yy + 4, -49, yy + 4, '#f6dcac', 1);
   }
   poly(
     P,
@@ -537,7 +560,7 @@ export function illustratedDepot(
       [0, -255],
       [106, -205],
     ],
-    '#b86d52',
+    '#e5734f',
     INK,
     3
   );
@@ -548,13 +571,13 @@ export function illustratedDepot(
       { x: 88, y: -206 },
     ],
     2,
-    '#df9f75'
+    '#f8a684'
   );
   for (let xx = -65; xx < 70; xx += 27)
-    P.line(xx, -210, xx + 11, -227, '#975e4c', 1);
-  box(P, -43, -139, 86, 139, '#6f8078', 3, 2.5);
-  for (let yy = -130; yy < 0; yy += 18) P.line(-39, yy, 39, yy, '#a8b09a', 1.2);
-  box(P, -83, -197, 166, 31, '#ead29b', 2, 2.4);
+    P.line(xx, -210, xx + 11, -227, '#b8553b', 1);
+  box(P, -43, -139, 86, 139, '#5f7f91', 3, 2.5);
+  for (let yy = -130; yy < 0; yy += 18) P.line(-39, yy, 39, yy, '#9db9c6', 1.2);
+  box(P, -83, -197, 166, 31, '#fff4df', 2, 2.4);
   P.text('DELIVERY DEPOT', 0, -175, 17, INK, 'center');
   for (let i = 0; i < 8; i++) {
     poly(
@@ -565,21 +588,21 @@ export function illustratedDepot(
         [-68 + i * 24, -134],
         [-92 + i * 24, -134],
       ],
-      i % 2 ? '#f0ddae' : '#c77c5c',
+      i % 2 ? '#fff4df' : '#ff7b5c',
       INK,
       1.3
     );
-    P.ellipse(-80 + i * 24, -133, 12, 4, i % 2 ? '#f0ddae' : '#c77c5c', INK, 1);
+    P.ellipse(-80 + i * 24, -133, 12, 4, i % 2 ? '#fff4df' : '#ff7b5c', INK, 1);
   }
-  box(P, 52, -119, 28, 47, '#adcac0', 2, 2);
-  P.line(66, -117, 66, -74, '#688b80', 1.5);
-  P.line(54, -96, 78, -96, '#688b80', 1.5);
+  box(P, 52, -119, 28, 47, '#bfe7f3', 2, 2);
+  P.line(66, -117, 66, -74, '#5f8fa8', 1.5);
+  P.line(54, -96, 78, -96, '#5f8fa8', 1.5);
   P.line(57, -111, 61, -103, '#eaf0d3', 2);
-  box(P, -79, -52, 26, 46, '#b58c57', 1, 2);
+  box(P, -79, -52, 26, 46, '#c48d55', 1, 2);
   P.line(-76, -49, -56, -11, '#dfbd83', 3);
   P.line(-76, -10, -56, -49, '#dfbd83', 3);
-  P.line(-130, 0, -130, -239, '#7f785c', 5);
-  box(P, -163, -245, 67, 30, '#f4e7bf', 3, 2.4);
+  P.line(-130, 0, -130, -239, '#a8774c', 5);
+  box(P, -163, -245, 67, 30, '#fff4df', 3, 2.4);
   P.text('FINISH', -130, -224, 16, INK, 'center');
   P.line(82, -205, 82, -263, INK, 3);
   for (let i = 0; i < 4; i++)

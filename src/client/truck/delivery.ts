@@ -629,9 +629,18 @@ export function createDelivery(
     const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
     const size = (22 + Math.min(14, Math.sqrt(pointsFor(b) / 100) * 3)) * f;
     const missedAt = meta(b).missed ? stopOf(b) : undefined;
+    /** A paper sticker behind a label, so it reads over the depot's sign as well as the sky. */
+    const sticker = (lines: [string, number][], top: number, bottom: number) => {
+      const width = Math.max(...lines.map(([s, px]) => measure(s, px))) + 18 * f;
+      P.rect(x - width / 2 - 2.5 * f, top - 2.5 * f, width + 5 * f, bottom - top + 5 * f, INK, 10 * f);
+      P.rect(x - width / 2, top, width, bottom - top, '#fff4df', 8 * f);
+    };
+    const below = y + 24 * f;
     if (missedAt) {
+      const note = `Missed ${missedAt.name}`;
+      sticker([['+0', size], [note, 15 * f]], y - size * 0.95, below + 9 * f);
       P.text('+0', x, y, size, '#f16b62', 'center', INK);
-      P.text(`Missed ${missedAt.name}`, x, y + 24 * f, 15 * f, '#f16b62', 'center', INK);
+      P.text(note, x, below, 15 * f, INK, 'center');
       return;
     }
     if (meta(b).animal) {
@@ -653,9 +662,12 @@ export function createDelivery(
       P.text('+' + pointsFor(b), x, y, size, scoreColor(b), 'center', INK);
       return;
     }
-    // An ink edge keeps the light colours readable over the sky and the depot.
-    P.text('+' + pointsFor(b), x, y, size, scoreColor(b), 'center', INK);
-    P.text(Math.round(condition(b)) + '% condition', x, y + 24 * f, 15 * f, scoreColor(b), 'center', INK);
+    // An ink edge keeps the light colours readable, and the sticker keeps the depot behind them.
+    const points = '+' + pointsFor(b);
+    const state = Math.round(condition(b)) + '% condition';
+    sticker([[points, size], [state, 15 * f]], y - size * 0.95, below + 9 * f);
+    P.text(points, x, y, size, scoreColor(b), 'center', INK);
+    P.text(state, x, below, 15 * f, INK, 'center');
   }
   /** Points already earned at the stop on the way: the count at the depot starts from them. */
   const unloadedPoints = () => unloaded.reduce((sum, b) => sum + pointsFor(b), 0);
@@ -710,10 +722,12 @@ export function createDelivery(
   function drawScoring(P: Painter): void {
     if (!scoring || st.phase !== 'tally') return;
     const now = performance.now();
-    // Labels of big pieces just counted fade out where they were. A small piece's label goes
-    // the moment the next one appears, so two never sit on top of each other.
+    // Labels of big pieces just counted fade out where they were, until the next label
+    // appears. A small piece's label goes the moment the next one appears. Either way two
+    // stickers never sit on top of each other.
+    const another = !!scoring.beats[scoring.index] && now > scoring.itemStart;
     for (const s of scoring.shown) {
-      if (s.small) continue;
+      if (s.small || another) continue;
       const fade = 1 - (now - s.at) / 400;
       if (fade <= 0) continue;
       P.alpha = fade;
@@ -3744,7 +3758,9 @@ export function createDelivery(
       // After a hard landing or a blast the picture jolts up and down for a moment, unless the
       // player asked for less motion.
       const jolt = shake > 0 && st.phase === 'run' && !reducedMotion() ? Math.sin(age * 2.4) * shake * 0.5 * f : 0;
-      const tx = lerp(lerp(ox, W * 0.34, intro), W * 0.47, ease);
+      // The close-up at the depot centres the whole truck, so the cab and driver stay in the
+      // picture: its middle is about 50 bed units ahead of the bed's centre.
+      const tx = lerp(lerp(ox, W * 0.34, intro), W / 2 - 50 * f * zoom, ease);
       const ty = lerp(lerp(oy, H * 0.62, intro), H * 0.75, ease) + jolt;
       /** Where an area of the truck, in the bed's own units, is drawn this frame. */
       const onScreen = (box: Bounds): Bounds => {
