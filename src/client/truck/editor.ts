@@ -36,12 +36,15 @@ type EditorOptions = {
   pointerDown: () => boolean;
   pairs: () => Pair[];
   onChange: () => void;
+  onEditStart?: () => void;
+  onEditEnd?: () => void;
+  onEditCancel?: () => void;
 };
 
-/** Q and R (and the rotate buttons) turn a piece a quarter turn; with Shift, a fine step. */
-export const ROTATE_STEP = Math.PI / 2;
-const FINE_ROTATE = Math.PI / 12;
-const HANDLING = 'Drag to move it. Rotate turns it a quarter turn, and Remove takes it back out.';
+/** Keyboard rotation: fifteen degrees, or one degree with Shift. The ring is continuous. */
+export const ROTATE_STEP = Math.PI / 12;
+const FINE_ROTATE = Math.PI / 180;
+const HANDLING = 'Drag the piece to move it, or drag its ring to rotate it. Right-click or Escape cancels an adjustment.';
 const KEY_STEP = 8;
 const FINE_STEP = 2;
 
@@ -67,9 +70,8 @@ export class Editor {
   selected: Body | null = null;
   held: Body | null = null;
   private chosen: string;
+  private rotating = false;
   private old: { p: Vec; a: number; wasStatic: boolean } | null = null;
-  /** Where the pointer was last seen over the truck, for R and Q on the piece under it. */
-  private pointer: Vec | null = null;
   private readonly inv: Inventory;
 
   constructor(private readonly o: EditorOptions) {
@@ -87,6 +89,7 @@ export class Editor {
       (id) => {
         const tool = o.tools?.find(t => t.id === id);
         if (tool) { tool.onPick(); return; }
+        if (this.held) this.release();
         this.chosen = id;
         this.selected = null;
         o.onChooseCargo?.();
@@ -172,6 +175,7 @@ export class Editor {
   }
 
   private lift(b: Body, offset: Vec): void {
+    this.o.onEditStart?.();
     this.old = { p: { ...b.position }, a: b.angle, wasStatic: b.isStatic };
     M.Body.setStatic(b, true);
     setSensor(b, true);
@@ -188,6 +192,7 @@ export class Editor {
       say(d.limit === 1 ? `${cap(called(d))} is already in the truck. Pick another piece.` : `All the ${pluralOf(d)} are in the truck. Pick another piece.`);
       return null;
     }
+    this.o.onEditStart?.();
     const b = this.spawn(d, p);
     this.o.world.add(b);
     this.bodies.push(b);
@@ -202,7 +207,7 @@ export class Editor {
     const existing = bodyAt(p, this.bodies);
     if (existing) {
       this.lift(existing, M.Vector.sub(existing.position, p));
-      say(HANDLING);
+      say(meta(existing).animal ? 'Animals stay upright. Drag to move it.' : HANDLING);
       return;
     }
     const [x0, y0, x1, y1] = this.o.bounds;
@@ -210,11 +215,11 @@ export class Editor {
       say('Tap inside the truck to place a piece.');
       return;
     }
-    if (this.create(p)) say(HANDLING);
+    const made = this.create(p);
+    if (made) say(meta(made).animal ? 'Animals stay upright. Drag to move it.' : HANDLING);
   }
 
   move(p: Vec): void {
-    this.pointer = p;
     const b = this.held;
     if (b && this.o.pointerDown()) {
       M.Body.setPosition(b, M.Vector.add(p, meta(b).offset ?? { x: 0, y: 0 }));
@@ -239,7 +244,7 @@ export class Editor {
     // Dropped into the floor or another piece: lift it just clear, and gravity settles it.
     // A tap on the floor puts a big piece's middle there, so it may need to rise by up to its
     // own height (an elephant tapped onto the floor used to be refused outright).
-    if (!this.valid(b)) {
+    if (!this.rotating && !this.valid(b)) {
       const start = { ...b.position };
       const most = (b.bounds.max.y - b.bounds.min.y) / 2 + 20;
       for (let up = 0; up < most && !this.valid(b); up += 2) M.Body.translate(b, { x: 0, y: -2 });
@@ -267,36 +272,52 @@ export class Editor {
     if (this.bodies.includes(b)) M.Body.setStatic(b, !!meta(b).idle);
     this.held = null;
     this.old = null;
+    this.rotating = false;
     this.changed();
+    this.o.onEditEnd?.();
     return ok;
   }
 
-  /**
-   * Turns the held or selected piece. From the keyboard (`underPointer`), a piece under the
-   * mouse is turned instead, so R works on whatever you point at without clicking it first.
-   */
-  rotate(delta: number, underPointer = false): void {
-    const hovered = underPointer && this.pointer ? bodyAt(this.pointer, this.bodies) : undefined;
-    if (!this.held && hovered) this.selected = hovered;
-    const s = this.selected;
-    if (!s || !this.o.isPlanning()) {
+  /** Starts a rotation gesture without moving the item's pivot. */
+  beginRotation(): boolean {
+    const b = this.selected;
+    if (!b || !this.o.isPlanning() || this.held) return false;
+    if (meta(b).animal) {
+      say('Animals stay upright. Drag to move it instead.');
+      return false;
+    }
+    this.lift(b, { x: 0, y: 0 });
+    this.rotating = true;
+    return true;
+  }
+
+  setRotation(angle: number): void {
+    if (!this.rotating || !this.held || !Number.isFinite(angle)) return;
+    M.Body.setAngle(this.held, angle);
+  }
+
+  endRotation(): void {
+    if (this.rotating) this.release();
+  }
+
+  /** Shortcuts always act on the selected item, even if the pointer is over another one. */
+  rotate(delta: number): void {
+    const b = this.selected;
+    if (!b || !this.o.isPlanning()) {
       say('Select a piece in the truck first.');
       return;
     }
-    if (meta(s).animal) {
+    if (meta(b).animal) {
       say('Animals stay upright. Drag to move it instead.');
       return;
     }
-    const keepHolding = !!this.held;
-    if (!this.held) this.lift(s, { x: 0, y: 0 });
-    M.Body.rotate(s, delta);
-    // A quarter turn of a long piece resting in a stack bumps into its neighbours: lift it
-    // just clear of them, and gravity settles it again.
-    if (!keepHolding && !this.o.pointerDown()) {
-      for (let up = 0; up < 40 && !this.valid(s); up++) M.Body.translate(s, { x: 0, y: -2 });
+    if (this.held) {
+      M.Body.rotate(b, delta);
+      return;
     }
-    const turn = Math.abs(delta) < ROTATE_STEP / 2 ? 'a little' : 'a quarter turn';
-    if (keepHolding || this.o.pointerDown() || this.release()) say(`${this.calledCap(s)} turned ${turn} to the ${delta < 0 ? 'left' : 'right'}.`);
+    if (!this.beginRotation()) return;
+    this.setRotation(b.angle + delta);
+    this.endRotation();
   }
 
   /** Takes the held piece, or the one at `p`, back to the cargo list. */
@@ -315,11 +336,14 @@ export class Editor {
       say('Select a piece in the truck first.');
       return;
     }
+    this.o.onEditStart?.();
     this.o.world.remove(s);
     this.bodies = this.bodies.filter((b) => b !== s);
     this.selected = this.held = null;
     this.old = null;
+    this.rotating = false;
     this.changed();
+    this.o.onEditEnd?.();
     say(`${this.calledCap(s)} is back with your cargo.`);
   }
 
@@ -330,11 +354,11 @@ export class Editor {
     switch (k) {
       case 'q':
       case 'Q':
-        this.rotate(fine ? -FINE_ROTATE : -ROTATE_STEP, true);
+        this.rotate(fine ? -FINE_ROTATE : -ROTATE_STEP);
         return true;
       case 'r':
       case 'R':
-        this.rotate(fine ? FINE_ROTATE : ROTATE_STEP, true);
+        this.rotate(fine ? FINE_ROTATE : ROTATE_STEP);
         return true;
       case 'Delete':
       case 'Backspace':
@@ -345,7 +369,7 @@ export class Editor {
         this.keyPlace();
         return true;
       case 'Escape':
-        return this.keyCancel();
+        return this.cancel();
       case 'ArrowLeft':
         return this.keyMove(-step, 0);
       case 'ArrowRight':
@@ -381,7 +405,6 @@ export class Editor {
   }
 
   private keyMove(dx: number, dy: number): boolean {
-    this.pointer = null;
     if (!this.held) {
       if (!this.selected) return false;
       this.lift(this.selected, { x: 0, y: 0 });
@@ -394,9 +417,15 @@ export class Editor {
     return true;
   }
 
-  private keyCancel(): boolean {
+  cancel(): boolean {
     const b = this.held;
-    if (!b) return false;
+    if (!b) {
+      if (!this.selected) return false;
+      this.selected = null;
+      return true;
+    }
+    this.o.onEditCancel?.();
+    this.rotating = false;
     const name = this.calledCap(b);
     if (this.old) {
       M.Body.setPosition(b, this.old.p);
@@ -414,8 +443,6 @@ export class Editor {
   }
 
   private cycle(dir: number): boolean {
-    // Choosing by keyboard wins over wherever the mouse was left.
-    this.pointer = null;
     if (this.held) return true;
     if (!this.bodies.length) {
       say('The truck is empty.');
@@ -446,6 +473,7 @@ export class Editor {
     this.bodies = [];
     this.selected = this.held = null;
     this.old = null;
+    this.rotating = false;
     this.changed();
   }
 

@@ -1,5 +1,7 @@
 import { cargoAcceleration, collisionDamage, edgeMotion, edgeWeight } from '../../shared/physics';
 import { physicsSettings } from './physics-settings';
+import { createPackingHistory } from './packing-history';
+import { createRotationRing } from './rotation-ring';
 import { animalOutcome, animalPoster } from './animal-posters';
 import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
 import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
@@ -85,7 +87,7 @@ import {
   type Tunable,
   type Vec,
 } from './core';
-import { Editor, ROTATE_STEP, type PartDef } from './editor';
+import { Editor, type PartDef } from './editor';
 import { addBody, buildTruck, type Bed } from './fixtures';
 import * as hud from './hud';
 import {
@@ -183,8 +185,10 @@ export type Delivery = {
    */
   draw: (alpha?: number) => void;
   down: (p: Vec) => void;
-  /** A right-click: takes the piece under the pointer back to the cargo list. */
-  takeBack: (p: Vec) => void;
+  /** A right-click cancels the current adjustment. */
+  cancel: () => void;
+  history: (direction: 'undo' | 'redo') => boolean;
+  showHelp: () => void;
   move: (p: Vec) => void;
   up: () => void;
   /** Returns true when the key was used. */
@@ -872,6 +876,15 @@ export function createDelivery(
   if (custom) hints.push(...balanceHints(custom.spec));
   hud.hint(hints.join(' '));
 
+  type PackingSnapshot = { load: Placement[]; glueUsed: number };
+  const history = createPackingHistory<PackingSnapshot>((a, b) =>
+    a.glueUsed === b.glueUsed && a.load.length === b.load.length && a.load.every((p, i) => {
+      const q = b.load[i]!;
+      return p.id === q.id && !!p.grip === !!q.grip &&
+        Math.hypot(p.p.x - q.p.x, p.p.y - q.p.y) < 0.1 && Math.abs(p.a - q.a) < 0.001;
+    })
+  );
+  let restoringHistory = false;
   const ed = new Editor({
     world,
     definitions: defs,
@@ -901,6 +914,9 @@ export function createDelivery(
     isPlanning: () => st.phase === 'plan' && !watching,
     pointerDown: () => st.pointerDown,
     pairs: env.pairs,
+    onEditStart: beginEdit,
+    onEditEnd: finishEdit,
+    onEditCancel: () => history.cancel(),
     // Anything the player does can disturb the load, so everything at rest wakes up again.
     onChange: () => {
       loadTouched = true;
@@ -1187,17 +1203,22 @@ export function createDelivery(
     hud.setPacking(true);
     ed.refreshInventory();
     controls = hud.setControls([
-      // The tools for the chosen piece on the left, the way forward under the right thumb.
-      { key: 'left', label: 'Rotate left', icon: ICONS.rotateLeft, onClick: () => ed.rotate(-ROTATE_STEP) },
-      { key: 'right', label: 'Rotate right', icon: ICONS.rotateRight, onClick: () => ed.rotate(ROTATE_STEP) },
-      { key: 'remove', label: 'Remove', icon: ICONS.remove, onClick: () => ed.remove() },
-      { key: 'pack', label: 'Auto-pack', icon: ICONS.pack, onClick: pack },
-      { key: 'start', label: 'Drive', icon: ICONS.drive, primary: true, onClick: start },
-      { key: 'route', label: 'View route', icon: ICONS.route, menu: true, onClick: showRoute },
-      // The paint and the outfits are picked before the drive, like the load.
+      { key: 'undo', label: 'Undo', group: 'item', icon: ICONS.rotateLeft, onClick: () => { changeHistory('undo'); } },
+      { key: 'redo', label: 'Redo', group: 'item', icon: ICONS.rotateRight, onClick: () => { changeHistory('redo'); } },
+      { key: 'remove', label: 'Return to cargo', group: 'item', icon: ICONS.remove, onClick: () => ed.remove() },
+      { key: 'snap', label: 'Snap rotation to fifteen degrees', group: 'item', icon: svg('M5 8V5h3M16 5h3v3M19 16v3h-3M8 19H5v-3M9 12h6M12 9v6'), pressed: ring.snapping,
+        onClick: () => {
+          controls.get('snap')?.setAttribute('aria-pressed', String(ring.toggleSnap()));
+          hud.say(ring.snapping ? 'Rotation snaps to fifteen degrees.' : 'Rotation is free.');
+        } },
+      { key: 'route', label: 'View route', group: 'level', icon: ICONS.route, onClick: showRoute },
+      { key: 'reset', label: 'Reset delivery', group: 'level', icon: svg('M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5'), onClick: () => env.restart(level) },
+      ...(showSettings ? [{ key: 'settings', label: 'Level tools', group: 'level' as const, icon: ICONS.settings, onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
+      { key: 'pack', label: 'Auto-pack', group: 'main', icon: ICONS.pack, onClick: pack },
+      { key: 'start', label: 'Drive', group: 'main', icon: ICONS.drive, primary: true, onClick: start },
       { key: 'garage', label: 'Garage', icon: ICONS.garage, menu: true, onClick: openGarage },
-      ...(showSettings ? [{ key: 'settings', label: 'Items, physics and levels', icon: ICONS.settings, menu: true, onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
     ]);
+    syncTools();
   }
   function holdThrottle(side: keyof typeof held, who: string, down: boolean): void {
     if (down && (st.phase !== 'run' || !st.sim || drive.left[side] <= 0)) {
@@ -1239,10 +1260,79 @@ export function createDelivery(
     ]);
   }
 
+  function syncTools(): void {
+    const busy = history.busy || autoPacking;
+    const selected = !!ed.selected;
+    const rotatable = selected && !meta(ed.selected!).animal;
+    for (const [key, disabled] of [
+      ['undo', busy || !history.canUndo], ['redo', busy || !history.canRedo],
+      ['remove', !selected || autoPacking], ['snap', !rotatable || busy],
+      ['start', busy], ['pack', busy], ['route', busy], ['settings', busy], ['reset', busy],
+    ] as const) {
+      const button = controls.get(key);
+      if (button) button.disabled = disabled;
+    }
+  }
+
+  function packingSnapshot(): PackingSnapshot { return { load: save(), glueUsed: gelUsed }; }
+
+  function beginEdit(): void {
+    if (!restoringHistory && !autoPacking && st.phase === 'plan') history.begin(packingSnapshot());
+  }
+
+  function finishEdit(): void {
+    if (!restoringHistory && !autoPacking) history.commit(packingSnapshot());
+  }
+
+  function changeHistory(direction: 'undo' | 'redo'): boolean {
+    if (st.phase !== 'plan' || watching || autoPacking) return false;
+    if (history.busy) {
+      ring.cancel();
+      ed.cancel();
+      st.pointerDown = false;
+      syncTools();
+      hud.say('Current packing adjustment cancelled.');
+      return true;
+    }
+    ring.cancel();
+    ed.cancel();
+    const snapshot = history[direction](packingSnapshot());
+    if (!snapshot) return true;
+    restoringHistory = true;
+    try {
+      ed.clear();
+      floorGel.length = 0;
+      gelUsed = 0;
+      gelMode = false;
+      restore(snapshot.load);
+      gelUsed = snapshot.glueUsed;
+      ed.refreshInventory();
+      for (const b of ed.bodies) {
+        M.Body.setVelocity(b, { x: 0, y: 0 });
+        M.Body.setAngularVelocity(b, 0);
+        if (meta(b).animal) {
+          M.Body.setStatic(b, true);
+          meta(b).planningFrozen = true;
+        }
+      }
+      M.Pairs.clear(world.engine.pairs);
+    } finally { restoringHistory = false; }
+    planControls();
+    update();
+    hud.say(direction === 'undo' ? 'Last packing change undone.' : 'Packing change redone.');
+    return true;
+  }
+
+  function showHelp(): void {
+    if (st.phase === 'run' && st.sim) togglePause();
+    hud.openControlsHelp();
+  }
+
   function update(): void {
     if (disposed) return;
     tellCoach();
     if (st.phase === 'plan') {
+      syncTools();
       const bonus = ed.bodies.some((b) => !required(b));
       hud.status(
         ...(daily !== null && !watching ? ['Today’s delivery'] : []),
@@ -1274,6 +1364,12 @@ export function createDelivery(
     ...floorGel.map((x) => ({ id: FLOOR_GLUE, p: { x, y: oy }, a: 0 })),
   ];
 
+  const ring = createRotationRing({
+    editor: ed,
+    toClient: env.toClient,
+    active: () => st.phase === 'plan' && !watching && !gelMode && !autoPacking,
+  });
+
   function toggleGel(): void {
     if (!job.glue) return;
     if (st.phase !== 'plan' || watching) return;
@@ -1286,6 +1382,7 @@ export function createDelivery(
   function applyGel(p: Vec): void {
     if (st.phase !== 'plan' || !gelMode || gelUsed >= gel.applications) return;
     const target = bodyAt(p, ed.bodies);
+    const beforeGlue = packingSnapshot();
     if (target) {
       if (meta(target).gripCoated) { hud.say('That piece is already coated. Choose another piece.'); return; }
       meta(target).gripCoated = true;
@@ -1293,7 +1390,9 @@ export function createDelivery(
       if (floorGel.some(x => Math.abs(x - p.x) < gel.radius * f)) { hud.say('That part of the floor is already coated.'); return; }
       floorGel.push(p.x);
     } else { hud.say('Apply the glue to cargo or directly to the truck floor.'); return; }
+    history.begin(beforeGlue);
     gelUsed++;
+    history.commit(packingSnapshot());
     playGlue();
     // Glue stays in hand while there is some left, so several spots can be coated in a row.
     const rest = gel.applications - gelUsed;
@@ -1340,10 +1439,14 @@ export function createDelivery(
     requestAnimationFrame(() =>
       window.setTimeout(() => {
         try {
-          if (!disposed && st.phase === 'plan') packNow();
+          if (!disposed && st.phase === 'plan') {
+            ed.release();
+            history.begin(packingSnapshot());
+            try { packNow(); } finally { history.commit(packingSnapshot()); syncTools(); }
+          }
         } finally {
           // Presses made during the search arrive before this and are ignored.
-          window.setTimeout(() => (autoPacking = false), 0);
+          window.setTimeout(() => { autoPacking = false; if (!disposed) syncTools(); }, 0);
         }
       }, 0)
     );
@@ -3586,6 +3689,8 @@ export function createDelivery(
   }
 
   function draw(alpha = 1): void {
+    ring.update();
+    if (st.phase === 'plan') syncTools();
     drawAlpha = clamp(alpha, 0, 1);
     // The truck and camera are drawn between steps too; the real values come back after.
     const real = { travel, pose, zoom };
@@ -3761,11 +3866,15 @@ export function createDelivery(
       // Animals always stand upright, whatever angle was used last.
       if (ed.held && meta(ed.held).animal) M.Body.setAngle(ed.held, 0);
     },
-    takeBack(p) {
+    cancel() {
       if (st.phase !== 'plan' || watching) return;
+      ring.cancel();
       if (gelMode) toggleGel();
-      ed.takeBack(p);
+      ed.cancel();
+      st.pointerDown = false;
     },
+    history: changeHistory,
+    showHelp,
     move: (p) => {
       if (!gelMode) ed.move(p);
     },
@@ -3773,6 +3882,11 @@ export function createDelivery(
       ed.release();
     },
     key(k, fine) {
+      if (st.phase === 'run' && (k === 'Escape' || k === ' ' || k.toLowerCase() === 'p')) {
+        togglePause();
+        return true;
+      }
+      if (k === 'Escape') ring.cancel();
       // During the count, Enter or Space on the truck skips to the result.
       if (st.phase === 'tally' && (k === 'Enter' || k === ' ')) {
         completeScoring();
@@ -3808,6 +3922,7 @@ export function createDelivery(
       setEngine(null);
       stopWaiting();
       detachCoach();
+      ring.dispose();
       closePreview();
       scoring = null;
       clearContactRule(contacts);

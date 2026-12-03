@@ -236,6 +236,8 @@ export type Control = {
   keycap?: string;
   /** Lives in the header's menu rather than the dock. */
   menu?: boolean;
+  /** Packing tools share space by purpose and wrap as groups on a phone. */
+  group?: 'item' | 'level' | 'main';
 };
 
 export function makeButton(c: Control): HTMLButtonElement {
@@ -246,6 +248,7 @@ export function makeButton(c: Control): HTMLButtonElement {
   if (c.icon) {
     b.className = 'icon labelled';
     b.setAttribute('aria-label', c.label);
+    b.title = c.label;
     const cap = c.keycap ? `<kbd class="cap" aria-hidden="true">${c.keycap}</kbd>` : '';
     b.innerHTML = `${c.meter ? '<i class="tank" aria-hidden="true"></i>' : ''}${cap}${c.icon}<span>${c.label}</span>${c.meter ? '<b class="left" aria-hidden="true"></b>' : ''}`;
     if (c.keycap) b.setAttribute('aria-keyshortcuts', c.keycap);
@@ -289,7 +292,28 @@ export function setControls(controls: Control[]): Map<string, HTMLButtonElement>
   const inMenu = controls.filter((c) => c.menu).flatMap((c) => buttons.get(c.key) ?? []);
   for (const b of inMenu) b.setAttribute('role', 'menuitem');
   el('menu-actions').replaceChildren(...inMenu);
-  el('controls').replaceChildren(...controls.filter((c) => !c.menu).flatMap((c) => buttons.get(c.key) ?? []));
+  const dock = el('controls');
+  const grouped = controls.some((c) => c.group);
+  dock.classList.toggle('packing-controls', grouped);
+  if (grouped) {
+    dock.replaceChildren(...(['item', 'level', 'main'] as const).map((group) => {
+      const row = document.createElement('div');
+      row.className = 'control-group control-' + group;
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', group === 'item' ? 'Selected item and history' : group === 'level' ? 'Level actions' : 'Packing actions');
+      row.replaceChildren(...controls.filter((c) => !c.menu && c.group === group).flatMap((c) => buttons.get(c.key) ?? []));
+      return row;
+    }));
+  } else {
+    dock.replaceChildren(...controls.filter((c) => !c.menu).flatMap((c) => buttons.get(c.key) ?? []));
+  }
+  for (const [key, shortcut] of [['undo', 'Control+Z Meta+Z'], ['redo', 'Control+Shift+Z Meta+Shift+Z Control+Y'], ['remove', 'Delete']]) {
+    const b = buttons.get(key!);
+    if (b) {
+      b.setAttribute('aria-keyshortcuts', shortcut!);
+      b.title += key === 'undo' ? ' (Ctrl+Z)' : key === 'redo' ? ' (Ctrl+Shift+Z)' : ' (Delete)';
+    }
+  }
   return buttons;
 }
 
@@ -399,11 +423,16 @@ function bindMenu(): void {
   });
 }
 
-export type NavHandlers = { restart: () => void; prev: () => void; next: () => void; leaderboard: () => void; levels: () => void };
+export type NavHandlers = { prev: () => void; next: () => void; leaderboard: () => void; levels: () => void; help: () => void };
+
+export function openControlsHelp(): void {
+  const dialog = el('controls-help');
+  if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal();
+}
 
 /** Points the header buttons at the current delivery. */
 export function bindNav(handlers: NavHandlers): void {
-  el('restart').onclick = handlers.restart;
+  el('help-open').onclick = handlers.help;
   el('prev').onclick = handlers.prev;
   el('next').onclick = handlers.next;
   el('board-open').onclick = handlers.leaderboard;
