@@ -618,14 +618,14 @@
     "radius": 5
   },
   "physics": {
-    "motionStrength": 1.55,
-    "jumpStrength": 2.2,
-    "frictionScale": 0.78,
-    "bounceBoost": 0.08,
-    "dragScale": 0.7,
-    "safeImpactBonus": 1.5,
-    "damageScale": 0.45,
-    "edgeAssist": 0.18,
+    "motionStrength": 1.3,
+    "jumpStrength": 1.65,
+    "frictionScale": 0.7,
+    "bounceBoost": 0.05,
+    "dragScale": 0.6,
+    "safeImpactBonus": 1.6,
+    "damageScale": 0.55,
+    "edgeAssist": 0.15,
     "edgeZone": 55
   }
 }
