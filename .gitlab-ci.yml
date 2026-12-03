@@ -42,6 +42,7 @@ animal-posters:
 cargo-physics:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
     - if: '$CI_COMMIT_BRANCH == "codex/dynamic-cargo-physics"'
     - if: '$CI_COMMIT_BRANCH == "codex/cargo-impact-physics"'
     - if: '$CI_COMMIT_BRANCH == "main"'
@@ -102,6 +103,23 @@ dynamic-physics-browser:
     - npx vite build --mode test
     - node tools/build-web-api.mjs
     - node tools/check-physics-ui.mjs
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-artifacts/
+
+packing-controls-browser:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
+  script:
+    - npm ci
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-packing-controls.mjs
   artifacts:
     when: always
     expire_in: 14 days

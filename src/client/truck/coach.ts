@@ -97,8 +97,8 @@ const STEPS: Step[] = [
     side: 'top',
     say: () =>
       keyboard
-        ? 'Q and R turn the selected piece. Short on time? Auto-pack can load the rest.'
-        : 'Drag any piece to move it. Short on time? Auto-pack can load the rest.',
+        ? 'Drag the ring to rotate the selected piece, or use Q and R. Auto-pack can load the rest.'
+        : 'Drag any piece to move it, or drag its ring to rotate it. Auto-pack can load the rest.',
     // After a few more pieces the player has the hang of it, and the tip steps aside.
     shows: (v) => v.phase === 'plan' && v.placed < 5,
     over: (v) => v.loaded >= v.total,

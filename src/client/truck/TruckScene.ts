@@ -21,9 +21,9 @@ const STEP_MS = 1000 / 60;
 /** The delivery the tutorial runs on: the first and simplest. */
 const TUTORIAL_LEVEL = 0;
 /** Keys that also work while focus is on the page rather than the truck. */
-const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G']);
-/** Keys that act once per press, however long they are held. */
-const ONCE_KEYS = new Set(['q', 'r', 'g']);
+const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G', 'Escape', 'p', 'P']);
+/** Discrete actions happen once per physical key press; movement arrows still repeat. */
+const ONCE_KEYS = new Set(['q', 'r', 'g', 'p', 'escape', ' ']);
 
 export class TruckScene extends Phaser.Scene {
   private delivery: Delivery;
@@ -189,7 +189,7 @@ export class TruckScene extends Phaser.Scene {
     Object.assign(this.shown, this.aim());
     this.fit();
     hud.bindNav({
-      restart: () => restart(this.level),
+      help: () => this.delivery.showHelp(),
       // The arrows go round the set this level is in: the classic deliveries or the new levels.
       prev: () => restart(stepLevel(this.level, -1)),
       next: () => restart(stepLevel(this.level, 1)),
@@ -214,9 +214,9 @@ export class TruckScene extends Phaser.Scene {
     };
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       canvas.focus({ preventScroll: true });
-      // The right button takes a piece back out instead of picking it up.
+      // Right-click cancels an adjustment; returning cargo is an explicit action.
       if (p.rightButtonDown()) {
-        this.delivery.takeBack(at(p));
+        this.delivery.cancel();
         return;
       }
       this.state.pointerDown = true;
@@ -231,13 +231,21 @@ export class TruckScene extends Phaser.Scene {
     // Q, G and the A and D pedals work in any layout (with a Russian layout the R key types "к").
     const LETTERS: Record<string, string> = { KeyR: 'r', KeyQ: 'q', KeyG: 'g', KeyA: 'a', KeyD: 'd' };
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.altKey) return;
       if (document.querySelector('dialog[open]')) return;
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
+      if (e.code === 'F1') {
+        e.preventDefault();
+        this.delivery.showHelp();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        const direction = e.code === 'KeyZ' ? (e.shiftKey ? 'redo' : 'undo') : e.code === 'KeyY' ? 'redo' : null;
+        if (direction && this.delivery.history(direction)) e.preventDefault();
+        return;
+      }
       const key = LETTERS[e.code] ?? e.key;
-      // Holding R or Q turns a piece once, not round and round, and holding G doesn't flick the
-      // glue on and off: the keyboard's own repeat is ignored for them. The arrows still repeat.
       if (e.repeat && ONCE_KEYS.has(key.toLowerCase())) {
         e.preventDefault();
         return;
@@ -253,7 +261,7 @@ export class TruckScene extends Phaser.Scene {
     const onKeyUp = (e: KeyboardEvent) => {
       if (this.delivery.throttleKey(LETTERS[e.code] ?? e.key, false)) e.preventDefault();
     };
-    const onBlur = () => this.delivery.releaseThrottle();
+    const onBlur = () => { this.delivery.releaseThrottle(); this.delivery.cancel(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);

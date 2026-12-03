@@ -42,9 +42,9 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" /></svg>
               <span>Sound</span>
             </button>
-            <button id="restart" type="button" class="icon labelled" role="menuitem">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" /></svg>
-              <span>Reset delivery</span>
+            <button id="help-open" type="button" class="icon labelled" role="menuitem">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2M12 17v.1" /></svg>
+              <span>Controls</span>
             </button>
           </div>
         </div>
@@ -132,12 +132,16 @@
       <div id="controls" class="controls" role="group" aria-label="Actions"></div>
 
       <p id="keys-help" class="visually-hidden">
-        Choose a piece from the cargo list. With the truck focused, press Enter to place it, the arrow keys to move it
-        (hold Shift for small steps), Enter again to drop it, and Escape to cancel. Q and R turn the selected piece, or
-        the one under the mouse, a quarter turn, and with Shift held they turn it a small step. Press [ and ] to select pieces already in the truck,
-        and Delete to take one back to the cargo list. With a mouse, right-click a placed piece to take it back. When glue
-        is supplied, press G, then Enter to coat the selected piece, or the middle of the floor when no piece is selected.
-        While driving, hold D or the right arrow to go faster, and A or the left arrow to slow down.
+        Choose cargo, then tap inside the truck to place it. Drag a placed item to move it.
+        Select an item and drag its circular ring to rotate it freely. Animals stay upright.
+        Q and R turn the selected item fifteen degrees, or one degree with Shift.
+        With the truck focused, Enter picks up or drops an item and arrow keys move it.
+        Shift and arrows move in smaller steps. Escape or right-click cancels an adjustment.
+        Use [ and ] to select placed items and Delete to return one to cargo.
+        Ctrl or Command and Z undoes a packing change. Add Shift to redo. Ctrl and Y also redoes.
+        Press G to use supplied glue. While driving, hold D or the right arrow to go faster,
+        and A or the left arrow to slow down. Space, P or Escape pauses or resumes.
+        Press F1 for the full controls.
       </p>
     </main>
 
@@ -159,6 +163,31 @@
         Delivered pieces score by size and remaining condition. Most deliveries also have an optional bonus piece worth
         up to 150 points. Ties go to whoever got there first.
       </p>
+    </dialog>
+
+    <dialog id="controls-help" aria-labelledby="controls-help-title">
+      <header>
+        <h2 id="controls-help-title">Controls</h2>
+        <form method="dialog">
+          <button type="submit" class="icon" aria-label="Close controls">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </form>
+      </header>
+      <div class="controls-help-body">
+        <h3>Packing</h3>
+        <p>Choose cargo, then tap inside the truck to place it. Drag an item to move it.</p>
+        <p>Select an item and drag its circular ring to rotate it freely. Use the snapping button to align to fifteen degrees. Animals stay upright.</p>
+        <p>Q and R rotate the selected item fifteen degrees. Hold Shift for one-degree steps. Focus the ring and use arrow keys for one-degree steps, or Shift and arrows for fifteen degrees. Home resets the angle.</p>
+        <p>Escape or right-click cancels the current adjustment. Return to cargo or Delete removes the selected item.</p>
+        <p>Undo and Redo reverse packing changes, including glue and Auto-pack. Use Ctrl or Command and Z to undo, and add Shift to redo. Ctrl and Y also redoes.</p>
+        <h3>Keyboard placement</h3>
+        <p>Choose cargo with Tab and Enter. With the truck focused, Enter picks it up, arrow keys move it, and Enter drops it. Hold Shift for smaller moves. Use [ and ] to select items already in the truck.</p>
+        <p>When glue is supplied, G selects it. Enter coats the selected item or the middle of the floor. G or Escape puts glue away.</p>
+        <h3>Driving</h3>
+        <p>Hold Faster, D or the right arrow to go faster. Hold Slower, A or the left arrow to slow down. Pedals appear when the level supplies them.</p>
+        <p>Pause stops the drive. P or Escape also pauses or resumes, as does Space when the truck is focused. Stop and repack returns to your starting load.</p>
+      </div>
     </dialog>
 
     <script type="module" src="game.ts"></script>

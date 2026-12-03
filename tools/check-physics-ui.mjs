@@ -23,8 +23,7 @@ try {
     await page.screenshot({ path: `test-artifacts/home-${width}.png` });
   }
   const openSettings = async () => {
-    await page.locator('#menu-open').click();
-    await page.getByRole('menuitem', { name: 'Items, physics and levels', exact: true }).click();
+    await page.getByRole('button', { name: 'Level tools', exact: true }).click();
     await page.locator('dialog.item-settings select').first().selectOption('__physics');
   };
   const waitPlan = () => page.waitForFunction(() => window.__scene?.state?.phase === 'plan');
