@@ -71,6 +71,8 @@ export class Editor {
   held: Body | null = null;
   private chosen: string;
   private rotating = false;
+  private rotationWasHeld = false;
+  private releaseAfterRotation = false;
   private old: { p: Vec; a: number; wasStatic: boolean } | null = null;
   private readonly inv: Inventory;
 
@@ -221,7 +223,7 @@ export class Editor {
 
   move(p: Vec): void {
     const b = this.held;
-    if (b && this.o.pointerDown()) {
+    if (b && !this.rotating && this.o.pointerDown()) {
       M.Body.setPosition(b, M.Vector.add(p, meta(b).offset ?? { x: 0, y: 0 }));
       this.keepOffCab(b);
     }
@@ -235,6 +237,15 @@ export class Editor {
 
   valid(b: Body): boolean {
     return !hits(b, [...this.o.obstacles, ...this.bodies.filter((o) => o !== b)]);
+  }
+
+  /** A movement pointer released during a second-pointer rotation drops after that rotation finishes. */
+  releasePointer(): void {
+    if (this.rotating && this.rotationWasHeld) {
+      this.releaseAfterRotation = true;
+      return;
+    }
+    this.release();
   }
 
   /** Drops the held piece. Returns false when the spot was taken and the drop was undone. */
@@ -273,6 +284,7 @@ export class Editor {
     this.held = null;
     this.old = null;
     this.rotating = false;
+    this.rotationWasHeld = this.releaseAfterRotation = false;
     this.changed();
     this.o.onEditEnd?.();
     return ok;
@@ -281,12 +293,15 @@ export class Editor {
   /** Starts a rotation gesture without moving the item's pivot. */
   beginRotation(): boolean {
     const b = this.selected;
-    if (!b || !this.o.isPlanning() || this.held) return false;
+    if (!b || !this.o.isPlanning() || this.rotating || (this.held && this.held !== b)) return false;
     if (meta(b).animal) {
       say('Animals stay upright. Drag to move it instead.');
       return false;
     }
-    this.lift(b, { x: 0, y: 0 });
+    this.rotationWasHeld = this.held === b;
+    this.releaseAfterRotation = false;
+    // Keep the original pickup snapshot and history transaction when the item is already held.
+    if (!this.rotationWasHeld) this.lift(b, { x: 0, y: 0 });
     this.rotating = true;
     return true;
   }
@@ -297,7 +312,13 @@ export class Editor {
   }
 
   endRotation(): void {
-    if (this.rotating) this.release();
+    if (!this.rotating) return;
+    if (this.rotationWasHeld && !this.releaseAfterRotation) {
+      this.rotating = false;
+      this.rotationWasHeld = false;
+      return;
+    }
+    this.release();
   }
 
   /** Shortcuts always act on the selected item, even if the pointer is over another one. */
@@ -426,6 +447,7 @@ export class Editor {
     }
     this.o.onEditCancel?.();
     this.rotating = false;
+    this.rotationWasHeld = this.releaseAfterRotation = false;
     const name = this.calledCap(b);
     if (this.old) {
       M.Body.setPosition(b, this.old.p);
