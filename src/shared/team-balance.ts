@@ -8,7 +8,7 @@ export type LevelBalance = { name?: string; w?: number; h?: number; roof?: boole
 export type TeamBalance = { version: 1; items: Record<string, Partial<ItemSettings>>; levels: Record<string, LevelBalance>; glue: Partial<GripSettings>; physics?: Partial<PhysicsSettings> };
 export const ITEM_RANGES = {
   weight: [0.001, 200], score: [0, 100000], size: [0.1, 4], maxHealth: [1, 10000], resistance: [0.05, 100],
-  safeImpact: [0, 50], impactDamage: [0, 1000], friction: [0, 2], staticFriction: [0, 4], bounce: [0, 1], airDrag: [0, 0.5],
+  hitsToBreak: [2, 20], safeImpact: [0, 50], impactDamage: [0, 1000], friction: [0, 2], staticFriction: [0, 4], bounce: [0, 1], airDrag: [0, 0.5],
   moveStrength: [0, 5], pushStrength: [0, 5], pullRadius: [0, 400], pullStrength: [0, 0.001],
   explosionRadius: [0, 1000], explosionDamage: [0, 1000], explosionPush: [0, 0.05],
 } as const;
@@ -28,6 +28,7 @@ export function parseTeamBalance(input: unknown): TeamBalance {
       const value = raw[key];
       if (value === undefined) continue;
       if (!between(value, ITEM_RANGES[key][0], ITEM_RANGES[key][1])) throw new Error('An item number is outside its allowed range.');
+      if (key === 'hitsToBreak' && !Number.isInteger(value)) throw new Error('Hits to break must be a whole number.');
       item[key] = value;
     }
     for (const key of FLAGS) {

@@ -550,6 +550,16 @@
       "explosive": false,
       "anchored": false,
       "shatterOnImpact": false
+    },
+    "glass": {
+      "fragile": true,
+      "hitsToBreak": 3,
+      "shatterOnImpact": false
+    },
+    "bonus_glass": {
+      "fragile": true,
+      "hitsToBreak": 3,
+      "shatterOnImpact": false
     }
   },
   "levels": {

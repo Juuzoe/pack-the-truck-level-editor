@@ -42,6 +42,7 @@ animal-posters:
 cargo-physics:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/fragile-cargo-tag"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls-held"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
     - if: '$CI_COMMIT_BRANCH == "codex/dynamic-cargo-physics"'
@@ -122,6 +123,23 @@ packing-controls-browser:
     - npx vite build --mode test
     - node tools/build-web-api.mjs
     - node tools/check-packing-controls.mjs
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-artifacts/
+
+fragile-cargo-browser:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/fragile-cargo-tag"'
+  script:
+    - npm ci
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-fragile-cargo.mjs
   artifacts:
     when: always
     expire_in: 14 days

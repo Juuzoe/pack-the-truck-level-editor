@@ -31,6 +31,7 @@ export function impactMassFactor(ownMass: number, otherMass: number, otherStatic
  * Merge compound child contacts before damage. A continuous contact pays only for increases
  * in its peak damage, until the surfaces settle or separate. This prevents solver chatter
  * from charging the same landing repeatedly, without hiding a later, harder blow.
+ * Discrete mode emits one substantial hit per contact until it settles or separates.
  */
 export function createImpactTracker<T>() {
   const pending = new Map<string, { a: T; b: T; speed: number; aDamage: number; bDamage: number }>();
@@ -41,15 +42,15 @@ export function createImpactTracker<T>() {
       pending.set(key, { a, b, speed: Math.max(speed, previous?.speed ?? 0),
         aDamage: Math.max(aDamage, previous?.aDamage ?? 0), bDamage: Math.max(bDamage, previous?.bDamage ?? 0) });
     },
-    flush(at: number): Map<T, number> {
+    flush(at: number, discrete = false): Map<T, number> {
       const hits = new Map<T, number>();
       for (const [key, hit] of pending) {
         const old = history.get(key);
         const continuous = old && old.at === at - 1;
         const aPeak = continuous ? old.aDamage : 0;
         const bPeak = continuous ? old.bDamage : 0;
-        hits.set(hit.a, Math.max(hits.get(hit.a) ?? 0, hit.aDamage - aPeak));
-        hits.set(hit.b, Math.max(hits.get(hit.b) ?? 0, hit.bDamage - bPeak));
+        hits.set(hit.a, Math.max(hits.get(hit.a) ?? 0, discrete ? (aPeak >= 1 ? 0 : hit.aDamage) : hit.aDamage - aPeak));
+        hits.set(hit.b, Math.max(hits.get(hit.b) ?? 0, discrete ? (bPeak >= 1 ? 0 : hit.bDamage) : hit.bDamage - bPeak));
         history.set(key, { at, aDamage: hit.speed < 0.75 ? 0 : Math.max(aPeak, hit.aDamage),
           bDamage: hit.speed < 0.75 ? 0 : Math.max(bPeak, hit.bDamage) });
       }

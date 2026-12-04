@@ -1,3 +1,5 @@
+import { healthAfterFragileHit } from '../../shared/fragile.ts';
+import { originalItemSettings, type ItemSettings } from '../../shared/items.ts';
 import { ORIGINAL_PHYSICS, cargoAcceleration, collisionDamage } from '../../shared/physics.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,7 +31,7 @@ bindMatter({ matter: {
 const Engine = require(lib + 'core/Engine.js');
 const Composite = require(lib + 'body/Composite.js');
 
-function rig(load: Body[]) {
+function rig(load: Body[], tuning?: ItemSettings) {
   const engine = Engine.create({ positionIterations: 10, velocityIterations: 8 });
   Composite.add(engine.world, load);
   const tracker = createImpactTracker<Body>();
@@ -48,7 +50,10 @@ function rig(load: Body[]) {
     step(count = 1) {
       for (let i = 0; i < count; i++) {
         Engine.update(engine, 1000 / 60);
-        for (const [b, amount] of tracker.flush(++age)) health.set(b, (health.get(b) ?? 100) - amount);
+        for (const [b, amount] of tracker.flush(++age, !!tuning)) {
+          const before = health.get(b) ?? 100;
+          health.set(b, tuning ? healthAfterFragileHit(before, amount, tuning) : before - amount);
+        }
       }
     },
     health: (b: Body) => health.get(b) ?? 100,
@@ -202,4 +207,64 @@ await test('the stronger road response produces a visibly higher jump in the Mat
   }
   const old = jump(1), stronger = jump(ORIGINAL_PHYSICS.jumpStrength);
   assert.ok(stronger > old * 2 && stronger > 15, JSON.stringify({ old, stronger }));
+});
+
+await test('fragile cargo breaks on its third separate hard landing in the real solver', () => {
+  const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
+  const box = bodies.rectangle(0, 80, 20, 20, { frictionAir: 0, restitution: 0 });
+  const tuning = originalItemSettings('glass');
+  const r = rig([floor, box], tuning);
+  try {
+    r.step(30);
+    assert.equal(r.health(box), 100);
+    for (let hit = 1; hit <= 3; hit++) {
+      body.setVelocity(box, { x: 0, y: 11 });
+      r.step();
+      assert.ok(Math.abs(r.health(box) - 100 * (3 - hit) / 3) < 1e-8);
+      const landed = r.health(box);
+      r.step(30);
+      assert.equal(r.health(box), landed, 'a resting contact cannot spend another hit');
+    }
+    assert.equal(r.health(box), 0);
+  } finally { r.close(); }
+});
+
+await test('untagged cargo never loses health under repeated real hard strikes', () => {
+  const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
+  const box = bodies.rectangle(0, 80, 20, 20, { frictionAir: 0 });
+  const r = rig([floor, box], originalItemSettings('carton'));
+  try {
+    for (let hit = 0; hit < 10; hit++) {
+      r.step(30);
+      body.setVelocity(box, { x: 0, y: 11 });
+      r.step();
+    }
+    assert.equal(r.health(box), 100);
+  } finally { r.close(); }
+});
+
+await test('discrete hits merge a rising contact peak and rearm after settling', () => {
+  const tracker = createImpactTracker<string>();
+  tracker.record('a:b', 'a', 'b', 8, 20, 0);
+  tracker.record('a:b', 'a', 'b', 9, 30, 0);
+  assert.equal(tracker.flush(1, true).get('a'), 30);
+  tracker.record('a:b', 'a', 'b', 11, 80, 0);
+  assert.equal(tracker.flush(2, true).get('a'), 0);
+  tracker.record('a:b', 'a', 'b', 0.3, 0, 0);
+  tracker.flush(3, true);
+  tracker.record('a:b', 'a', 'b', 8, 20, 0);
+  assert.equal(tracker.flush(4, true).get('a'), 20);
+  tracker.flush(5, true);
+  tracker.record('a:b', 'a', 'b', 8, 20, 0);
+  assert.equal(tracker.flush(6, true).get('a'), 20);
+});
+
+await test('a gradual threshold crossing still spends one discrete hit', () => {
+  const tracker = createImpactTracker<string>();
+  tracker.record('a:b', 'a', 'b', 5, 0.9, 0);
+  assert.ok((tracker.flush(1, true).get('a') ?? 0) < 1);
+  tracker.record('a:b', 'a', 'b', 6, 1.1, 0);
+  assert.equal(tracker.flush(2, true).get('a'), 1.1);
+  tracker.record('a:b', 'a', 'b', 7, 5, 0);
+  assert.equal(tracker.flush(3, true).get('a'), 0);
 });

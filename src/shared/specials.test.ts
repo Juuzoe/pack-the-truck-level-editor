@@ -20,11 +20,11 @@ void test('every route offers a special bonus that differs from its required loa
 void test('special behaviours and testing values are defined for ordinary and bonus versions', () => {
   assert.equal(defaultItemSettings('ice').friction, ICE_FRICTION);
   assert.ok(defaultItemSettings('ice').friction < defaultItemSettings('oil').friction);
-  assert.equal(defaultItemSettings('glass').shatterOnImpact, true);
+  assert.equal(defaultItemSettings('glass').shatterOnImpact, false);
   assert.equal(defaultItemSettings('statue').anchored, false);
   assert.equal(defaultItemSettings('gravityorb').pullRadius, 145);
   assert.equal(defaultItemSettings('bonus_ice').friction, ICE_FRICTION);
-  assert.equal(defaultItemSettings('bonus_glass').shatterOnImpact, true);
+  assert.equal(defaultItemSettings('bonus_glass').shatterOnImpact, false);
   assert.equal(defaultItemSettings('bonus_statue').anchored, false);
   assert.ok(PUSH_WINDUP_TICKS >= 42);
 });
