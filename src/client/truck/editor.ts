@@ -2,8 +2,9 @@ import type * as Phaser from 'phaser';
 import { called } from '../../shared/levels';
 import { M, bodyAt, clamp, hits, meta, setSensor, type Body, type Pair, type Vec } from './core';
 import { firstAnimalTip, hasAnimalTip, peekOnRest } from './animal-tips';
-import { inventory, say, type Inventory, type InventoryItem } from './hud';
+import { hasKeyboard, inventory, say, type Inventory, type InventoryItem } from './hud';
 import { shapeIcon } from './shapes';
+import { playRefuse, playRemove, playTurn } from './sound';
 
 export type PartDef = {
   id: string;
@@ -44,7 +45,9 @@ type EditorOptions = {
 /** Keyboard rotation: fifteen degrees, or one degree with Shift. The ring is continuous. */
 export const ROTATE_STEP = Math.PI / 12;
 const FINE_ROTATE = Math.PI / 180;
-const HANDLING = 'Drag the piece to move it, or drag its ring to rotate it. Right-click or Escape cancels an adjustment.';
+/** What to do with a piece just picked up. A phone has no right button and no Escape key. */
+const handling = (): string =>
+  'Drag the piece to move it, or drag its ring to rotate it.' + (hasKeyboard() ? ' Right-click or Escape cancels an adjustment.' : '');
 const KEY_STEP = 8;
 const FINE_STEP = 2;
 
@@ -209,7 +212,7 @@ export class Editor {
     const existing = bodyAt(p, this.bodies);
     if (existing) {
       this.lift(existing, M.Vector.sub(existing.position, p));
-      say(meta(existing).animal ? 'Animals stay upright. Drag to move it.' : HANDLING);
+      say(meta(existing).animal ? 'Animals stay upright. Drag to move it.' : handling());
       return;
     }
     const [x0, y0, x1, y1] = this.o.bounds;
@@ -218,7 +221,7 @@ export class Editor {
       return;
     }
     const made = this.create(p);
-    if (made) say(meta(made).animal ? 'Animals stay upright. Drag to move it.' : HANDLING);
+    if (made) say(meta(made).animal ? 'Animals stay upright. Drag to move it.' : handling());
   }
 
   move(p: Vec): void {
@@ -239,6 +242,30 @@ export class Editor {
     return !hits(b, [...this.o.obstacles, ...this.bodies.filter((o) => o !== b)]);
   }
 
+  /**
+   * Lifts a piece that sits in the floor or in another piece just clear of it, and gravity
+   * settles it. A tap on the floor puts a big piece's middle there, and a turn swings a corner
+   * into what the piece rests on, so it may need to rise by up to half its own height. Returns
+   * false, with the piece back where it was, when that is not enough.
+   */
+  private rise(b: Body): boolean {
+    const start = { ...b.position };
+    const most = (b.bounds.max.y - b.bounds.min.y) / 2 + 20;
+    for (let up = 0; up < most && !this.valid(b); up += 2) M.Body.translate(b, { x: 0, y: -2 });
+    if (this.valid(b)) return true;
+    M.Body.setPosition(b, start);
+    return false;
+  }
+
+  /** Whether the held piece can be put down where it is, as it is or after rising clear. */
+  fits(b: Body): boolean {
+    if (this.valid(b)) return true;
+    const start = { ...b.position };
+    const ok = this.rise(b);
+    M.Body.setPosition(b, start);
+    return ok;
+  }
+
   /** A movement pointer released during a second-pointer rotation drops after that rotation finishes. */
   releasePointer(): void {
     if (this.rotating && this.rotationWasHeld) {
@@ -252,16 +279,9 @@ export class Editor {
   release(): boolean {
     const b = this.held;
     if (!b) return true;
-    // Dropped into the floor or another piece: lift it just clear, and gravity settles it.
-    // A tap on the floor puts a big piece's middle there, so it may need to rise by up to its
-    // own height (an elephant tapped onto the floor used to be refused outright).
-    if (!this.rotating && !this.valid(b)) {
-      const start = { ...b.position };
-      const most = (b.bounds.max.y - b.bounds.min.y) / 2 + 20;
-      for (let up = 0; up < most && !this.valid(b); up += 2) M.Body.translate(b, { x: 0, y: -2 });
-      if (!this.valid(b)) M.Body.setPosition(b, start);
-    }
-    const ok = this.valid(b);
+    // Dropped or turned into the floor or another piece: lift it just clear. A piece on the
+    // floor could not be turned at all while a turn was refused for touching what it stood on.
+    const ok = this.rise(b);
     if (!ok) {
       if (this.old) {
         M.Body.setPosition(b, this.old.p);
@@ -273,6 +293,7 @@ export class Editor {
         this.selected = null;
       }
       say('That spot is taken. Move it somewhere clear.');
+      playRefuse();
     } else {
       meta(b).idle = false;
     }
@@ -332,6 +353,7 @@ export class Editor {
       say('Animals stay upright. Drag to move it instead.');
       return;
     }
+    playTurn();
     if (this.held) {
       M.Body.rotate(b, delta);
       return;
@@ -366,6 +388,7 @@ export class Editor {
     this.changed();
     this.o.onEditEnd?.();
     say(`${this.calledCap(s)} is back with your cargo.`);
+    playRemove();
   }
 
   /** Keyboard play on the focused truck. Returns true when the key was used. */

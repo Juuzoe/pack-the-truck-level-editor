@@ -1,6 +1,7 @@
-import type { Editor } from './editor';
+import { ROTATE_STEP, type Editor } from './editor';
 import { meta, type Vec } from './core';
 import { angularDelta, rotationDegrees, snapRotation } from './rotation-math';
+import { playTurn } from './sound';
 
 type Options = {
   editor: Editor;
@@ -72,7 +73,7 @@ export function createRotationRing({ editor, toClient, active }: Options) {
     label.textContent = degrees + '°';
     label.setAttribute('x', String(Math.max(28, Math.min(box.width - 28, x))));
     label.setAttribute('y', String(Math.max(24, Math.min(box.height - 12, y + radius + 24))));
-    host.classList.toggle('invalid', !!editor.held && !editor.valid(b));
+    host.classList.toggle('invalid', !!editor.held && !editor.fits(b));
   };
   hit.onpointerdown = (event) => {
     if (event.button === 2) { event.preventDefault(); cancel(); return; }
@@ -87,8 +88,11 @@ export function createRotationRing({ editor, toClient, active }: Options) {
   hit.onpointermove = (event) => {
     if (!drag || event.pointerId !== drag.pointer) return;
     const next = Math.atan2(event.clientY - drag.center.y, event.clientX - drag.center.x);
+    // The ring clicks once for each fifteen degrees it passes, like the R and Q keys.
+    const before = Math.round(drag.angle / ROTATE_STEP);
     drag.angle += angularDelta(drag.last, next);
     drag.last = next;
+    if (Math.round(drag.angle / ROTATE_STEP) !== before) playTurn();
     editor.setRotation(snapRotation(drag.angle, snapping));
     update();
   };
@@ -114,7 +118,7 @@ export function createRotationRing({ editor, toClient, active }: Options) {
     event.preventDefault(); event.stopPropagation();
     if (drag || !editor.beginRotation()) return;
     const angle = event.key === 'Home' ? 0 : event.key === 'End' ? Math.PI * 359 / 180 : editor.selected!.angle + direction * Math.PI / (event.shiftKey || snapping ? 12 : 180);
-    editor.setRotation(angle); editor.endRotation(); update();
+    editor.setRotation(angle); editor.endRotation(); playTurn(); update();
   };
   window.addEventListener('blur', cancel);
   return {

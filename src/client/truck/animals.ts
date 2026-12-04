@@ -40,16 +40,6 @@ export function elephantPose(age: number): ElephantPose {
   };
 }
 
-export function elephantTrunkPoints(p: ElephantPose): Vec[] {
-  const start = { x: 65, y: 0 };
-  const control = { x: 94 + p.reach * 17, y: 26 + p.shift };
-  const end = { x: 75 + p.reach * 30, y: 45 - p.reach * 28 + p.shift };
-  return [0.25, 0.5, 0.75, 1].map((t) => ({
-    x: (1 - t) ** 2 * start.x + 2 * (1 - t) * t * control.x + t * t * end.x,
-    y: (1 - t) ** 2 * start.y + 2 * (1 - t) * t * control.y + t * t * end.y,
-  }));
-}
-
 const MOVE_STATE: Record<string, (cycle: number) => string> = {
   rabbit: () => 'hop',
   penguin: () => 'waddle',

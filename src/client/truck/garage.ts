@@ -57,7 +57,6 @@ function save(): void {
   }
 }
 
-export const garageStats = (): GarageStats => load().stats;
 export const currentPaint = (): TruckPaint => PAINTS[load().paint] ?? PAINTS.classic!;
 export const currentOutfit = (): string => load().outfit;
 

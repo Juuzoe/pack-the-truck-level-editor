@@ -36,6 +36,9 @@ const game = new Phaser.Game({
     default: 'matter',
     matter: { autoUpdate: false, enableSleeping: false, debug: false },
   },
+  // The sounds are synthesized in sound.ts. Phaser's own sound manager would open a second
+  // audio context as the page loads, before any tap, and never use it.
+  audio: { noAudio: true },
   scene: [scene],
 });
 

@@ -16,6 +16,8 @@ const SIDE_LABELS = { size: 'Size', weight: 'Weight', strength: 'Strength' } as 
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 const nameOf = (id: string): string => ITEM_CATALOG.get(id)?.name ?? id;
+/** One of them, in lower case: "small carton". */
+const oneOfKind = (id: string): string => ITEM_CATALOG.get(id)?.single ?? nameOf(id).toLowerCase();
 
 /**
  * The editor of a player level. The player picks a truck, a load, passengers, up to three stops
@@ -195,13 +197,13 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       less.type = 'button';
       less.disabled = count <= 0;
       less.dataset.at = `less-${id}`;
-      less.setAttribute('aria-label', `One ${nameOf(id).toLowerCase()} fewer`);
+      less.setAttribute('aria-label', `One ${oneOfKind(id)} fewer`);
       less.onclick = () => change(-1);
       const more = make('button', '+');
       more.type = 'button';
       more.disabled = count >= most;
       more.dataset.at = `more-${id}`;
-      more.setAttribute('aria-label', `One more of ${nameOf(id).toLowerCase()}`);
+      more.setAttribute('aria-label', `One more ${oneOfKind(id)}`);
       more.onclick = () => change(1);
       const label = make('span', nameOf(id), 'custom-name');
       const number = make('b', String(count));

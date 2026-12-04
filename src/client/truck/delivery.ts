@@ -13,7 +13,7 @@ import {
   illustratedDepot,
 } from './world-art';
 import { itemBasePoints, type ItemSettings } from '../../shared/items';
-import { ON_WHEELS, materialOf } from '../../shared/materials';
+import { ON_WHEELS, materialNameOf, materialOf, type MaterialName } from '../../shared/materials';
 import {
   customItems,
   gripSettings,
@@ -61,7 +61,7 @@ import { currentCustom, markPublished } from './custom-play';
 import { saveProof } from './drafts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 import { currentOutfit, currentPaint, openGarage, recordGarageRun, rerollAnimalLooks } from './garage';
-import { attachCoach, coachPicked, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
+import { attachCoach, coachPicked, coachPointsAtSpot, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import { climbing, createClimbStrain, shudderVelocity } from './climb';
 import { sharePhoto } from './share-photo';
@@ -112,7 +112,7 @@ import {
   makeShape,
   shapeIcon,
 } from './shapes';
-import { playBrake, playBreak, playChime, playCount, playFall, playGlue, playGrumble, playHorn, playKnock, playOut, playPlace, playStars, setEngine } from './sound';
+import { playBrake, playBreak, playChime, playCount, playFall, playGlue, playGrumble, playHorn, playKnock, playOut, playPacked, playPlace, playRefuse, playStars, playStart, playStep, playUnlock, setEngine, type Voice } from './sound';
 import {
   currentWebPlayer,
   localBest,
@@ -273,6 +273,27 @@ function noteFor(d: CargoDef): string {
   if (d.bonus) return 'Optional bonus. ' + (BONUS_NOTES[d.shape] ?? NOTES[d.shape] ?? 'A special passenger');
   return NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
 }
+
+/**
+ * How each material sounds when it is hit (sound.ts). A cake is soft and ice rings like glass.
+ * Rubber is the bicycle, for its tyres' grip: what is heard of a bicycle is its frame.
+ */
+const VOICES: Record<MaterialName, Voice> = {
+  cardboard: 'card',
+  sturdyCardboard: 'card',
+  wicker: 'card',
+  leather: 'soft',
+  rubber: 'metal',
+  fabric: 'soft',
+  cake: 'soft',
+  wood: 'wood',
+  metal: 'metal',
+  bomb: 'metal',
+  glass: 'glass',
+  ceramic: 'glass',
+  ice: 'glass',
+  stone: 'stone',
+};
 
 const NUMBER_WORDS = [
   'zero',
@@ -516,6 +537,8 @@ export function createDelivery(
     meta(b).tuning ?? settingsOf(meta(b).kind ?? 'carton');
   /** What a piece is made of: its cushioning, how much it carries and its debris. */
   const materialFor = (b: Body) => materialOf(meta(b).kind, meta(b).shape);
+  /** What a piece sounds like when it is hit or breaks. */
+  const voiceFor = (b: Body): Voice => VOICES[materialNameOf(meta(b).kind, meta(b).shape)];
   /**
    * How an animal liked the ride, from what it went through on the road: how close it came to
    * the open back, how long it spent scared, whether it was woken up or slid about. A rough
@@ -936,7 +959,9 @@ export function createDelivery(
       loadTouched = true;
       wakeResting();
       // One more piece in the truck than a moment ago: the player put one in.
-      if (ed.bodies.length > placedBefore && !autoPacking) playPlace();
+      const newest = ed.bodies[ed.bodies.length - 1];
+      // Auto-pack and undo have sounds of their own.
+      if (newest && ed.bodies.length > placedBefore && !autoPacking && !restoringHistory) playPlace(heftOf(settingsFor(newest).weight));
       placedBefore = ed.bodies.length;
       update();
     },
@@ -949,7 +974,7 @@ export function createDelivery(
    */
   let spot: ReturnType<Editor['freeSpot']> = null;
   const detachCoach = attachCoach(() => {
-    if (!spot || !coachShowsOutline()) return null;
+    if (!spot || !coachPointsAtSpot()) return null;
     const a = env.toClient({ x: spot.x0, y: spot.y0 });
     const b = env.toClient({ x: spot.x1, y: spot.y1 });
     return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
@@ -1312,6 +1337,7 @@ export function createDelivery(
     ed.cancel();
     const snapshot = history[direction](packingSnapshot());
     if (!snapshot) return true;
+    playStep(direction === 'undo');
     restoringHistory = true;
     try {
       ed.clear();
@@ -1456,7 +1482,7 @@ export function createDelivery(
           if (!disposed && st.phase === 'plan') {
             ed.release();
             history.begin(packingSnapshot());
-            try { packNow(); } finally { history.commit(packingSnapshot()); syncTools(); }
+            try { packNow(); playPacked(); } finally { history.commit(packingSnapshot()); syncTools(); }
           }
         } finally {
           // Presses made during the search arrive before this and are ignored.
@@ -1640,12 +1666,15 @@ export function createDelivery(
     // Where not everything fits, any load can set off, but not an empty truck.
     if (choosing && loadedRequired() === 0) {
       hud.say('The truck is empty. Load at least one piece before you drive.');
+      playRefuse();
       return;
     }
     if (missing > 0 && !choosing) {
       hud.say(missing === 1 ? 'One piece is still to load. Place it or use Auto-pack.' : `${missing} pieces are still to load. Place them or use Auto-pack.`);
+      playRefuse();
       return;
     }
+    playStart();
     // Every drive starts from a rebuilt load: the pieces go to their saved spots, at rest,
     // with no contacts carried over. Try again with an untouched load uses the very spots of
     // last time, so the same load gives the same ride, however long the player waited. The
@@ -1903,12 +1932,14 @@ export function createDelivery(
       .filter(Boolean)
       .reduce((said, part, i, all) => (i === 0 ? part : `${said}${i === all.length - 1 ? ' and ' : ', '}${part}`), '');
     const stayedLine = stayed ? ` You left ${inWords(stayed)} ${stayed === 1 ? 'piece' : 'pieces'} at the warehouse.` : '';
-    const bonusLine = crate
-      ? ` ${ed.calledCap(crate)} made it, worth ${bonus} points.`
-      : recordIds.some(id => pieceDefs.some(d => d.id === id && d.bonus))
-        ? " The bonus didn't make it."
-        : '';
-    const detail = (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + stayedLine + bonusLine;
+    // The bonus the player loaded and lost, named like any other piece.
+    const lostBonus = crate ? undefined : pieceDefs.find((d) => d.bonus && recordIds.includes(d.id));
+    const bonusLine = crate ? ` ${ed.calledCap(crate)} made it, worth ${bonus} points.` : lostBonus ? ` ${calledCap(lostBonus)} didn't make it.` : '';
+    // With only the bonus gone, "Nothing fell out or broke" would be false: it comes first.
+    const detail =
+      lostBonus && !parts
+        ? `${bonusLine.trim()} Nothing else fell out or broke.${stayedLine}`
+        : (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + stayedLine + bonusLine;
     // One short tip for what went wrong. The fragile advice only where the job carries something fragile.
     const hasFragile = job.cargo.some((d) => settingsOf(d.id).fragile);
     const tip = perfect
@@ -1983,6 +2014,8 @@ export function createDelivery(
         });
     const unlockLine = unlocked.map((r) => (r.kind === 'paint' ? `New paint for your truck: ${r.name}.` : `New outfit for the driver: ${r.name}.`)).join(' ');
     if (unlockLine) hud.say(`${title}. ${unlockLine} Pick ${unlocked.length === 1 ? 'it' : 'them'} in the Garage.`);
+    // After the stars have rung.
+    if (unlockLine) playUnlock(stars >= 3 ? 1.5 : 0.9);
     const show = () => {
       if (disposed) return;
       hud.showResult({
@@ -2461,11 +2494,12 @@ export function createDelivery(
       m.hitFlashUntil = now + 200;
     }
     // A hit sounds like its force and its weight.
-    playKnock(amount / 25, heftOf(tuning.weight));
+    playKnock(amount / 25, heftOf(tuning.weight), voiceFor(b));
     if (m.health <= 0) {
       m.health = 0;
       m.dead = true;
-      playBreak(m.bomb && tuning.explosive ? 'boom' : tuning.fragile || tuning.shatterOnImpact ? 'glass' : materialFor(b).carries < Infinity ? 'card' : 'wood');
+      // A piece the team made fragile shatters like glass, whatever its box is made of. A cake only squashes.
+      playBreak(m.bomb && tuning.explosive ? 'boom' : (tuning.fragile || tuning.shatterOnImpact) && voiceFor(b) === 'card' ? 'glass' : voiceFor(b));
       if (m.bomb && tuning.explosive) shake = 12;
       if (required(b)) {
         broken++;
@@ -3155,7 +3189,7 @@ export function createDelivery(
     M.Body.setAngle(b, r.a - pose.angle);
     if (thud) {
       puff(b.position.x, b.bounds.max.y, 3, 1.2);
-      if (!m.animal) playKnock(0.5, heftOf(settingsFor(b).weight));
+      if (!m.animal) playKnock(0.5, heftOf(settingsFor(b).weight), voiceFor(b));
     }
   }
 
@@ -3535,7 +3569,7 @@ export function createDelivery(
     const sel = ed.selected;
     if (sel && st.phase === 'plan') {
       const bb = sel.bounds;
-      const bad = ed.held === sel && !ed.valid(sel);
+      const bad = ed.held === sel && !ed.fits(sel);
       P.strokeRect(
         bb.min.x - 4,
         bb.min.y - 4,

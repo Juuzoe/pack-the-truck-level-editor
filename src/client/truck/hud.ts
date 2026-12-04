@@ -440,6 +440,9 @@ export function bindNav(handlers: NavHandlers): void {
   bindMenu();
 }
 
+/** A note with its full stop. Some notes are whole sentences and bring their own. */
+const ended = (note: string): string => (/[.!?]$/.test(note) ? note : `${note}.`);
+
 export type InventoryItem = {
   id: string;
   name: string;
@@ -466,7 +469,7 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
       onPick(it.id);
       update();
       // What the piece does, the moment it matters.
-      if (it.note) say(`${it.name}. ${it.note}.`);
+      if (it.note) say(`${it.name}. ${ended(it.note)}`);
       b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
     it.decorate?.(b);
@@ -481,7 +484,7 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
       b.classList.toggle('empty', left <= 0);
       b.setAttribute('aria-pressed', String(active === it.id));
       if (count) count.textContent = left > 0 ? String(left) : '✓';
-      b.setAttribute('aria-label', `${it.name}, ${left > 0 ? `${left} left` : (it.emptyLabel ?? 'all loaded')}.${it.note ? ` ${it.note}.` : ''}`);
+      b.setAttribute('aria-label', `${it.name}, ${left > 0 ? `${left} left` : (it.emptyLabel ?? 'all loaded')}.${it.note ? ` ${ended(it.note)}` : ''}`);
     }
   }
   update();

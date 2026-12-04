@@ -148,7 +148,7 @@ try {
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await cdp.detach();
 
-  // Rotation into a supporting surface is shown as invalid, then restores the original pivot.
+  // Rotation into a supporting surface keeps the pivot while turning, then rises clear on release.
   await restart();
   await page.evaluate(() => {
     const s = window.__scene, d = s.delivery;
@@ -168,12 +168,14 @@ try {
   const supported = (await load())[0], overlapPoint = await ringPoint();
   await page.mouse.move(overlapPoint.x, overlapPoint.y); await page.mouse.down();
   for (let deg = 1; deg <= 45; deg++) await page.mouse.move(overlapPoint.cx + Math.cos(deg * Math.PI / 180) * overlapPoint.r, overlapPoint.cy + Math.sin(deg * Math.PI / 180) * overlapPoint.r);
-  assert.equal(await page.locator('.rotation-tool.invalid').count(), 1);
+  // A turn swings a corner into what the piece rests on. The pivot stays put during the
+  // gesture, and on release the piece rises just clear and keeps its new angle.
+  assert.equal(await page.locator('.rotation-tool.invalid').count(), 0, 'a turn the piece can rise clear of is not marked as refused');
   const overlapping = (await load())[0];
   assert.ok(Math.hypot(overlapping.p.x - supported.p.x, overlapping.p.y - supported.p.y) < 0.01);
   await page.mouse.up();
-  const restored = (await load())[0];
-  assert.ok(Math.abs(restored.a - supported.a) < 0.001 && Math.hypot(restored.p.x - supported.p.x, restored.p.y - supported.p.y) < 0.01, 'invalid rotation must revert without lifting');
+  const turned = (await load())[0];
+  assert.ok(Math.abs(turned.a - overlapping.a) < 0.001 && Math.abs(turned.p.x - supported.p.x) < 0.01 && turned.p.y < supported.p.y, 'a turn into the support lifts the piece clear and keeps the angle');
 
   // Animals visibly have no rotation handle and ignore the rotation shortcuts.
   await restart();
@@ -318,7 +320,7 @@ try {
   assert.ok((await load()).some(p => p.grip));
   assert.deepEqual(errors, []);
   await writeFile('test-artifacts/packing-controls.json', JSON.stringify(metrics, null, 2));
-  console.log('Continuous mouse and touch rotation, fixed pivot, collision rejection, upright animals, snapping, keyboard, cancellation, toolbar layout, history, Auto-pack, glue and driving controls passed.');
+  console.log('Continuous mouse and touch rotation, fixed pivot, rising clear on release, upright animals, snapping, keyboard, cancellation, toolbar layout, history, Auto-pack, glue and driving controls passed.');
 } finally {
   if (browser) await browser.close();
   server.kill();

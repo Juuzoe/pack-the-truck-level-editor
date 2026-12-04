@@ -1384,40 +1384,12 @@ button.link:active {
   letter-spacing: 0.08em;
 }
 
-/* The lost animals stand to the side, the pieces are listed next to them. */
-.trip-lost-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
 .trip-animals {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding-top: 12px;
-}
-
-.trip-lost-row .trip-lost {
-  flex: 1;
-  min-width: 0;
-  padding-top: 4px;
-}
-
-.trip-lost-row.many {
-  flex-direction: column;
-}
-
-.trip-lost-row.many .trip-animals {
-  width: 100%;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 18px 10px;
-}
-
-.trip-lost-row.many .flyer {
-  width: min(156px, calc(50% - 5px));
 }
 
 /* A lost animal's flyer: copier paper taped up at an angle, with tear-off tabs and one gone. */
@@ -2175,6 +2147,13 @@ body:has(#coach:not([hidden])) .msg {
   /* A message pops up clear of the keys. */
   .stage:has(canvas:focus-visible) .msg {
     bottom: 40px;
+  }
+
+  /* On a narrow stage the keys take two lines, and the message sat on the first of them. */
+  @media (max-width: 640px) {
+    .stage:has(canvas:focus-visible) .msg {
+      bottom: 58px;
+    }
   }
 
   /* While Sam's tips are up they name the keys themselves, and the road is left clear. */

@@ -61,6 +61,8 @@ let keyboard = false;
 let started = false;
 /** Whether the delivery should draw the "Tap here" outline. */
 let outlineOn = false;
+/** Whether the first tip is up and points at the place in the truck where the picked piece fits. */
+let spotOn = false;
 
 /** The "Tap here" outline in the truck, as an element Floating UI can point at. */
 const outline: VirtualElement = {
@@ -273,7 +275,9 @@ async function position(b: Bubble, at: Element | VirtualElement, side: Placement
   const { x, y, placement, middlewareData } = await computePosition(at, b.root, {
     strategy: 'fixed',
     placement: side,
-    middleware: [offset(14), flip({ padding: 8 }), shift({ padding: 8 }), arrow({ element: b.arrow, padding: 20 })],
+    // The last resort, where the tip fits on neither side of what it points at, is to slide over
+    // it: a tip is never cut off by the edge of the page.
+    middleware: [offset(14), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true }), arrow({ element: b.arrow, padding: 20 })],
   });
   Object.assign(b.root.style, { left: `${x}px`, top: `${y}px` });
   b.root.dataset.side = placement.split('-')[0] ?? 'bottom';
@@ -311,8 +315,11 @@ function refresh(): void {
   }
   // A dialog (the route, the leaderboard) has the player's attention; the tip waits for it.
   const up = !v.watching && !document.querySelector('dialog[open]') && s.shows(v);
-  // Decided before the anchor, which is the outline itself while it is drawn.
-  outlineOn = up && s.id === 'place' && !keyboard;
+  // Decided before the anchor, which is the place in the truck the first tip points at. Keyboard
+  // players get no outline to tap, and the tip still points there: anchored to the whole stage
+  // it had no room above or below and was cut off by the top of the page.
+  spotOn = up && s.id === 'place';
+  outlineOn = spotOn && !keyboard;
   const at = up ? s.anchor() : null;
   if (!at) {
     hide();
@@ -367,6 +374,7 @@ export function attachCoach(outlineAt: () => ClientBox | null): () => void {
     if (target === outlineAt) target = null;
     view = null;
     outlineOn = false;
+    spotOn = false;
     hide();
   };
 }
@@ -421,4 +429,9 @@ export function startTipsAgain(): void {
 /** Whether the outline is drawn: while the first tip is up, and not for keyboard players, who don't tap. */
 export function coachShowsOutline(): boolean {
   return outlineOn && step !== null;
+}
+
+/** Whether the first tip is up, with or without the outline, and needs to know where the piece fits. */
+export function coachPointsAtSpot(): boolean {
+  return spotOn && step !== null;
 }

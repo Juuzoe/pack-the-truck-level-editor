@@ -181,8 +181,13 @@ const BY_KIND: Record<string, MaterialName> = {
   bomb: 'bomb',
 };
 
+/** The name of what a piece is made of. */
+export function materialNameOf(id: string | undefined, shape?: string): MaterialName {
+  return BY_KIND[id ?? ''] ?? BY_KIND[shape ?? ''] ?? 'cardboard';
+}
+
 export function materialOf(id: string | undefined, shape?: string): Material {
-  return MATERIALS[BY_KIND[id ?? ''] ?? BY_KIND[shape ?? ''] ?? 'cardboard'];
+  return MATERIALS[materialNameOf(id, shape)];
 }
 
 /** The aquarium's thick glass is a little weaker than a lamp's against a hard knock. */
