@@ -18,6 +18,7 @@ import { itemBasePoints, type ItemSettings } from '../../shared/items';
 import { ON_WHEELS, materialNameOf, materialOf, type MaterialName } from '../../shared/materials';
 import {
   customItems,
+  customTuning,
   gripSettings,
   itemSettings,
   openItemSettings,
@@ -595,7 +596,9 @@ export function createDelivery(
     (sum, d) => sum + d.limit * itemBasePoints(d, settingsOf(d.id)),
     0
   );
-  const customRun = customItems();
+  // A delivery changed in the team's level editor is not this one, so it doesn't make a player
+  // level's run a custom one.
+  const customRun = custom ? customTuning() : customItems();
   /** One piece's turn in the end-of-route count: how long it takes and the pause before it. */
   type Beat = { body: Body; ms: number; pause: number; small: boolean };
   let scoring: {
@@ -2182,7 +2185,7 @@ export function createDelivery(
       hud.updateResult({
         note: done.proven
           ? customRun
-            ? 'Reset the item settings under Items, physics and levels to publish your level. Use Balance in the level editor instead.'
+            ? 'Your Level tools settings change how the pieces behave, so this run can’t publish your level. In Level tools, choose Reset all and then Apply settings, and drive it again. To change pieces on this level only, use Balance in the level editor.'
             : 'This run shows your level can be done, so you can publish it here or from your drafts.'
           : 'To publish your level, finish it with two stars and its mission complete.',
       });
@@ -2245,6 +2248,11 @@ export function createDelivery(
    * they can change; a score that can't be sent now waits in this browser and goes later.
    */
   async function submit(result: DeliveryResult): Promise<void> {
+    // A draft is saved nowhere, and its card says whether this run can publish it.
+    if (custom && !customId) {
+      await submitCustom();
+      return;
+    }
     if (customRun) {
       hud.showStanding(null);
       hud.updateResult({ note: 'Runs with custom item settings stay in this browser.' });
