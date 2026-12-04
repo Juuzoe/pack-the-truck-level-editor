@@ -42,12 +42,14 @@ type EditorOptions = {
   onEditCancel?: () => void;
 };
 
-/** Keyboard rotation: fifteen degrees, or one degree with Shift. The ring is continuous. */
+/** Q turns fifteen degrees, or one degree with Shift. R enables continuous mouse aiming. */
 export const ROTATE_STEP = Math.PI / 12;
 const FINE_ROTATE = Math.PI / 180;
 /** What to do with a piece just picked up. A phone has no right button and no Escape key. */
 const handling = (): string =>
-  'Drag the piece to move it, or drag its ring to rotate it.' + (hasKeyboard() ? ' Right-click or Escape cancels an adjustment.' : '');
+  hasKeyboard()
+    ? 'Drag to move the piece. Hold R and move the mouse to rotate it. Release R to move again. Escape cancels.'
+    : 'Drag the piece to move it, or drag its ring to rotate it.';
 const KEY_STEP = 8;
 const FINE_STEP = 2;
 
@@ -232,6 +234,11 @@ export class Editor {
     }
   }
 
+  /** Resume dragging from the cursor's current position after a rotation gesture. */
+  anchorPointer(p: Vec): void {
+    if (this.held) meta(this.held).offset = M.Vector.sub(this.held.position, p);
+  }
+
   /** Slides a held piece back in from over the cab, however it was moved. */
   private keepOffCab(b: Body): void {
     const most = this.o.maxRight;
@@ -399,10 +406,6 @@ export class Editor {
       case 'q':
       case 'Q':
         this.rotate(fine ? -FINE_ROTATE : -ROTATE_STEP);
-        return true;
-      case 'r':
-      case 'R':
-        this.rotate(fine ? FINE_ROTATE : ROTATE_STEP);
         return true;
       case 'Delete':
       case 'Backspace':

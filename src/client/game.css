@@ -4406,3 +4406,9 @@ button.icon[hidden] {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
 }
+
+/* R temporarily turns dragging into mouse aiming; the ring stays as angle feedback. */
+#stage.aiming-rotation, #stage.aiming-rotation canvas { cursor: crosshair; }
+.rotation-tool.aiming .rotation-hit { pointer-events: none; }
+.rotation-tool.aiming .rotation-track { stroke: var(--sun); }
+.rotation-tool.aiming .rotation-knob { fill: var(--sun); }

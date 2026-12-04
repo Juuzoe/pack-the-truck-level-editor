@@ -52,7 +52,8 @@ try {
   await page.locator('#game-container canvas').focus();
   await page.keyboard.press('Enter');
   await page.locator('.rotation-tool:not([hidden])').waitFor();
-  await page.keyboard.press('r');
+  await page.locator('.rotation-hit').focus();
+  await page.keyboard.press('Shift+ArrowRight');
   await page.waitForFunction(() => document.querySelector('.rotation-hit')?.getAttribute('aria-valuenow') === '15');
   const heldStart = (await load())[0], heldRing = await ringPoint(Math.PI / 12);
   await page.mouse.move(heldRing.x, heldRing.y); await page.mouse.down();
@@ -227,12 +228,6 @@ try {
     await page.keyboard.press('Home');
     await page.keyboard.press('ArrowRight');
     assert.ok(Math.abs((await load())[0].a - Math.PI / 180) < 0.001, 'keyboard ring can turn one degree');
-    await page.keyboard.press('Home');
-    await page.keyboard.press('r');
-    const singlePress = (await load())[0].a;
-    await page.locator('#game-container canvas').dispatchEvent('keydown', { key: 'r', code: 'KeyR', repeat: true });
-    assert.ok(Math.abs((await load())[0].a - singlePress) < 0.001, 'holding a rotation key must not keep turning');
-    await page.locator('.rotation-hit').focus();
     await page.keyboard.press('Home');
     await page.getByRole('button', { name: 'Snap rotation to fifteen degrees', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Snap rotation to fifteen degrees', exact: true }).getAttribute('aria-pressed'), 'true');
