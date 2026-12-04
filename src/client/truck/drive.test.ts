@@ -100,3 +100,44 @@ void test('holding a pedal through a stop or a red light costs nothing, and the 
     for (const gap of unloadedAt) assert.ok(Math.abs(gap) < 30, `${job.name}: stopped ${gap} from the line`);
   });
 });
+
+void test('pressing, switching, releasing and exhausting pedals never jumps to the target speed', () => {
+  const route: RouteProfile = { name: 'Flat test road', description: '', hills: [], ripples: [], slow: [] };
+  const { drive } = driveOn({ ...JOBS[0]!, light: false, stops: [] }, route, { faster: 0.5, slower: 0.5 });
+  let speed = 0, travel = 0;
+  for (let age = 1; age <= 600; age++) {
+    const want: Throttle = age < 160 ? 0 : age < 180 ? 1 : age < 200 ? -1 : age < 220 ? 0 : age < 250 ? 1 : -1;
+    const next = drive.next(age, travel, speed, want);
+    if (age > 150) assert.ok(Math.abs(next - speed) <= 4.8 * 0.014 + 1e-10, 'a pedal transition must ease the speed');
+    assert.ok(next >= 0 && next <= 4.8 * 1.6);
+    speed = next;
+    travel += speed;
+  }
+  assert.deepEqual(drive.left, { faster: 0, slower: 0 });
+  assert.equal(speed, 4.8);
+});
+
+void test('pedal timing and braking are independent of the screen layout scale', () => {
+  const job = JOBS.find(job => job.light && job.stops?.length)!;
+  assert.ok(job);
+  const route = ROUTES[JOBS.indexOf(job)]!;
+  const build = (f: number) => {
+    const light: Light = { state: 'green', since: 0, stoppedAt: null, done: false };
+    const stopStates: StopState[] = (job.stops ?? []).map(() => ({ state: 'ahead', since: 0 }));
+    const drive = createDrive({ route, f, cabFront: (job.w / 2 + 110) * f, light, stops: job.stops ?? [], stopStates, pedals: { faster: 10, slower: 10 } });
+    return { f, drive, light, stopStates, speed: 0, travel: 0 };
+  };
+  const phone = build(0.6), desktop = build(1.2);
+  for (let age = 1; age <= 1800; age++) {
+    const want: Throttle = age < 200 ? 0 : age % 240 < 120 ? 1 : -1;
+    for (const ride of [phone, desktop]) {
+      ride.speed = ride.drive.next(age, ride.travel, ride.speed, want);
+      ride.travel += ride.speed;
+    }
+    assert.ok(Math.abs(phone.speed / phone.f - desktop.speed / desktop.f) < 1e-9);
+    assert.ok(Math.abs(phone.travel / phone.f - desktop.travel / desktop.f) < 1e-8);
+    assert.deepEqual(phone.drive.left, desktop.drive.left);
+    assert.deepEqual(phone.light, desktop.light);
+    assert.deepEqual(phone.stopStates, desktop.stopStates);
+  }
+});

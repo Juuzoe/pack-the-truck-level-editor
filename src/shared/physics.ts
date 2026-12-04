@@ -42,12 +42,30 @@ export function edgeMotion(x: number, spin: number, weight: number, strength: nu
   const retention = 1 - strength * weight * 0.025;
   return { x: x < 0 ? x * retention : x, spin: spin * retention };
 }
+/** Road-frame acceleration expressed along and normal to the tilted bed. */
+export function bedAcceleration(x: number, y: number, angle: number): { x: number; y: number } {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return { x: x * c + y * s, y: -x * s + y * c };
+}
+
+/** A departing piece retains the truck's translation and the motion of its rotating bed. */
+export function roadVelocity(vx: number, vy: number, rx: number, ry: number, angle: number, omega: number, truckX: number, truckY: number): { x: number; y: number } {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const x = vx - omega * ry;
+  const y = vy + omega * rx;
+  return { x: truckX + x * c - y * s, y: truckY + x * s + y * c };
+}
+
 /** Acceleration in the bed's reference frame; the same calculation is used by play and tests. */
-export function cargoAcceleration(ax: number, vertical: number, alpha: number, omega: number, rx: number, ry: number, physics: PhysicsSettings, edge = 0): { x: number; y: number } {
+export function cargoAcceleration(ax: number, vertical: number, alpha: number, omega: number, rx: number, ry: number, physics: PhysicsSettings, edge = 0, vx = 0, vy = 0): { x: number; y: number } {
   const ease = 1 - physics.edgeAssist * edge;
   // Ease only the extra response near the edge; preserve the truck's base inertia.
   const horizontal = physics.motionStrength > 1 ? 1 + (physics.motionStrength - 1) * ease : physics.motionStrength;
   const jump = physics.jumpStrength > 1 ? 1 + (physics.jumpStrength - 1) * ease : physics.jumpStrength;
-  return { x: -(ax - alpha * ry - omega * omega * rx) * horizontal,
-    y: -(vertical + alpha * rx - omega * omega * ry) * jump };
+  // Coriolis acceleration keeps moving cargo in the same road-frame trajectory as the bed
+  // turns underneath it. Omitting it makes a slide or bounce depend on the truck's pitch rate.
+  return { x: -(ax - alpha * ry - omega * omega * rx - 2 * omega * vy) * horizontal,
+    y: -(vertical + alpha * rx - omega * omega * ry + 2 * omega * vx) * jump };
 }
