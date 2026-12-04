@@ -1023,14 +1023,27 @@ export function showTrip(view: TripView | null): void {
 
 let onNameSubmit: ((name: string) => void) | null = null;
 
+/** What the name form asks for: the player's name on the leaderboard unless told otherwise. */
+export type NameAsk = { label: string; action: string; maxLength: number; placeholder?: string };
+const PLAYER_NAME: NameAsk = { label: 'Name on the leaderboard', action: 'Save name', maxLength: 20 };
+
 /**
- * Asks for a leaderboard name inside the result card, on the web build where players have no
- * Reddit account. `onName` gets what was typed; answer a bad name with `nameNote`.
+ * Asks for a name inside the result card: a leaderboard name on the web build, where players
+ * have no Reddit account, or what `ask` says, such as a level's name. `onName` gets what was
+ * typed; answer a bad name with `nameNote`.
  */
-export function askName(note: string, current: string, onName: (name: string) => void): void {
+export function askName(note: string, current: string, onName: (name: string) => void, ask: NameAsk = PLAYER_NAME): void {
   const form = el('name-form');
   const input = el('player-name');
   if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement)) return;
+  const label = form.querySelector('label');
+  const action = form.querySelector('button[type="submit"]');
+  if (label) label.textContent = ask.label;
+  if (action) action.textContent = ask.action;
+  input.maxLength = ask.maxLength;
+  input.placeholder = ask.placeholder ?? '';
+  input.setAttribute('autocomplete', ask === PLAYER_NAME ? 'nickname' : 'off');
+  input.autocapitalize = ask === PLAYER_NAME ? 'words' : 'sentences';
   onNameSubmit = onName;
   if (!form.dataset.bound) {
     form.dataset.bound = '1';

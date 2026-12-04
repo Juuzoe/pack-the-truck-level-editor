@@ -7,8 +7,8 @@ import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
  * Player levels: deliveries built by players. A player picks a truck, a load, stops and a road
  * from fixed lists, drives it to prove it can be done, and publishes it. The description is a
  * small `CustomSpec`, checked here on both sides, and `customLevel` turns it into the same
- * `Job` and road the built-in levels use. Nothing in it is free text, so a published level
- * can't carry words of its author's own.
+ * `Job` and road the built-in levels use. The only free text is the name its author may give it
+ * when they publish it, kept short and to letters, numbers and a few marks by `cleanLevelName`.
  */
 
 /** One stretch of road. */
@@ -96,7 +96,33 @@ export type CustomSpec = {
   slower?: number;
   /** Pieces that are not their usual size, weight or strength on this level. */
   balance?: CustomBalance[];
+  /** The name its author gave it. Without one the level is named after its stops or its road. */
+  name?: string;
 };
+
+/** How long a level's name can be, in characters. */
+export const LEVEL_NAME_MAX = 32;
+
+/**
+ * Checks a name a player typed for their level. Spaces are tidied, and an empty name is fine:
+ * the level keeps the name made from what it is. Letters of any language, numbers and a few
+ * marks are allowed, but no dots, slashes or colons, so a name can't be a link.
+ */
+export function cleanLevelName(input: unknown): { ok: true; name: string } | { ok: false; error: string } {
+  if (typeof input !== 'string') return { ok: false, error: 'The level name is not valid.' };
+  const name = input.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (!name) return { ok: true, name };
+  if ([...name].length > LEVEL_NAME_MAX) return { ok: false, error: `A level name has ${LEVEL_NAME_MAX} characters at most.` };
+  if (!/^[\p{L}\p{M}\p{N} '’!?,&-]+$/u.test(name)) return { ok: false, error: 'A level name can only have letters, numbers, spaces, apostrophes, hyphens, commas, ampersands, and question or exclamation marks.' };
+  if (!/[\p{L}\p{N}]/u.test(name)) return { ok: false, error: 'A level name needs at least one letter or number.' };
+  return { ok: true, name };
+}
+
+/** The level without its name: a test drive proves the level, whatever it is called. */
+export function unnamed(spec: CustomSpec): CustomSpec {
+  const { name: _name, ...rest } = spec;
+  return rest;
+}
 
 /** The road of a player level, in the shape road.ts uses for the built-in ones. */
 export type CustomRoute = {
@@ -195,6 +221,8 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     // Balance for a piece that is not on board, or that changes nothing, says nothing.
     if (!isUsual(entry) && (load.some((c) => c.id === entry.id) || riders.includes(entry.id))) tuned.push(entry);
   }
+  const named = input.name === undefined ? { ok: true as const, name: '' } : cleanLevelName(input.name);
+  if (!named.ok) return no(named.error);
   return {
     ok: true,
     spec: {
@@ -203,6 +231,7 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
       ...(faster === undefined ? {} : { faster }),
       ...(slower === undefined ? {} : { slower }),
       ...(tuned.length ? { balance: tuned } : {}),
+      ...(named.name ? { name: named.name } : {}),
     },
   };
 }
@@ -284,8 +313,12 @@ export const customPieces = (spec: CustomSpec): number => spec.cargo.reduce((n, 
 const listed =(names: string[]) => names.reduce((said, name, i, all) => (i === 0 ? name : `${said}${i === all.length - 1 ? ' and ' : ', '}${name}`), '');
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
-/** A level's name, made from what it is: "Bakery and school run", or "Mountain run" with no stops. */
+/**
+ * A level's name: the one its author gave it, or one made from what it is, "Bakery and school
+ * run", or "Mountain run" with no stops.
+ */
 export function customTitle(spec: CustomSpec): string {
+  if (spec.name) return spec.name;
   const places = spec.stops.map((s) => (PLACES[s.place]?.name ?? 'the stop').replace(/^the /, ''));
   if (places.length) return `${cap(listed(places))} run`;
   const rough = (['mountain', 'washboard', 'valley', 'hill', 'bumps'] as const).find((p) => spec.road.includes(p));

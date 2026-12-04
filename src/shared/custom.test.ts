@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PEDAL_SECONDS, TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, DRAFTS_KEPT, afterDraftSync, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
+import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -18,7 +18,7 @@ const SPEC: CustomSpec = {
 };
 
 void test('a level description is checked against the lists and limits, and rebuilt without extras', () => {
-  const parsed = parseCustomSpec({ ...SPEC, name: 'my words', cargo: SPEC.cargo.map((c) => ({ ...c, note: 'x' })) });
+  const parsed = parseCustomSpec({ ...SPEC, note: 'my words', cargo: SPEC.cargo.map((c) => ({ ...c, note: 'x' })) });
   assert.ok(parsed.ok);
   assert.deepEqual(parsed.spec, SPEC);
   const bad: [string, unknown][] = [
@@ -63,6 +63,23 @@ void test('a level becomes a job with its stops in order and a road that is flat
   const twice = customLevel({ ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 1 }, { place: 'vet', piece: 'cat', after: 1 }] }).job.stops ?? [];
   assert.ok((twice[1]?.at ?? 0) - (twice[0]?.at ?? 0) >= SPEC.w + 250);
   assert.equal(customTitle({ ...SPEC, stops: [] }), 'Valley run');
+});
+
+void test('a level can carry a short name its author gave it, which a test drive does not prove', () => {
+  const named = parseCustomSpec({ ...SPEC, name: '  Grandma’s   move! ' });
+  assert.ok(named.ok);
+  assert.equal(named.spec.name, 'Grandma’s move!');
+  assert.equal(customTitle(named.spec), 'Grandma’s move!');
+  assert.equal(customLevel(named.spec).job.name, 'Grandma’s move!');
+  assert.deepEqual(unnamed(named.spec), SPEC);
+  // An empty name leaves the made-up one, and Cyrillic is as good as Latin.
+  const blank = parseCustomSpec({ ...SPEC, name: '   ' });
+  assert.ok(blank.ok && !('name' in blank.spec));
+  assert.equal(cleanLevelName('Переезд 2').ok, true);
+  for (const bad of ['x'.repeat(LEVEL_NAME_MAX + 1), 'reddit.com/r/x', 'see: this', '<b>', '!!!', 42]) {
+    assert.equal(cleanLevelName(bad).ok, false, String(bad));
+    assert.equal(parseCustomSpec({ ...SPEC, name: bad }).ok, false, String(bad));
+  }
 });
 
 void test('obstacles are checked, stay on their part of the road and never reach a stop', () => {

@@ -58,9 +58,9 @@ import {
   heftOf,
   updateCargoBrains,
 } from './animals';
-import { balanceHints, balancedSettings, provesLevel, type CustomRun } from '../../shared/custom';
+import { LEVEL_NAME_MAX, balanceHints, balancedSettings, cleanLevelName, customTitle, provesLevel, unnamed, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, notPublished, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
-import { currentCustom, markPublished } from './custom-play';
+import { currentCustom, markPublished, nameDraft } from './custom-play';
 import { saveProof } from './drafts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 import { currentOutfit, currentPaint, openGarage, recordGarageRun, rerollAnimalLooks } from './garage';
@@ -2137,7 +2137,7 @@ export function createDelivery(
       return [
         { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
         ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
-        ...(!customId && !inNewTab && playerRun?.proven && !customRun ? [{ key: 'publish', label: custom.of ? 'Publish changes' : 'Publish this level', primary: true, onClick: () => void publish() }] : []),
+        ...(!customId && !inNewTab && !naming && playerRun?.proven && !customRun ? [{ key: 'publish', label: custom.of ? 'Publish changes' : 'Publish this level', primary: true, onClick: nameAndPublish }] : []),
         ...(!customId ? [{ key: 'edit', label: 'Edit this level', onClick: env.openEditor }] : []),
         { key: 'next', label: 'More levels', onClick: env.openLevels },
       ];
@@ -2204,25 +2204,53 @@ export function createDelivery(
     hud.updateResult({ note: place + tally });
   }
 
+  /**
+   * Asks in the result card what the level is called, then publishes it under that name. The
+   * form has its own Publish button, so the card's one goes while the form is open.
+   */
+  let naming = false;
+  function nameAndPublish(): void {
+    if (!custom || customId || !playerRun?.proven || publishing) return;
+    naming = true;
+    hud.resultActions(resultActions());
+    const made = customTitle(unnamed(custom.spec));
+    hud.askName(
+      `Other players see this name on the Players tab. Leave it empty to call the level ${made}.`,
+      custom.spec.name ?? '',
+      (typed) => {
+        const checked = cleanLevelName(typed);
+        if (!checked.ok) {
+          hud.nameNote(checked.error);
+          return;
+        }
+        hud.hideNameForm();
+        void publish(checked.name);
+      },
+      { label: 'Level name', action: custom.of ? 'Publish changes' : 'Publish level', maxLength: LEVEL_NAME_MAX, placeholder: made },
+    );
+  }
+
   /** Publishes the player's draft, with the run just finished as proof that it can be done. */
   let publishing = false;
-  async function publish(): Promise<void> {
+  async function publish(name: string): Promise<void> {
     const done = playerRun;
     if (!custom || customId || !done?.proven || publishing) return;
+    const spec = nameDraft(name) ?? custom.spec;
+    const title = customTitle(spec);
     publishing = true;
-    hud.updateResult({ note: 'Publishing your level…' });
+    hud.updateResult({ note: `Publishing ${title}…` });
     const changes = !!custom.of;
-    const outcome = await withName(() => publishCustom(custom.spec, done.run, custom.of ?? undefined));
+    const outcome = await withName(() => publishCustom(spec, done.run, custom.of ?? undefined));
     publishing = false;
+    naming = false;
     if (disposed) return;
     if (!outcome.ok) {
       // The team's tool: with no server to publish to, the draft goes in the New tab instead.
-      const put = outcome.kind === 'unavailable' && custom.draft && teamLevelsOn() ? putTeamLevel(custom.draft, custom.spec, custom.title, changes) : null;
-      if (put?.ok) {
-        inNewTab = true;
-        hud.resultActions(resultActions());
-      }
-      hud.updateResult({ note: put?.ok ? put.says : notPublished(custom.title, outcome, changes) });
+      const put = outcome.kind === 'unavailable' && custom.draft && teamLevelsOn() ? putTeamLevel(custom.draft, spec, title, changes) : null;
+      if (put?.ok) inNewTab = true;
+      // Publish comes back, to try again.
+      hud.resultActions(resultActions());
+      hud.updateResult({ note: put?.ok ? put.says : notPublished(title, outcome, changes) });
       return;
     }
     customId = outcome.value;
@@ -3479,9 +3507,12 @@ export function createDelivery(
     } else if (st.tick % 30 === 0) update();
     if (st.phase === 'run' && travel >= routeEnd && !delivered) {
       delivered = true;
+      // A piece that still rests on the bed arrived, even a long one tipped out over the open
+      // back with its middle past the edge and its far end lower than the floor. One hanging
+      // down off the back, with its middle below the floor, is lost.
       const arrived = ed.bodies.filter((b) => {
         const m = meta(b);
-        return !m.dead && !m.lost && b.position.x > left - 3 * f && b.position.x < right + 5 * f && b.bounds.max.y < oy + 15 * f;
+        return !m.dead && !m.lost && b.bounds.max.x > left + 4 * f && b.position.x < right + 5 * f && b.position.y < oy + 15 * f;
       });
       const leftBehind: string[] = [];
       for (const b of ed.bodies) {
