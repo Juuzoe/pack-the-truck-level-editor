@@ -25,6 +25,20 @@ place:     #5cc8ff sky, the leaderboard place sticker beside the score on the re
 accent appears only in: primary buttons, the score sticker, the second word of the title, earned stars
 body contrast: ink on sky 7.9:1, ink on paper 16:1, ink on sun 12:1
 
+## World art
+The world around the truck is art from two CC0 packs by Kenney, built into one sheet by `tools/build-art.py`. The truck, the cargo and the animals stay drawn by the game, as their shapes are the physics shapes.
+Depth sets the outline. Things in the field in front of the road keep the pack's thick dark outline. Trees and houses beside the road get the game's ink outline when the sheet is built, so they sit with the truck as stickers. Clouds have no outline, and trees on the two nearer ridges are plain shapes a shade darker than their ridge.
+Nothing stands behind the load on the packing screen.
+Each delivery drives through one of five countries, set in `src/client/truck/biomes.ts`. A country changes the look and nothing else. The meadow is the home screen's day and comes round most often, and a hot day is always the desert.
+
+| Country | Sky, top to horizon | Ridges, far to near | Meadow | Field |
+| --- | --- | --- | --- | --- |
+| Meadow | #56b4ec, #bfe7f3 | #a9d8c9, #93cdb2, #7fbf9c | #8ecb74 | #79b55a |
+| Pine forest | #4ba9e2, #c8ebf0 | #a5d5d0, #82c4b6, #5fb19e | #7fcfa3 | #63b77f |
+| Autumn | #62b3e6, #f7e6c8 | #f2d6ab, #ecbd84, #e2a362 | #eebf6a | #dcb455 |
+| Desert | #56b4ec, #fbe8c4 | #f5dcb6, #eec896, #e4b079 | #f3d4a0 | #efc88f |
+| Snow | #69b3e6, #e4f2f9 | #e8f1f6, #d5e6f0, #c1d8e6 | #f4f9fc | #eef5f9 |
+
 ## Geometry
 radius:  12px controls, 16 to 18px cards
 border:  2.5 to 3px ink
@@ -59,6 +73,9 @@ Each card is a paper card with a sky-blue picture framed in ink: the animal on p
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
 banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless
+
+## Life in the scene
+Trees lean a degree or so in the wind, chimneys smoke and the windmill turns. In the field snails, ladybirds and mice walk to and fro, a frog hops on the spot, and bees and flies beat their wings under three times a second. Reduced motion stills all of it.
 
 ## Home screen commitments
 1. FOCAL POINT: the truck, drawn large on the road, loaded far past its load limit.

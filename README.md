@@ -90,6 +90,20 @@ The animals have names (Cody the elephant, Toby the giraffe) and react to the ri
 
 Cargo that falls out is less lucky. Small boxes hop and tumble along the road, while fragile pieces and heavy ones like the wardrobe can smash. Every piece is made of something (cardboard, wood, metal, fabric, glass, ceramic, stone or ice) that sets how it grips, bounces and breaks. Heavy stacks crush cartons, soft pieces cushion falls, upright suitcases and bicycles roll on their wheels, wind on open trucks pushes whatever sticks up above the cab, and broken pieces scatter debris. The same load always gives the same ride, so Try again is a fair rematch. The sounds are synthesized with Web Audio, with no files to load (`src/client/truck/sound.ts`). A hit sounds like its force, its weight and what was hit: cardboard thuds, wood knocks, a barrel clangs and rings on, glass clinks, a statue clacks and a suitcase only whumps. A piece that breaks tinkles, cracks, crumples, clangs or rips by the same rule, and the bomb booms. Packing has a pop for a piece put in, a click for each notch it is turned, a tick for undo and two low notes when something can't be done. The drive opens with the starter and an engine that chugs at idle and smooths out with speed, and it has a whoop as cargo goes out the back, a brake squeal at the red light and the horn at the depot. The count plays a climbing note for each piece, each star rings a bell, and a new paint or outfit gets four more. Everything shares a short room echo and a soft ceiling, so a pile-up gets denser and never distorts. A tab in the background is silent. A hard landing or a blast jolts the picture for a moment, unless the player asked for reduced motion. Sound can be switched off in the header.
 
+## Art
+
+The truck, the cargo and the animals are drawn by the game's own code, as their shapes are the physics shapes. The world around them is art from two free packs by Kenney (https://kenney.nl), both under CC0, New Platformer Pack 1.1 and Background Elements Remastered. Thank you, Kenney.
+
+Each delivery drives through one of five countries: meadow, pine forest, autumn, desert and snow. A country has its own sky, hills, trees, houses and field with small animals in it, and it changes nothing about the road or the load. A hot day is always the desert. The countries are in `src/client/truck/biomes.ts` and the drawing in `scenery.ts` and `world-art.ts`.
+
+The pictures are in one sheet, `src/client/truck/art/world.png`, with their places in `world-frames.ts`. The home screen has two strips of the same art in `src/client/art`. All of it is written by `tools/build-art.py`, which also gives the trees and houses the game's ink outline. The files it writes are committed, so the script is only needed to change the pictures. Unpack both packs and run it with Pillow installed.
+
+```
+python tools/build-art.py <new-platformer-pack folder> <background-elements-remastered folder>
+```
+
+The game doesn't wait for the sheet. Until it has loaded the scene is drawn without its pictures, and stays that way if the sheet never arrives.
+
 ## Scores and leaderboards
 
 Delivered pieces score by their size times their remaining condition. At the end of the route the camera zooms onto the truck and counts the cargo: the small pieces tick past together in about a second, then each big one gets its own turn, the most valuable counted slowest, coloured by damage. The result card shows the stars, the score and your place on the leaderboard, with everything else folded under More about this run. There it puts two photos side by side, taken from the game itself: the truck as it set off and the truck at the depot. Under them it lists what was lost on the way, "Two small cartons fell out." with each piece's picture, and each lost animal stands to the side under a little rain cloud, cross, with a Lost sticker and its name. After a delivery the passengers review the ride, and the closest call gets a mention ("Close call: Toby the giraffe held on 3 pixels from the edge.").
@@ -152,7 +166,11 @@ src/client/
     item-settings.ts   the Item settings dialog
     shapes.ts          cargo collision shapes, drawing and inventory icons
     animals.ts         animal behaviour and animation
-    painter.ts         canvas-style drawing on Phaser Graphics
+    painter.ts         canvas-style drawing on Phaser Graphics, and pictures from the art sheet
+    biomes.ts          the five countries a delivery can drive through
+    scenery.ts         trees, buildings, the fence and the field with its animals
+    world-art.ts       the truck, the sky, the hills, the road and the depot
+    art/               the art sheet and where each picture is in it
     sound.ts           sound effects and the sound switch
     hud.ts             status, inventory, controls and the result card
     coach.ts           Sam's tips for a new player's first delivery
@@ -163,7 +181,7 @@ src/server/
   core/                leaderboards (all time and by day), streaks, stats and the shared API routes, on a swappable store
   routes/              Devvit routes: the API, post menu, install trigger
   web/                 the web version's API: names, Turso, Upstash, memory store, Vercel entry
-tools/                 local preview server, web API bundle, Vercel output
+tools/                 local preview server, web API bundle, Vercel output, the art sheet builder
 ```
 
 The game began as a single-file prototype written with HTML and matter-js. Its physics, levels and tuning carry over unchanged.

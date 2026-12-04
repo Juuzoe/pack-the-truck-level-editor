@@ -8,7 +8,7 @@ import { closeLeaderboard } from './leaderboard';
 import { openCustomEditor } from './custom-editor';
 import { currentCustom } from './custom-play';
 import { openLevelsMenu } from './levels-menu';
-import { Painter } from './painter';
+import { loadWorldArt, Painter } from './painter';
 import { takeOpeningMenu, takeTutorial } from './storage';
 import { startTipsAgain } from './coach';
 
@@ -124,6 +124,7 @@ export class TruckScene extends Phaser.Scene {
 
     // Draw in game units; the camera maps them onto a device-pixel canvas the size of the stage.
     this.cameras.main.setBackgroundColor('#56b4ec');
+    loadWorldArt(this);
     Object.assign(this.shown, this.area());
     this.fit();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);

@@ -6,6 +6,7 @@ import { createRotationRing } from './rotation-ring';
 import { animalOutcome, animalPoster } from './animal-posters';
 import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
 import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
+import { biomeFor } from './biomes';
 import {
   illustratedTruck,
   illustratedTruckSurface,
@@ -402,6 +403,8 @@ export function createDelivery(
 ): Delivery {
   const { world, W, H, visible: view, state: st, level } = env;
   const job = jobAt(level);
+  /** The country this delivery drives through: only its look. */
+  const biome = biomeFor(level, job.heat);
   // Each new attempt dresses the animals afresh; a resize mid-packing keeps their looks.
   if (!quiet) rerollAnimalLooks();
   const physics = physicsSettings();
@@ -3622,12 +3625,13 @@ export function createDelivery(
       top: frame.y0,
       room: roadsideRoom,
       ...(depot ? { depot } : {}),
+      biome,
     });
   }
 
   /** Grass with an asphalt road along its top edge. */
   function paintGround(P: Painter, top: Vec[]): void {
-    illustratedGround(P, top, view.y1, zoom, travel, { base: roadsideBase, unit: f * (st.phase === 'plan' ? 1 : zoom) });
+    illustratedGround(P, top, view.y1, zoom, travel, { base: roadsideBase, unit: f * (st.phase === 'plan' ? 1 : zoom) }, biome, reducedMotion() ? 0 : performance.now());
   }
 
   /** A road sign: a yellow plate with an ink outline on a post. */
