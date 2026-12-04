@@ -366,16 +366,21 @@ export class Painter {
       slot = { t, s: '', size, color: col, outline: '' };
       this.slots.push(slot);
     }
-    const edge = outline ? `${outline} ${size}` : '';
+    // The text is drawn at its size on screen, in whole pixels, rather than drawn small and
+    // stretched by the transform, so scaled-up signs stay sharp.
+    const m = this.m;
+    const k = Math.hypot(m[0], m[1]);
+    const px = Math.max(1, Math.round(size * k));
+    const edge = outline ? `${outline} ${px}` : '';
     if (slot.outline !== edge) {
-      slot.t.setStroke(outline ?? '#000000', outline ? Math.max(2, size * 0.22) : 0);
+      slot.t.setStroke(outline ?? '#000000', outline ? Math.max(2, px * 0.22) : 0);
       slot.outline = edge;
     }
     this.used++;
     const { t } = slot;
-    if (slot.size !== size) {
-      t.setFontSize(size);
-      slot.size = size;
+    if (slot.size !== px) {
+      t.setFontSize(px);
+      slot.size = px;
     }
     if (slot.color !== col) {
       t.setColor(col);
@@ -385,10 +390,9 @@ export class Painter {
       t.setText(s);
       slot.s = s;
     }
-    const m = this.m;
     t.setPosition(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
       .setRotation(Math.atan2(m[1], m[0]))
-      .setScale(Math.hypot(m[0], m[1]))
+      .setScale((size * k) / px)
       .setOrigin(align === 'left' ? 0 : align === 'center' ? 0.5 : 1, 0.78)
       .setAlpha(this.alpha)
       .setVisible(true);

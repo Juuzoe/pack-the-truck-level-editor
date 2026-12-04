@@ -3866,10 +3866,11 @@ export function createDelivery(
         size: zoom * f,
       });
       paintGround(bg, ground);
-      // Signs stand behind the truck, so they never cover the cargo.
+      // Signs stand on the far side of the road, behind the truck, so they never cover the cargo:
+      // the truck hides each one as it passes and it shows again once the truck is by.
       for (const sign of road.signs) {
         const sx = tx + (sign.at * f - travel) * zoom;
-        if (sx <= tx || sx >= view.x1 - 15) continue;
+        if (sx < view.x0 - 120 || sx >= view.x1 - 15) continue;
         const sy = ty + (road.roadY(sign.at * f) - pose.y) * zoom;
         bg.line(sx, sy, sx, sy - 52, '#8f805f', 4);
         bg.line(sx - 0.5, sy - 5, sx - 0.5, sy - 47, '#ccb58b', 1);
