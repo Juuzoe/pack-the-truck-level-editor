@@ -3554,8 +3554,11 @@ export function createDelivery(
    */
   /** The road's height under the truck on screen, eased so the roadside doesn't bob on bumps. */
   let roadsideBase = NaN;
+  /** The free width either side of the truck on the packing screen: it picks the buildings there. */
+  let roadsideRoom: [number, number] = [0, 0];
   function paintSky(P: Painter, under: number, depot?: { x: number; size: number }): void {
     roadsideBase = st.phase === 'plan' || Number.isNaN(roadsideBase) ? under : roadsideBase + (under - roadsideBase) * 0.08;
+    if (st.phase === 'plan') roadsideRoom = [frame.x0 - view.x0, view.x1 - frame.x1];
     // The background's own life (sails, smoke, a balloon, birds) runs on the wall clock and
     // stands still for reduced motion. The level picks which buildings line the road.
     illustratedSky(P, W, H, view, travel, reducedMotion() ? 0 : performance.now(), level % 997, {
@@ -3564,13 +3567,14 @@ export function createDelivery(
       zoom: st.phase === 'plan' ? 1 : zoom,
       clear: [frame.x0, frame.x1],
       top: frame.y0,
+      room: roadsideRoom,
       ...(depot ? { depot } : {}),
     });
   }
 
   /** Grass with an asphalt road along its top edge. */
   function paintGround(P: Painter, top: Vec[]): void {
-    illustratedGround(P, top, view.y1, zoom, travel);
+    illustratedGround(P, top, view.y1, zoom, travel, { base: roadsideBase, unit: f * (st.phase === 'plan' ? 1 : zoom) });
   }
 
   /** A road sign: a yellow plate with an ink outline on a post. */
