@@ -1,16 +1,17 @@
 import { ROTATE_STEP, type Editor } from './editor';
 import { meta, type Vec } from './core';
-import { angularDelta, rotationDegrees, snapRotation } from './rotation-math';
+import { angularDelta, createRotationAim, rotationDegrees, snapRotation } from './rotation-math';
 import { playTurn } from './sound';
 
 type Options = {
   editor: Editor;
   toClient: (point: Vec) => Vec;
+  fromClient: (point: Vec) => Vec;
   active: () => boolean;
 };
 
 /** A screen-space ring with a generous touch target and a fixed world-space pivot. */
-export function createRotationRing({ editor, toClient, active }: Options) {
+export function createRotationRing({ editor, toClient, fromClient, active }: Options) {
   const stage = document.getElementById('stage');
   if (!stage) throw new Error('Missing truck stage.');
   const host = document.createElement('div');
@@ -26,7 +27,7 @@ export function createRotationRing({ editor, toClient, active }: Options) {
       aria-describedby="rotation-help" />
     <text class="rotation-angle" text-anchor="middle"></text>
   </svg>
-  <span id="rotation-help" class="visually-hidden">Drag around the ring to rotate. Arrow keys turn one degree, Shift and arrows turn fifteen degrees, Home resets the angle. Escape cancels.</span>`;
+  <span id="rotation-help" class="visually-hidden">Hold R and move the mouse to rotate without clicking the ring. Arrow keys turn one degree, Shift and arrows turn fifteen degrees, Home resets the angle. Escape cancels.</span>`;
   stage.append(host);
   const circles = [...host.querySelectorAll('circle:not(.rotation-knob)')];
   const hit = host.querySelector<SVGCircleElement>('.rotation-hit')!;
@@ -36,16 +37,34 @@ export function createRotationRing({ editor, toClient, active }: Options) {
   let snapping = false;
   let drag: { pointer: number; center: Vec; last: number; angle: number } | null = null;
 
+  let lastPointer: Vec | null = null;
+  let keyRotation: { aim: ReturnType<typeof createRotationAim>; angle: number } | null = null;
+  const showKeyRotation = (on: boolean) => {
+    host.classList.toggle('aiming', on);
+    stage.classList.toggle('aiming-rotation', on);
+  };
+  const finishKeyRotation = () => {
+    if (!keyRotation) return;
+    keyRotation = null;
+    showKeyRotation(false);
+    if (lastPointer) editor.anchorPointer(fromClient(lastPointer));
+    editor.endRotation();
+  };
   const canRotate = () => active() && !!editor.selected && !meta(editor.selected).animal;
   const cancel = () => {
     const held = drag;
+    const keyed = keyRotation;
     drag = null;
+    keyRotation = null;
+    showKeyRotation(false);
+    if (keyed) editor.cancel();
     if (held) {
       editor.cancel();
       if (hit.hasPointerCapture(held.pointer)) hit.releasePointerCapture(held.pointer);
     }
   };
   const update = () => {
+    if (keyRotation && (!editor.held || document.querySelector('dialog[open]'))) finishKeyRotation();
     const b = editor.selected;
     const visible = canRotate();
     if (!visible || !b) {
@@ -77,7 +96,7 @@ export function createRotationRing({ editor, toClient, active }: Options) {
   };
   hit.onpointerdown = (event) => {
     if (event.button === 2) { event.preventDefault(); cancel(); return; }
-    if (event.button !== 0 || drag || !canRotate() || !editor.beginRotation()) return;
+    if (event.button !== 0 || drag || keyRotation || !canRotate() || !editor.beginRotation()) return;
     event.preventDefault(); event.stopPropagation();
     hit.focus({ preventScroll: true });
     const b = editor.selected!;
@@ -88,7 +107,7 @@ export function createRotationRing({ editor, toClient, active }: Options) {
   hit.onpointermove = (event) => {
     if (!drag || event.pointerId !== drag.pointer) return;
     const next = Math.atan2(event.clientY - drag.center.y, event.clientX - drag.center.x);
-    // The ring clicks once for each fifteen degrees it passes, like the R and Q keys.
+    // The ring clicks once for each fifteen degrees it passes, like the keyboard rotation steps.
     const before = Math.round(drag.angle / ROTATE_STEP);
     drag.angle += angularDelta(drag.last, next);
     drag.last = next;
@@ -116,16 +135,38 @@ export function createRotationRing({ editor, toClient, active }: Options) {
     const direction = ['ArrowLeft', 'ArrowDown'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowUp'].includes(event.key) ? 1 : 0;
     if (!direction && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault(); event.stopPropagation();
-    if (drag || !editor.beginRotation()) return;
+    if (drag || keyRotation || !editor.beginRotation()) return;
     const angle = event.key === 'Home' ? 0 : event.key === 'End' ? Math.PI * 359 / 180 : editor.selected!.angle + direction * Math.PI / (event.shiftKey || snapping ? 12 : 180);
     editor.setRotation(angle); editor.endRotation(); playTurn(); update();
   };
+  const movePointer = (event: PointerEvent) => {
+    if (!event.isPrimary) return;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    if (!keyRotation) return;
+    const before = Math.round(keyRotation.angle / ROTATE_STEP);
+    keyRotation.angle = keyRotation.aim(lastPointer);
+    if (Math.round(keyRotation.angle / ROTATE_STEP) !== before) playTurn();
+    editor.setRotation(snapRotation(keyRotation.angle, snapping));
+    update();
+  };
+  // The R gesture follows the mouse anywhere in the stage, without clicking its ring.
+  window.addEventListener('pointermove', movePointer, true);
   window.addEventListener('blur', cancel);
   return {
     update,
     cancel,
+    keyDown() {
+      if (keyRotation) return true;
+      if (drag || !canRotate() || !editor.beginRotation()) return false;
+      const b = editor.selected!;
+      keyRotation = { aim: createRotationAim(toClient(b.position), b.angle, lastPointer), angle: b.angle };
+      showKeyRotation(true);
+      update();
+      return true;
+    },
+    keyUp() { finishKeyRotation(); update(); },
     get snapping() { return snapping; },
     toggleSnap() { snapping = !snapping; update(); return snapping; },
-    dispose() { cancel(); window.removeEventListener('blur', cancel); host.remove(); },
+    dispose() { cancel(); window.removeEventListener('blur', cancel); window.removeEventListener('pointermove', movePointer, true); host.remove(); },
   };
 }

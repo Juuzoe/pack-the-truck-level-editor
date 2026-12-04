@@ -163,6 +163,8 @@ export type Env = {
   openEditor: () => void;
   /** Where a point in game units is on the page, in CSS pixels. */
   toClient: (p: Vec) => Vec;
+  /** Inverse of toClient for rebasing a held item's cursor after rotation. */
+  fromClient: (p: Vec) => Vec;
   /**
    * Photographs an area of the frame being drawn, in game units as the camera sees them, and
    * hands over the picture as an image address. Returns false when a photo is already being
@@ -195,6 +197,8 @@ export type Delivery = {
   up: () => void;
   /** Returns true when the key was used. */
   key: (k: string, fine: boolean) => boolean;
+  /** Ends the R-held mouse rotation even when focus has moved outside the canvas. */
+  releaseRotation: () => void;
   /** An arrow key going down or up on a level with a speed control. True when it was used. */
   throttleKey: (k: string, down: boolean) => boolean;
   /** Lets go of the speed control, as when the window loses focus. */
@@ -1409,6 +1413,7 @@ export function createDelivery(
   const ring = createRotationRing({
     editor: ed,
     toClient: env.toClient,
+    fromClient: env.fromClient,
     active: () => st.phase === 'plan' && !watching && !gelMode && !autoPacking,
   });
 
@@ -3977,6 +3982,7 @@ export function createDelivery(
         return true;
       }
       if (st.phase !== 'plan' || watching) return false;
+      if (k.toLowerCase() === 'r') return !gelMode && !autoPacking && ring.keyDown();
       if (k.toLowerCase() === 'g') {
         toggleGel();
         return true;
@@ -3991,6 +3997,7 @@ export function createDelivery(
       }
       return !gelMode && ed.key(k, fine);
     },
+    releaseRotation: () => ring.keyUp(),
     throttleKey(k, down) {
       const side = throttleSide(k);
       if (!side || !pedals[side] || watching || (down && (st.phase !== 'run' || !st.sim))) return false;

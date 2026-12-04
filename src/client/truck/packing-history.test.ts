@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPackingHistory } from './packing-history.ts';
-import { angularDelta, rotationDegrees, snapRotation } from './rotation-math.ts';
+import { angularDelta, createRotationAim, rotationDegrees, snapRotation } from './rotation-math.ts';
 
 await test('a gesture records its starting layout once, including glue and removed cargo', () => {
   const h = createPackingHistory<string>((a, b) => a === b);
@@ -50,4 +50,20 @@ await test('free rotation is exact; optional snapping is fifteen degrees', () =>
   assert.ok(Math.abs(snapRotation(37 * rad, true) - 30 * rad) < 1e-10);
   assert.ok(Math.abs(snapRotation(38 * rad, true) - 45 * rad) < 1e-10);
   assert.ok(Math.abs(snapRotation(-38 * rad, true) + 45 * rad) < 1e-10);
+});
+
+await test('mouse aiming ignores pivot jitter and steers continuously through the angle seam', () => {
+  const aim = createRotationAim({ x: 100, y: 100 }, 0, { x: 100, y: 100 });
+  assert.equal(aim({ x: 102, y: 98 }), 0);
+  assert.ok(Math.abs(aim({ x: 100, y: 180 }) - Math.PI / 2) < 1e-10);
+  assert.ok(Math.abs(aim({ x: 101, y: 99 }) - Math.PI / 2) < 1e-10);
+  assert.ok(Math.abs(aim({ x: 20, y: 100 }) - Math.PI) < 1e-10);
+  assert.ok(Math.abs(aim({ x: 100, y: 20 }) - Math.PI * 1.5) < 1e-10);
+});
+
+await test('starting a new R gesture away from the pivot preserves the current angle', () => {
+  const start = 37 * Math.PI / 180;
+  const aim = createRotationAim({ x: 0, y: 0 }, start, { x: 100, y: 0 });
+  assert.equal(aim({ x: 100, y: 0 }), start);
+  assert.ok(Math.abs(aim({ x: 0, y: 100 }) - start - Math.PI / 2) < 1e-10);
 });

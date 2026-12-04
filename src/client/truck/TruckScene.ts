@@ -22,7 +22,7 @@ const STEP_MS = 1000 / 60;
 const TUTORIAL_LEVEL = 0;
 /** Keys that also work while focus is on the page rather than the truck. */
 const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G', 'Escape', 'p', 'P']);
-/** Discrete actions happen once per physical key press; movement arrows still repeat. */
+/** Start held gestures and toggles once; rotation is driven by mouse movement, not key repeat. */
 const ONCE_KEYS = new Set(['q', 'r', 'g', 'p', 'escape', ' ']);
 
 export class TruckScene extends Phaser.Scene {
@@ -153,6 +153,12 @@ export class TruckScene extends Phaser.Scene {
         restart,
         openLevels: () => openLevelsMenu(this.level, (level) => restart(level)),
         openEditor: () => openCustomEditor((level) => restart(level), { draft: currentCustom()?.draft ?? null }),
+        fromClient: (p) => {
+          const cam = this.cameras.main;
+          const box = this.game.canvas.getBoundingClientRect();
+          const css = box.width / this.scale.width;
+          return { x: cam.scrollX + (p.x - box.left) / (cam.zoom * css), y: cam.scrollY + (p.y - box.top) / (cam.zoom * css) };
+        },
         toClient: (p) => {
           const cam = this.cameras.main;
           const box = this.game.canvas.getBoundingClientRect();
@@ -270,6 +276,7 @@ export class TruckScene extends Phaser.Scene {
       if (this.delivery.key(key, e.shiftKey)) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyR' || e.key.toLowerCase() === 'r') this.delivery.releaseRotation();
       if (this.delivery.throttleKey(LETTERS[e.code] ?? e.key, false)) e.preventDefault();
     };
     const onBlur = () => { movementPointer = null; this.delivery.releaseThrottle(); this.delivery.cancel(); };

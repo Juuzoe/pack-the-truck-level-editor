@@ -61,6 +61,7 @@ cargo-physics:
   stage: check
   rules:
     - if: '$CI_COMMIT_BRANCH == "codex/fragile-cargo-tag"'
+    - if: '$CI_COMMIT_BRANCH == "codex/mouse-rotation"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls-held"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
     - if: '$CI_COMMIT_BRANCH == "codex/dynamic-cargo-physics"'
@@ -133,6 +134,7 @@ dynamic-physics-browser:
 packing-controls-browser:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/mouse-rotation"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls-held"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
   script:
@@ -141,6 +143,7 @@ packing-controls-browser:
     - npx playwright install --with-deps chromium
     - npx vite build --mode test
     - node tools/build-web-api.mjs
+    - node tools/check-mouse-rotation.mjs
     - node tools/check-packing-controls.mjs
   artifacts:
     when: always
