@@ -76,6 +76,9 @@ export class Editor {
   held: Body | null = null;
   private chosen: string;
   private rotating = false;
+  /** After R, mouse movement carries the item until an explicit click or Enter drops it. */
+  private followPointer = false;
+  get followsPointer(): boolean { return this.followPointer; }
   private rotationWasHeld = false;
   private releaseAfterRotation = false;
   private old: { p: Vec; a: number; wasStatic: boolean } | null = null;
@@ -182,6 +185,7 @@ export class Editor {
   }
 
   private lift(b: Body, offset: Vec): void {
+    this.followPointer = false;
     this.o.onEditStart?.();
     this.old = { p: { ...b.position }, a: b.angle, wasStatic: b.isStatic };
     M.Body.setStatic(b, true);
@@ -210,7 +214,11 @@ export class Editor {
   }
 
   down(p: Vec): void {
-    if (!this.o.isPlanning()) return;
+    if (!this.o.isPlanning() || this.rotating) return;
+    if (this.held && this.followPointer) {
+      this.release();
+      return;
+    }
     const existing = bodyAt(p, this.bodies);
     if (existing) {
       this.lift(existing, M.Vector.sub(existing.position, p));
@@ -228,7 +236,7 @@ export class Editor {
 
   move(p: Vec): void {
     const b = this.held;
-    if (b && !this.rotating && this.o.pointerDown()) {
+    if (b && !this.rotating && (this.o.pointerDown() || this.followPointer)) {
       M.Body.setPosition(b, M.Vector.add(p, meta(b).offset ?? { x: 0, y: 0 }));
       this.keepOffCab(b);
     }
@@ -275,6 +283,9 @@ export class Editor {
 
   /** A movement pointer released during a second-pointer rotation drops after that rotation finishes. */
   releasePointer(): void {
+    // R hands control back as a cursor carry, independent of the original drag button.
+    // Ignore its queued mouseup too: only a new click or Enter ends this carry.
+    if (this.followPointer) return;
     if (this.rotating && this.rotationWasHeld) {
       this.releaseAfterRotation = true;
       return;
@@ -312,6 +323,7 @@ export class Editor {
     this.held = null;
     this.old = null;
     this.rotating = false;
+    this.followPointer = false;
     this.rotationWasHeld = this.releaseAfterRotation = false;
     this.changed();
     this.o.onEditEnd?.();
@@ -339,11 +351,12 @@ export class Editor {
     M.Body.setAngle(this.held, angle);
   }
 
-  endRotation(): void {
+  endRotation(keepHeld = false): void {
     if (!this.rotating) return;
-    if (this.rotationWasHeld && !this.releaseAfterRotation) {
+    if (keepHeld || (this.rotationWasHeld && !this.releaseAfterRotation)) {
       this.rotating = false;
-      this.rotationWasHeld = false;
+      this.rotationWasHeld = this.releaseAfterRotation = false;
+      if (keepHeld) this.followPointer = true;
       return;
     }
     this.release();
@@ -392,6 +405,7 @@ export class Editor {
     this.selected = this.held = null;
     this.old = null;
     this.rotating = false;
+    this.followPointer = false;
     this.changed();
     this.o.onEditEnd?.();
     say(`${this.calledCap(s)} is back with your cargo.`);
@@ -473,6 +487,7 @@ export class Editor {
     }
     this.o.onEditCancel?.();
     this.rotating = false;
+    this.followPointer = false;
     this.rotationWasHeld = this.releaseAfterRotation = false;
     const name = this.calledCap(b);
     if (this.old) {
@@ -522,6 +537,7 @@ export class Editor {
     this.selected = this.held = null;
     this.old = null;
     this.rotating = false;
+    this.followPointer = false;
     this.changed();
   }
 

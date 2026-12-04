@@ -61,6 +61,7 @@ cargo-physics:
   stage: check
   rules:
     - if: '$CI_COMMIT_BRANCH == "codex/fragile-cargo-tag"'
+    - if: '$CI_COMMIT_BRANCH == "codex/keep-hold-after-rotation"'
     - if: '$CI_COMMIT_BRANCH == "codex/mouse-rotation"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls-held"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
@@ -134,6 +135,7 @@ dynamic-physics-browser:
 packing-controls-browser:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/keep-hold-after-rotation"'
     - if: '$CI_COMMIT_BRANCH == "codex/mouse-rotation"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls-held"'
     - if: '$CI_COMMIT_BRANCH == "codex/packing-controls"'
