@@ -22,6 +22,7 @@ type Field = [NumericKey, string, number, number, string?];
 const FIELDS: Field[] = [
   ['weight', 'Weight', 0.001, 200], ['score', 'Base score', 0, 100000], ['size', 'Size multiplier', 0.1, 4],
   ['maxHealth', 'Health', 1, 10000], ['resistance', 'Damage resistance', 0.05, 100],
+  ['hitsToBreak', 'Hits to break', 2, 20, 'fragile'],
   ['safeImpact', 'Safe impact speed', 0, 50], ['impactDamage', 'Impact damage', 0, 1000],
   ['friction', 'Sliding friction', 0, 2], ['staticFriction', 'Resting grip', 0, 4],
   ['bounce', 'Bounciness', 0, 1], ['airDrag', 'Motion damping', 0, 0.5],
@@ -41,7 +42,7 @@ try {
       const config = defaultItemSettings(id);
       for (const [key, , min, max] of FIELDS) {
         const value = values[key];
-        if (typeof value === 'number' && Number.isFinite(value)) config[key] = Math.max(min, Math.min(max, value));
+        if (typeof value === 'number' && Number.isFinite(value)) config[key] = Math.max(min, Math.min(max, key === 'hitsToBreak' ? Math.ceil(value) : value));
       }
       for (const key of ['fragile', 'invulnerable', 'explosive', 'anchored', 'shatterOnImpact'] as const) {
         if (typeof values[key] === 'boolean') config[key] = values[key];
@@ -153,19 +154,24 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
     }
     const config = draft[select.value]; const d = ITEM_CATALOG.get(select.value);
     if (!config || !d) return;
+    const fragileHint = document.createElement('p');
+    fragileHint.textContent = 'Only items tagged Fragile can break from hits. Small bumps do nothing. Hits to break sets how many substantial hits a fragile item takes to break. Ice still melts in heat.';
+    fields.append(fragileHint);
     for (const [key, label, min, max, condition] of FIELDS) {
+      if (key === 'resistance' || key === 'maxHealth') continue;
+      if (condition === 'fragile' && !config.fragile) continue;
       if (condition === 'animal' && !ANIMALS.has(d.shape) || condition === 'bomb' && d.shape !== 'bomb' || condition === 'orb' && d.shape !== 'gravityorb') continue;
       const row = document.createElement('label'); row.textContent = label;
       const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max);
-      input.step = 'any'; input.required = true; input.value = String(config[key]);
+      input.step = key === 'hitsToBreak' ? '1' : 'any'; input.required = true; input.value = String(config[key]);
       input.oninput = () => { if (input.checkValidity()) config[key] = input.valueAsNumber; };
       row.append(input); fields.append(row);
     }
-    for (const [key, label] of [['fragile', 'Fragile'], ['invulnerable', 'Invulnerable'], ['explosive', 'Explosive'], ['anchored', 'Lock to the truck while driving'], ['shatterOnImpact', 'Break on the first hit']] as const) {
+    for (const [key, label] of [['fragile', 'Fragile'], ['invulnerable', 'Invulnerable'], ['explosive', 'Explosive'], ['anchored', 'Lock to the truck while driving']] as const) {
       if (key === 'explosive' && d.shape !== 'bomb') continue;
       const row = document.createElement('label'); row.textContent = label;
-      const input = document.createElement('input'); input.type = 'checkbox'; input.checked = config[key];
-      input.onchange = () => { config[key] = input.checked; syncGuard(); }; row.append(input); fields.append(row);
+      const input = document.createElement('input'); input.type = 'checkbox'; input.dataset.setting = key; input.checked = config[key];
+      input.onchange = () => { config[key] = input.checked; if (key === 'fragile') { render(); fields.querySelector<HTMLInputElement>('input[data-setting="fragile"]')?.focus(); } else syncGuard(); }; row.append(input); fields.append(row);
     }
   }
   let previousPick = select.value;

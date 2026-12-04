@@ -1,3 +1,4 @@
+import { healthAfterFragileHit } from '../../shared/fragile';
 import { cargoAcceleration, collisionDamage, edgeMotion, edgeWeight } from '../../shared/physics';
 import { physicsSettings } from './physics-settings';
 import { createPackingHistory } from './packing-history';
@@ -243,10 +244,10 @@ const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
 const NOTES: Record<string, string> = {
   ice: 'Extremely slippery',
-  glass: 'Breaks on the first impact',
+  glass: 'Glass panel',
   statue: 'Extremely heavy, but can slide and topple',
   gravityorb: 'Gently pulls nearby cargo',
-  bomb: 'Goes off on a hard hit',
+  bomb: 'Explodes when it breaks',
   sloth: 'Protect its sleep. It throws away cargo that lands on it.',
   sheep: 'Secure cargo above its wool. Falling pieces squash it, then bounce back.',
   tortoise: 'Protect its head. A bump makes it retract and lower its shell.',
@@ -257,21 +258,21 @@ const NOTES: Record<string, string> = {
   goose: 'Flaps when scared and can flutter out',
   cat: 'Jumps up onto the stacks',
   oil: 'Spills slippery oil',
-  cake: 'Mission piece, very fragile',
+  cake: 'Mission piece',
   aquarium: 'Mission piece, glass',
-  lamp: 'Fragile',
-  plant: 'Fragile',
 };
 
 /** A bonus cake or aquarium is not that delivery's mission, so its note says what it is instead. */
 const BONUS_NOTES: Record<string, string> = {
-  cake: 'Very fragile',
+  cake: 'Wedding cake',
   aquarium: 'Heavy glass',
 };
 
-function noteFor(d: CargoDef): string {
-  if (d.bonus) return 'Optional bonus. ' + (BONUS_NOTES[d.shape] ?? NOTES[d.shape] ?? 'A special passenger');
-  return NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
+function noteFor(d: CargoDef, tuning: ItemSettings): string {
+  const note = d.bonus ? 'Optional bonus. ' + (BONUS_NOTES[d.shape] ?? NOTES[d.shape] ?? 'A special passenger') :
+    NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
+  const tag = tuning.fragile && !tuning.invulnerable ? `Fragile. Breaks after ${tuning.hitsToBreak} hard hits` : '';
+  return [note, tag].filter(Boolean).join('. ');
 }
 
 /**
@@ -855,7 +856,7 @@ export function createDelivery(
       limit: d.limit,
       note: [
         stopIndexOf(d.id) < 0 ? '' : stops.length > 1 ? `Stop ${stopIndexOf(d.id) + 1}, ${stops[stopIndexOf(d.id)]?.name ?? ''}` : `For ${stops[0]?.name ?? ''}`,
-        noteFor(d),
+        noteFor(d, settingsOf(d.id)),
         'Worth ' + itemBasePoints(d, settingsOf(d.id)) + ' points',
       ]
         // Some notes end in a full stop of their own; the join gives each one.
@@ -1580,7 +1581,7 @@ export function createDelivery(
         // A big animal at the back pushes against nothing but air; a small one barely matters.
         const size = (b.bounds.max.x - b.bounds.min.x) / cw;
         const animal = meta(b).animal ? back ** 4 * (0.6 + 4 * size) : 0;
-        // Weight on the cake or the aquarium breaks it on the first bump.
+        // Weight above fragile cargo makes repeated hard landings more likely.
         const crushing = fragile.filter((o) => restsOn(b, o)).length * (1 + (meta(b).tuning?.weight ?? 0.5));
         // Anything sticking out past the open back.
         const over = Math.max(0, left - b.bounds.min.x) / f;
@@ -2480,13 +2481,20 @@ export function createDelivery(
 
   // ---------------------------------------------------------------- damage and oil
 
+  // One pile-up spends one hit even when several surfaces strike on adjacent steps.
+  const lastFragileHit = new WeakMap<Body, number>();
+
   function damage(b: Body, amount: number): void {
     const m = meta(b);
-    if (m.dead || m.lost || settingsFor(b).invulnerable || amount <= 0) return;
+    if (m.dead || m.lost || amount < 1) return;
     const tuning = settingsFor(b);
-    // Resistance starts from the piece's material (shared/items.ts).
-    const strength = tuning.resistance * (tuning.fragile ? 2 / 3 : 1);
-    m.health = tuning.shatterOnImpact ? 0 : (m.health ?? 100) - amount / strength;
+    const previous = m.health ?? tuning.maxHealth;
+    const next = healthAfterFragileHit(previous, amount, tuning);
+    // Durable cargo still sounds solid when it hits something.
+    if (next === previous) { playKnock(amount / 25, heftOf(tuning.weight), voiceFor(b)); return; }
+    if (age - (lastFragileHit.get(b) ?? -Infinity) < 12) return;
+    lastFragileHit.set(b, age);
+    m.health = next;
     // A new flash starts at most three times a second, however often the piece is hit.
     const now = performance.now();
     if (now - (m.hitFlashAt ?? -Infinity) >= 334) {
@@ -2499,7 +2507,7 @@ export function createDelivery(
       m.health = 0;
       m.dead = true;
       // A piece the team made fragile shatters like glass, whatever its box is made of. A cake only squashes.
-      playBreak(m.bomb && tuning.explosive ? 'boom' : (tuning.fragile || tuning.shatterOnImpact) && voiceFor(b) === 'card' ? 'glass' : voiceFor(b));
+      playBreak(m.bomb && tuning.explosive ? 'boom' : tuning.fragile && voiceFor(b) === 'card' ? 'glass' : voiceFor(b));
       if (m.bomb && tuning.explosive) shake = 12;
       if (required(b)) {
         broken++;
@@ -3040,15 +3048,13 @@ export function createDelivery(
 
   /**
    * How a piece meets the road. Light pieces hop a few times, heavy ones barely bounce, a
-   * rug or an armchair hardly at all; fragile pieces break when they hit hard, and heavy
-   * ones (the wardrobe) when they hit very hard.
+   * rug or an armchair hardly at all. Only tagged fragile pieces can break.
    */
   function roadImpact(b: Body): { bounce: number; breaksAt: number } {
     const tuning = settingsFor(b);
     const material = materialFor(b);
     const bounce = clamp(0.5 - b.mass * 1.2, 0.1, 0.45) * (material.cushion < 0.5 ? 0.5 : 1);
-    if (tuning.invulnerable) return { bounce, breaksAt: Infinity };
-    return { bounce, breaksAt: tuning.fragile ? 3 : b.mass >= 0.25 ? 5.5 : Infinity };
+    return { bounce, breaksAt: tuning.fragile && !tuning.invulnerable ? tuning.safeImpact + physics.safeImpactBonus : Infinity };
   }
 
   /** Splinters of a piece that broke on the road: they skid and hop along it, then fade. */
@@ -3143,8 +3149,10 @@ export function createDelivery(
         thud = !r.landed;
         r.vv = 0;
         r.landed = true;
-      } else if (first && m.bomb) {
-        // The impact bomb doesn't survive a fall onto the road.
+      } else if (m.bomb && settingsFor(b).explosive && hit > roadImpact(b).breaksAt &&
+          healthAfterFragileHit(m.health ?? settingsFor(b).maxHealth, hit, settingsFor(b)) <= 0) {
+        // The explosive tag triggers the blast when its fragile casing runs out of hits.
+        m.health = 0;
         m.dead = true;
         shatter(b);
         for (let i = 0; i < 8; i++) {
@@ -3153,7 +3161,8 @@ export function createDelivery(
         }
         announce('The bomb went off on the road behind the truck.');
         return;
-      } else if (first && hit > roadImpact(b).breaksAt) {
+      } else if (hit > roadImpact(b).breaksAt &&
+          (m.health = healthAfterFragileHit(m.health ?? settingsFor(b).maxHealth, hit, settingsFor(b))) <= 0) {
         m.dead = true;
         smashOnRoad(b, r);
         event(b, 'smashed', `${ed.calledCap(b)} smashed on the road.`, '{n} {name} smashed on the road.');
@@ -3415,7 +3424,7 @@ export function createDelivery(
     }
     if (st.phase === 'run') {
       // All compound contacts have now been measured, before any piece is marked lost.
-      for (const [b, amount] of impacts.flush(age)) damage(b, amount);
+      for (const [b, amount] of impacts.flush(age, true)) damage(b, amount);
       for (const b of ed.bodies) {
         const m = meta(b);
         if (m.dead || m.lost) continue;

@@ -31,6 +31,7 @@ for (const [shape, label, scale, mass] of BONUS_CARGO) {
 }
 export type ItemSettings = {
   weight: number; score: number; size: number; maxHealth: number; resistance: number;
+  hitsToBreak: number;
   safeImpact: number; impactDamage: number; friction: number; staticFriction: number;
   bounce: number; airDrag: number; moveStrength: number; pushStrength: number;
   pullRadius: number; pullStrength: number;
@@ -41,16 +42,15 @@ export type ItemSettings = {
 export function originalItemSettings(id: string): ItemSettings {
   const d = ITEM_CATALOG.get(id);
   if (!d) throw new Error(`Unknown item: ${id}`);
-  const fragile = ['lamp', 'plant', 'oil', 'cake', 'aquarium', 'glass'].includes(d.shape);
-  // Grip, bounce and toughness start from what the piece is made of. Animals keep the
-  // prototype's values. Damage divides by resistance, two thirds of it for fragile pieces,
-  // so this resistance gives each piece its material's strength.
+  const fragile = ['lamp', 'plant', 'oil', 'cake', 'aquarium', 'glass', 'bomb'].includes(d.shape);
+  // Only the Fragile tag permits impact damage. Tagged pieces take several substantial
+  // hits, independently of their material; materials still set grip, bounce and cushioning.
   const animal = ANIMALS.has(d.shape);
   const material = materialOf(id, d.shape);
   const round = (v: number) => Math.round(v * 1000) / 1000;
   return {
     weight: d.shape === 'statue' ? 12 : d.mass, score: ['gravityorb', 'glue'].includes(d.shape) ? 0 : d.bonus ? BONUS_POINTS : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
-    size: 1, maxHealth: 100, resistance: round(strengthOf(id, d.shape) / (fragile ? 2 / 3 : 1)),
+    size: 1, maxHealth: 100, hitsToBreak: 3, resistance: round(strengthOf(id, d.shape) / (fragile ? 2 / 3 : 1)),
     safeImpact: d.shape === 'glass' ? GLASS_IMPACT : fragile ? 2.8 : 3.5, impactDamage: 9,
     friction: d.shape === 'ice' ? ICE_FRICTION : animal ? 0.55 : material.friction,
     // Paws grip less than a crate's corners: an animal can be shoved or slide on a slope.
@@ -60,7 +60,7 @@ export function originalItemSettings(id: string): ItemSettings {
     airDrag: ANIMALS.has(d.shape) ? 0.008 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
     pullRadius: 145, pullStrength: 0.00003,
     explosionRadius: 130, explosionDamage: 45, explosionPush: 0.006,
-    anchored: false, shatterOnImpact: d.shape === 'glass',
+    anchored: false, shatterOnImpact: false,
     fragile, invulnerable: ANIMALS.has(d.shape) || d.shape === 'statue', explosive: d.shape === 'bomb',
   };
 }

@@ -404,7 +404,7 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
 /** A piece's settings on a level, with the level's own balance on top of the game's. */
 export function balancedSettings(settings: ItemSettings, job: Pick<Job, 'balance'>, id: string): ItemSettings {
   const b = job.balance?.[id];
-  return b ? { ...settings, weight: settings.weight * b.weight, resistance: settings.resistance * b.strength } : settings;
+  return b ? { ...settings, weight: settings.weight * b.weight, resistance: settings.resistance * b.strength, hitsToBreak: Math.max(2, Math.ceil(settings.hitsToBreak * b.strength)) } : settings;
 }
 
 /** What is unusual about a level's pieces, a sentence for each, so nobody is caught out by it. */
