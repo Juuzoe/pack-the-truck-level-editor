@@ -3,6 +3,24 @@ image: node:24
 stages:
   - check
 
+pedal-physics-browser:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/pedal-physics-frame"'
+  script:
+    - npm ci
+    - npm install --no-save --package-lock=false playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-pedal-physics.mjs
+    - node tools/check-fragile-cargo.mjs
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-artifacts/
+
 animal-mechanics:
   stage: check
   rules:
@@ -48,6 +66,7 @@ cargo-physics:
     - if: '$CI_COMMIT_BRANCH == "codex/dynamic-cargo-physics"'
     - if: '$CI_COMMIT_BRANCH == "codex/cargo-impact-physics"'
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "codex/pedal-physics-frame"'
   script:
     - npm ci
     - npm run type-check

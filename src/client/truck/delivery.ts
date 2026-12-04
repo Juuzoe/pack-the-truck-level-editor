@@ -13,6 +13,7 @@ import {
   illustratedGround,
   illustratedDepot,
 } from './world-art';
+import { bedAcceleration, roadVelocity } from '../../shared/physics';
 import { itemBasePoints, type ItemSettings } from '../../shared/items';
 import { ON_WHEELS, materialNameOf, materialOf, type MaterialName } from '../../shared/materials';
 import {
@@ -3033,16 +3034,17 @@ export function createDelivery(
     const m = meta(b);
     world.remove(b);
     const rel = M.Vector.rotate({ x: b.position.x - ox, y: b.position.y - oy }, pose.angle);
-    const vel = M.Vector.rotate(b.velocity, pose.angle);
+    const vel = roadVelocity(b.velocity.x, b.velocity.y, b.position.x - ox, b.position.y - oy,
+      pose.angle, previousOmega, speed, previousDY);
     m.runner = {
       u: travel + rel.x,
       v: pose.y + rel.y,
-      vu: speed + vel.x,
-      vv: truckVy + vel.y,
+      vu: vel.x,
+      vv: vel.y,
       a: b.angle + pose.angle,
       foot: b.bounds.max.y - b.position.y,
       landed: false,
-      va: m.animal ? 0 : clamp(b.angularVelocity, -0.25, 0.25),
+      va: m.animal ? 0 : clamp(b.angularVelocity + previousOmega, -0.25, 0.25),
     };
   }
 
@@ -3300,7 +3302,6 @@ export function createDelivery(
     age++;
     const nextSpeed = driveSpeed();
     const ax = nextSpeed - speed;
-    lastAx = ax;
     speed = nextSpeed;
     travel += speed;
     setEngine(speed / (4.8 * f));
@@ -3338,14 +3339,18 @@ export function createDelivery(
     const alpha = omega - previousOmega;
     previousAngle = pose.angle;
     previousOmega = omega;
-    lastJolt = acc;
+    // Road motion is measured in world axes; cargo lives in the tilted bed's axes.
+    // Rotate before applying the separate movement and jump tuning.
+    const local = bedAcceleration(ax, acc, pose.angle);
+    lastAx = local.x;
+    lastJolt = local.y;
     for (const b of ed.bodies) {
       const m = meta(b);
       if (b.isStatic || m.dead || m.lost) continue;
       const rx = b.position.x - ox;
       const ry = b.position.y - oy;
       const edge = edgeWeight(b.bounds, left, oy, f, physics.edgeZone);
-      const acceleration = cargoAcceleration(ax, acc, alpha, omega, rx, ry, physics, edge);
+      const acceleration = cargoAcceleration(local.x, local.y, alpha, omega, rx, ry, physics, edge, b.velocity.x, b.velocity.y);
       M.Body.applyForce(b, b.position, {
         x: b.mass * acceleration.x / STEP_MS ** 2,
         y: b.mass * acceleration.y / STEP_MS ** 2,
@@ -3378,7 +3383,7 @@ export function createDelivery(
     for (const b of ed.bodies) {
       const m = meta(b);
       if (m.cargo !== 'aquarium' || m.dead) continue;
-      m.sloshV = (m.sloshV ?? 0) + ((ax / f) * 0.9 + (acc / f) * 0.05) - (m.slosh ?? 0) * 0.07 - (m.sloshV ?? 0) * 0.06;
+      m.sloshV = (m.sloshV ?? 0) + ((local.x / f) * 0.9 + (local.y / f) * 0.05) - (m.slosh ?? 0) * 0.07 - (m.sloshV ?? 0) * 0.06;
       m.slosh = clamp((m.slosh ?? 0) + m.sloshV, -0.3, 0.3);
     }
 

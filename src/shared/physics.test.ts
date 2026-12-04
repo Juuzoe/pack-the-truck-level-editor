@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ORIGINAL_PHYSICS, cargoAcceleration, collisionDamage, edgeMotion, edgeWeight, parsePhysicsPatch } from './physics.ts';
+import { ORIGINAL_PHYSICS, bedAcceleration, roadVelocity, cargoAcceleration, collisionDamage, edgeMotion, edgeWeight, parsePhysicsPatch } from './physics.ts';
 import { parseTeamBalance, balanceFingerprint } from './team-balance.ts';
 
 void test('small hits do no damage, threshold crossings are gentle and big impacts still matter', () => {
@@ -49,4 +49,53 @@ void test('physics settings round-trip with team drafts, while old drafts remain
     assert.throws(() => parsePhysicsPatch(value));
     assert.throws(() => parseTeamBalance({ ...old, physics: value }));
   }
+});
+
+void test('accelerating or braking along a straight hill does not create a vertical kick', () => {
+  for (const angle of [-0.5, -0.25, 0, 0.25, 0.5]) {
+    for (const along of [-0.15, -0.0672, 0, 0.0672, 0.15]) {
+      const local = bedAcceleration(along * Math.cos(angle), along * Math.sin(angle), angle);
+      assert.ok(Math.abs(local.x - along) < 1e-12);
+      assert.ok(Math.abs(local.y) < 1e-12);
+      const force = cargoAcceleration(local.x, local.y, 0, 0, 0, 0, ORIGINAL_PHYSICS);
+      assert.ok(Math.abs(force.y) < 1e-12, 'a pedal must not manufacture lift on a straight slope');
+      assert.ok(Math.abs(force.x + along * ORIGINAL_PHYSICS.motionStrength) < 1e-12);
+    }
+  }
+});
+
+void test('road-frame forces survive a round trip through either bed tilt', () => {
+  for (const angle of [-0.5, 0, 0.5]) {
+    const local = bedAcceleration(0.08, -0.3, angle);
+    assert.ok(Math.abs(local.x * Math.cos(angle) - local.y * Math.sin(angle) - 0.08) < 1e-12);
+    assert.ok(Math.abs(local.x * Math.sin(angle) + local.y * Math.cos(angle) + 0.3) < 1e-12);
+  }
+});
+
+void test('moving cargo includes the rotating frame forces, with either pitch direction', () => {
+  const physics = { ...ORIGINAL_PHYSICS, motionStrength: 1, jumpStrength: 1 };
+  for (const omega of [-0.012, 0, 0.012]) {
+    const still = cargoAcceleration(0, 0, 0.001, omega, -80, -45, physics);
+    const moving = cargoAcceleration(0, 0, 0.001, omega, -80, -45, physics, 0, -3, 2);
+    // Compare with the independent rotating-frame identity: -2 omega cross velocity.
+    assert.ok(Math.abs(moving.x - still.x - 4 * omega) < 1e-12);
+    assert.ok(Math.abs(moving.y - still.y - 6 * omega) < 1e-12);
+  }
+});
+
+void test('leaving the truck preserves translation, corner velocity and relative motion', () => {
+  for (const angle of [-0.4, 0, 0.4]) {
+    const rx = -120, ry = -60, omega = 0.012;
+    const velocity = roadVelocity(-2, 1, rx, ry, angle, omega, 7.68, -1.5);
+    // Differentiate world position to check momentum without reusing the velocity formula.
+    const dt = 1e-5;
+    const position = (t: number) => ({
+      x: 7.68 * t + (rx - 2 * t) * Math.cos(angle + omega * t) - (ry + t) * Math.sin(angle + omega * t),
+      y: -1.5 * t + (rx - 2 * t) * Math.sin(angle + omega * t) + (ry + t) * Math.cos(angle + omega * t),
+    });
+    const before = position(-dt), after = position(dt);
+    assert.ok(Math.abs((after.x - before.x) / (2 * dt) - velocity.x) < 1e-8);
+    assert.ok(Math.abs((after.y - before.y) / (2 * dt) - velocity.y) < 1e-8);
+  }
+  assert.deepEqual(roadVelocity(-2, 1, -120, -60, 0, 0, 4.8, 0), { x: 2.8, y: 1 });
 });
