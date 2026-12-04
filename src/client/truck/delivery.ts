@@ -3605,12 +3605,18 @@ export function createDelivery(
    * A bright moving day: sky, sun, drifting clouds and two layers of hills at different
    * depths. It covers everything the canvas shows, not only the play area.
    */
-  /** The road's height under the truck on screen, eased so the roadside doesn't bob on bumps. */
-  let roadsideBase = NaN;
+  /**
+   * Where the meadow, the buildings and the fence stand on screen. It is the road's height under
+   * the truck at the start, kept level for the whole drive: the camera follows the truck, so only
+   * the road rises and falls, and the background stays still on hills and bumps.
+   */
+  let roadsideBase = 0;
+  /** How far the road under the truck is below the truck's own point at the start, in pixels. */
+  const startLift = road.roadY(0) - road.roadPose(0).y;
   /** The free width either side of the truck on the packing screen: it picks the buildings there. */
   let roadsideRoom: [number, number] = [0, 0];
   function paintSky(P: Painter, under: number, depot?: { x: number; size: number }): void {
-    roadsideBase = st.phase === 'plan' || Number.isNaN(roadsideBase) ? under : roadsideBase + (under - roadsideBase) * 0.08;
+    roadsideBase = under;
     if (st.phase === 'plan') roadsideRoom = [frame.x0 - view.x0, view.x1 - frame.x1];
     // The background's own life (sails, smoke, a balloon, birds) runs on the wall clock and
     // stands still for reduced motion. The level picks which buildings line the road.
@@ -3853,7 +3859,9 @@ export function createDelivery(
           y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom,
         });
       }
-      paintSky(bg, ty + (road.roadY(travel) - pose.y) * zoom, {
+      // The roadside stands where the road was under the truck at the start, on the camera's own
+      // level, so it neither follows the slope nor shakes with a jolt.
+      paintSky(bg, ty - jolt + startLift * zoom, {
         x: tx + (routeEnd + 110 * f - travel) * zoom,
         size: zoom * f,
       });
