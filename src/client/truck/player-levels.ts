@@ -15,6 +15,8 @@ const CLIPBOARD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v4
 const PUBLISH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 14v5h14v-5" /></svg>';
 
 export type PlayerTab = {
+  /** The Players tab, or the Drafts tab. */
+  part: 'players' | 'drafts';
   list: HTMLOListElement;
   /** A line that says what an action did, read out when it changes. */
   said: HTMLElement;
@@ -39,10 +41,11 @@ function savedWhen(at: number): string {
 }
 
 /**
- * The Players tab of the levels menu: a button to build a level, the player's drafts, the levels
- * they published, then the newest levels by other players. Drafts show at once from this
- * browser and again once the server has sent the ones from other devices. A draft opens in the
- * editor; a published level plays, and can be copied into a new draft or deleted.
+ * Two tabs of the levels menu. Drafts: a button to build a level and the player's drafts, which
+ * show at once from this browser and again once the server has sent the ones from other
+ * devices. A draft plays, opens in the editor, and publishes once a run finished it. Players:
+ * the levels the player published, then the newest levels by other players. A published level
+ * plays, and can be edited, copied into a new draft or deleted.
  */
 export function showPlayerLevels(tab: PlayerTab): void {
   const { list, said, go } = tab;
@@ -197,7 +200,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
       void syncDrafts();
     }
     if (!tab.stillHere()) return;
-    say(outcome.ok ? (latest.of ? `The changes to ${title} are published.` : `${title} is published. Other players find it on this tab.`) : notPublished(title, outcome, !!latest.of));
+    say(outcome.ok ? (latest.of ? `The changes to ${title} are published.` : `${title} is published. You and other players find it on the Players tab.`) : notPublished(title, outcome, !!latest.of));
     render(outcome.ok ? `level:${outcome.value}` : undefined);
     // With no proper answer, the lists say whether it was published.
     if (outcome.ok || outcome.kind === 'failed') loadLists();
@@ -314,33 +317,41 @@ export function showPlayerLevels(tab: PlayerTab): void {
         render('build');
       }, `del:${key}`);
     }
+    // A draft that is a whole level plays; one still missing something opens in the editor.
+    const whole = parseCustomSpec(draft.spec).ok;
+    const proven = whole && proofOf(draft) !== null;
     const details = `${draft.of ? 'Changes to your published level. ' : ''}${customPieces(draft.spec)} pieces, ${stopsOf(draft.spec.stops.length)}. ${savedWhen(draft.updated)}`;
-    const open = button(key, `Edit ${title}, a draft. ${details}`, () => edit(draft.id), 'player-level');
+    const open = whole
+      ? button(key, `Play ${title}, a draft. ${details}`, () => testDrive(draft), 'player-level')
+      : button(key, `Edit ${title}, a draft that is not finished. ${details}`, () => edit(draft.id), 'player-level');
     open.append(what(title, details));
+    if (whole) open.append(make('span', 'Play', 'best'));
     const remove = iconButton(`del:${key}`, `Delete the draft ${title}`, TRASH, () => {
       confirming = key;
       render(`no:${key}`);
     });
     const item = make('li', '', 'own-level');
     item.append(open);
+    if (whole) item.append(iconButton(`edit:${key}`, `Edit ${title}`, EDIT, () => edit(draft.id)));
     // The team's tool, while it is on: only a draft that is a whole level can go in the New tab.
-    if (teamLevelsOn() && parseCustomSpec(draft.spec).ok) {
+    if (teamLevelsOn() && whole) {
       item.append(iconButton(`pub:${key}`, `Put ${title} in the New tab on this device`, PUBLISH, () => toNewTab(draft, title)));
       item.append(iconButton(`text:${key}`, `Copy ${title} as text`, CLIPBOARD, () => void copyText(draft, title)));
     }
     item.append(remove);
-    // From a draft to the list of levels: proven ones publish here, others need a test drive first.
-    if (!noServer && parseCustomSpec(draft.spec).ok) {
-      const proven = proofOf(draft) !== null;
-      const words = proven ? (draft.of ? 'Publish changes' : 'Publish to the Players tab') : 'Test drive to publish';
+    // A draft a run finished publishes from here. Until then the row says what it takes.
+    if (!noServer && proven) {
+      const words = draft.of ? 'Publish changes' : 'Publish';
       const askName = () => {
         naming = { id: draft.id, typed: draft.spec.name ?? '', note: '' };
         render(`name:${key}`);
       };
-      const on = button(`go:${key}`, `${words}: ${title}`, () => (proven ? askName() : testDrive(draft)), proven ? 'own-publish ready' : 'own-publish');
+      const on = button(`go:${key}`, `${words}: ${title}`, askName, 'own-publish ready');
       on.textContent = publishing === draft.id ? 'Publishing…' : words;
       on.disabled = publishing !== null;
       item.append(on);
+    } else if (!noServer) {
+      item.append(make('p', whole ? 'Finish it with two stars and its mission complete to publish it.' : 'Finish building it in the editor to play it.', 'own-note'));
     }
     return item;
   };
@@ -420,19 +431,23 @@ export function showPlayerLevels(tab: PlayerTab): void {
     if (!tab.stillHere()) return;
     const focused = focusAt ?? (document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement.dataset.at : undefined);
     const rows: HTMLLIElement[] = [];
-    const drafts = listDrafts();
-    if (drafts.length < MAX_DRAFTS) {
-      const start = button('build', 'Build a level', build, 'levels-build');
-      start.textContent = 'Build a level';
-      const item = make('li');
-      item.append(start);
-      rows.push(item);
-    } else {
-      rows.push(status(full));
-    }
-    if (drafts.length) {
-      rows.push(group('Your drafts'), ...drafts.map(draftRow));
+    if (tab.part === 'drafts') {
+      const drafts = listDrafts();
+      if (drafts.length < MAX_DRAFTS) {
+        const start = button('build', 'Build a level', build, 'levels-build');
+        start.textContent = 'Build a level';
+        const item = make('li');
+        item.append(start);
+        rows.push(item);
+      } else {
+        rows.push(status(full));
+      }
+      rows.push(...drafts.map(draftRow));
+      if (!drafts.length) rows.push(status('You have no drafts. Build a level to start one.'));
       if (syncNote) rows.push(status(syncNote));
+      list.replaceChildren(...rows);
+      if (focused) (list.querySelector<HTMLElement>(`[data-at="${focused}"]`) ?? list.querySelector('button'))?.focus({ preventScroll: true });
+      return;
     }
     if (mine?.levels.length) rows.push(group('Your levels'), ...mine.levels.map(mineRow));
     const picked = tab.picked();

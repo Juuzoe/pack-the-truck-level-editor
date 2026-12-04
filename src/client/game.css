@@ -2438,6 +2438,15 @@ dialog .muted {
   background: var(--sun-hover);
 }
 
+/* The levels menu has five tabs: on a narrow screen they go on two lines rather than off the edge. */
+.levels-menu .board-views {
+  flex-wrap: wrap;
+}
+
+.levels-menu .board-views button {
+  flex: 1 1 auto;
+}
+
 /* The arrows are put away on a set of one level. */
 button.icon[hidden] {
   display: none;
@@ -2560,8 +2569,19 @@ button.icon[hidden] {
 }
 
 /* Under a draft's row: what takes it to the list of levels. */
-.own-level:has(.own-publish) {
+.own-level:has(.own-publish),
+.own-level:has(.own-note) {
   flex-wrap: wrap;
+}
+
+/* What a draft still needs before it can be published. */
+.own-note {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0 4px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
 }
 
 .levels-list .own-level button.own-publish {
