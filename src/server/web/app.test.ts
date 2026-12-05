@@ -281,6 +281,27 @@ void test('a change of capitals keeps the name with its owner', async () => {
   assert.equal((await save(app, 'maks', run(90, OTHER_RUN), OTHER_KEY)).status, 409);
 });
 
+void test('two browsers taking the same new name at once: one gets it, the other hears it is taken', async () => {
+  const app = createWebApp(memoryStore(), memoryCounter());
+  const [a, b] = await Promise.all([save(app, 'Kim', run(100, RUN)), save(app, 'Kim', run(500, OTHER_RUN), OTHER_KEY)]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+  assert.equal((await rows(app)).length, 1);
+});
+
+void test('a browser sending another player’s name without their key does not see their day as its own', async () => {
+  const app = createWebApp(memoryStore(), memoryCounter());
+  const day = dayOf(Date.now());
+  assert.equal((await save(app, 'Sam', { ...run(100, RUN, dailyLevel(day)), day })).status, 200);
+  const dailyAs = async (key: string) => {
+    const res = await app.request('/api/daily', { headers: asPlayer('Sam', key) });
+    const body: unknown = await res.json();
+    assert.ok(isDailyResponse(body));
+    return { streak: body.daily.streak, played: body.daily.played };
+  };
+  assert.deepEqual(await dailyAs(KEY), { streak: 1, played: true });
+  assert.deepEqual(await dailyAs(OTHER_KEY), { streak: 0, played: false });
+});
+
 void test('a rename with no store says the leaderboard is not set up', async () => {
   assert.equal((await rename(createWebApp(null), 'Old', 'New')).status, 501);
 });

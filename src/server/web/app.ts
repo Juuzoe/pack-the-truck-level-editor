@@ -78,8 +78,17 @@ async function saver(store: Store, count: Counter, limits: Limits, c: Context): 
   if (player.held) return { ok: true, name: player.name };
   const refused = await overNameLimit(count, limits, c);
   if (refused) return refused;
-  await store.hSet(NAMES_KEY, { [player.name.toLowerCase()]: `${player.owner}:${player.name}` });
-  return { ok: true, name: player.name };
+  return claim(store, player.owner, player.name);
+}
+
+/**
+ * Takes a free name for `owner`. Only one of two browsers asking for the same new name at once
+ * gets it; the other hears that it is taken.
+ */
+async function claim(store: Store, owner: string, name: string): Promise<Saver> {
+  if (await store.hSetNX(NAMES_KEY, name.toLowerCase(), `${owner}:${name}`)) return { ok: true, name };
+  const now = await storedName(store, name);
+  return now && now.owner === owner ? { ok: true, name: now.name } : takenBy(now?.name ?? name);
 }
 
 /**
@@ -102,7 +111,12 @@ async function renamePlayer(store: Store, count: Counter, limits: Limits, c: Con
     const refused = await overNameLimit(count, limits, c);
     if (refused) return refused;
   }
-  await store.hSet(NAMES_KEY, { [name.toLowerCase()]: `${player.owner}:${name}` });
+  // A name this browser holds already may change its capitals; a new one must still be free.
+  if (target || (sameName && player.held)) await store.hSet(NAMES_KEY, { [name.toLowerCase()]: `${player.owner}:${name}` });
+  else {
+    const claimed = await claim(store, player.owner, name);
+    if (!claimed.ok) return claimed;
+  }
   if (moving) {
     const scores = balanceStore(store);
     await Promise.all([moveResults(scores, dayOf(Date.now()), player.name, name), moveStreak(scores, player.name, name), moveCustom(scores, player.name, name)]);
@@ -154,10 +168,11 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
   const api = gameApi({
     store,
     site: 'web',
+    // A name counts as the viewer's only with its key, so nobody sees another player's streak
+    // or rows marked as theirs by sending that name.
     viewer: async (c) => {
-      const checked = cleanName(header(c, 'x-player-name'));
-      if (!checked.ok) return null;
-      return (await storedName(store, checked.name))?.name ?? null;
+      const player = await checkPlayer(store, c);
+      return player.ok && player.held ? player.name : null;
     },
     saver: (c) => saver(store, count, limits, c),
     // Only a name this browser's key already holds: asking about your levels claims nothing.

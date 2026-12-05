@@ -3,7 +3,9 @@ import { meta, partsOf, type Body, type Vec } from './core';
 import type { Bed } from './fixtures';
 import { INK } from './ink-art';
 import type { TruckPaint } from './garage';
-import { drawBalloon, drawBirds, drawField, drawMeadow, drawRoadside, type Scenery } from './scenery';
+import { drawBalloon, drawBirds, drawFence, drawField, drawMeadow, drawRoadside, drawTreeLine, type Scenery } from './scenery';
+import type { Biome } from './biomes';
+import type { Frame } from './art/world-frames';
 
 const poly = (
   P: Painter,
@@ -321,14 +323,16 @@ export function illustratedTruckSurface(P: Painter, b: Body, f: number): void {
 
 type View = { x0: number; y0: number; x1: number; y1: number };
 
-/** The scene's day, from DESIGN.md and the home screen, so the game and its front door match. */
-const SKY_TOP = '#56b4ec';
-const SKY_LOW = '#bfe7f3';
+/** The road is the same in every country; the sky, the hills and the field are the country's own. */
 const ROAD = '#5b5563';
 const ROAD_LINE = '#e9dfc4';
-const GRASS = '#79b55a';
-const GRASS_LOW = '#6aa64d';
-const GRASS_DEEP = '#57913f';
+const CLOUDS: readonly Frame[] = ['cloud_a', 'cloud_b', 'cloud_c', 'cloud_d', 'cloud_e'];
+/** Each ridge: how fast it passes, its height and its swell as shares of the picture, and its wavelength. */
+const RIDGES = [
+  [0.045, 0.55, 0.1, 650],
+  [0.095, 0.65, 0.11, 470],
+  [0.18, 0.76, 0.075, 390],
+] as const;
 
 export function illustratedSky(
   P: Painter,
@@ -342,10 +346,11 @@ export function illustratedSky(
 ): void {
   const { x0, y0, x1, y1 } = view,
     vw = x1 - x0;
-  // The home screen's day: deep sky at the top of the picture, paling to the horizon.
+  const biome = scenery.biome;
+  // The day: deep sky at the top of the picture, paling to the horizon.
   const horizon = Math.max(y0 + 1, H * 0.62);
-  P.gradient(x0, y0, vw, horizon - y0, SKY_TOP, SKY_LOW);
-  if (y1 > horizon) P.rect(x0, horizon, vw, y1 - horizon, SKY_LOW);
+  P.gradient(x0, y0, vw, horizon - y0, biome.sky[0], biome.sky[1]);
+  if (y1 > horizon) P.rect(x0, horizon, vw, y1 - horizon, biome.sky[1]);
   // The sun is the home screen's sticker: an ink-ringed disc with a pale halo that slowly
   // breathes.
   P.circle(W * 0.82, 91, 48 + Math.sin(clock / 1900) * 2.5, 'rgba(255,255,255,0.35)');
@@ -358,42 +363,7 @@ export function illustratedSky(
       const x = x0 + ((((i * 313 + row * 157 - (travel * 0.035 + clock * 0.006) * (1 - row * 0.2)) % span) + span) % span) - 120,
         y = 62 - row * 125 + (row ? (i % 2) * 34 : (i % 3) * 43),
         s = row ? 0.68 + (i % 2) * 0.16 : 0.8 + (i % 2) * 0.27;
-      P.save();
-      P.translate(x, y);
-      P.scale(s);
-      poly(
-        P,
-        [
-          [-45, 12],
-          [-51, 6],
-          [-48, -4],
-          [-39, -9],
-          [-27, -6],
-          [-26, -20],
-          [-15, -29],
-          [-2, -27],
-          [6, -17],
-          [17, -21],
-          [31, -19],
-          [38, -7],
-          [50, -4],
-          [54, 6],
-          [47, 12],
-        ],
-        '#ffffff',
-        '#9fd2ee',
-        1.4
-      );
-      P.polyline(
-        [
-          { x: -36, y: 8 },
-          { x: 0, y: 9 },
-          { x: 32, y: 8 },
-        ],
-        1,
-        '#dcf0fa'
-      );
-      P.restore();
+      P.image(CLOUDS[(i + row * 2) % CLOUDS.length] ?? 'cloud_a', x, y + 24 * s, s * 0.86, { flip: (i + row) % 3 === 0 });
     }
   }
   // The balloon hangs in the sky across from the sun, swaying a little, and now and then a
@@ -412,15 +382,30 @@ export function illustratedSky(
     Math.max(y0 + 30, H * 0.07),
     clock
   );
-  for (const [depth, fill, base, amp, period] of [
-    [0.045, '#a9d8c9', 0.55, 0.1, 650],
-    [0.095, '#93cdb2', 0.65, 0.11, 470],
-    [0.18, '#7fbf9c', 0.76, 0.075, 390],
-  ] as const) {
+  RIDGES.forEach(([depth, base, amp, period], r) => {
     const ridge = (x: number) => {
       const u = x + travel * depth;
       return H * (base - Math.sin((u / period) * Math.PI) * amp - Math.sin(u / 117) * amp * 0.14);
     };
+    // Trees stand along the two nearer ridges as plain shapes a shade darker than the ridge,
+    // behind its crest, so the hills read as wooded and far away.
+    const shade = biome.ridgeTreeFill[r - 1];
+    if (shade) {
+      const cell = 44 + r * 14;
+      const size = ((0.2 + r * 0.09) * H) / 680;
+      for (let c = Math.floor((x0 - 60 + travel * depth) / cell); c * cell - travel * depth < x1 + 60; c++) {
+        const mix = Math.imul(c + r * 977 + seed * 31, 2654435761) >>> 0;
+        if (mix % 7 < 2) continue;
+        const x = c * cell + ((mix >>> 4) % cell) * 0.7 - travel * depth;
+        P.image(
+          biome.ridgeTrees[(mix >>> 12) % biome.ridgeTrees.length] ?? 'tree',
+          x,
+          ridge(x) + 4,
+          size * (0.7 + ((mix >>> 16) % 60) / 100),
+          { fill: shade, flip: (mix & 1) === 0 }
+        );
+      }
+    }
     const pts: Vec[] = [];
     for (let x = x0 - 35; x <= x1 + 35; x += 24) pts.push({ x, y: ridge(x) });
     const first = pts[0],
@@ -428,30 +413,17 @@ export function illustratedSky(
     if (first && last)
       P.poly(
         [...pts, { x: last.x, y: y1 + 10 }, { x: first.x, y: y1 + 10 }],
-        fill,
-        '#5f9f82',
+        biome.ridges[r] ?? biome.ridges[2],
+        biome.ridgeEdge,
         0.8
       );
-  }
+  });
   // A meadow behind the road, the trees and buildings on it, and a loose fence in front of
   // them, all at the truck's scale and standing where the road is on screen.
+  drawTreeLine(P, x0, x1, scenery, travel, clock, seed);
   drawMeadow(P, x0, x1, y1, scenery, travel);
   drawRoadside(P, x0, x1, scenery, travel, clock, seed);
-  const u = scenery.scale * scenery.zoom;
-  const k = Math.max(0.5, Math.min(1.5, u / 1.41));
-  const rail = 121 * k;
-  const rails = Math.ceil((vw + 300) / rail);
-  for (let i = 0; i < rails; i++) {
-    const x =
-        x0 +
-        ((((i * rail - travel * 0.4) % (rails * rail)) + rails * rail) % (rails * rail)) -
-        140 * k,
-      y = scenery.base - 37 * u + Math.sin(i * 1.3) * 8 * k;
-    P.line(x, y - 20 * k, x + 118 * k, y - 18 * k, '#d9a86c', 3 * k);
-    P.line(x, y - 9 * k, x + 118 * k, y - 7 * k, '#d9a86c', 3 * k);
-    P.line(x, y, x - 2 * k, y - 38 * k, '#a8774c', 5 * k);
-    P.line(x - k, y - 35 * k, x + k, y - 16 * k, '#f0cf9a', k);
-  }
+  drawFence(P, x0, x1, scenery, travel, seed);
 }
 
 export function illustratedGround(
@@ -461,13 +433,17 @@ export function illustratedGround(
   zoom: number,
   travel: number,
   /** The road's height under the truck and the size of a bed unit, for the things in the field. */
-  near?: { base: number; unit: number }
+  near: { base: number; unit: number },
+  biome: Biome,
+  /** The wall clock the field's animals move on, 0 to keep them still. */
+  clock: number
 ): void {
   const first = top[0],
     last = top.at(-1);
   if (!first || !last) return;
-  // The home screen's road: asphalt under an ink edge, a dashed centre line, then grass down to
-  // the bottom of the view. The wheels sit on the ink edge, where the old road edge was.
+  // The home screen's road: asphalt under an ink edge, a dashed centre line, then the field down
+  // to the bottom of the view. The wheels sit on the ink edge, where the old road edge was.
+  const [GRASS, GRASS_LOW, GRASS_DEEP] = biome.field;
   const road = 22 * zoom;
   const kerb = top.map((p) => ({ x: p.x, y: p.y + road }));
   P.strip(kerb, top.map((p) => ({ x: p.x, y: bottom + 10 })), GRASS);
@@ -497,21 +473,25 @@ export function illustratedGround(
         Math.max(0, Math.round(((x - first.x) / span) * (top.length - 1)))
       )
     ];
-  // Dashes run with the road, so they read as speed.
+  // Dashes run with the road, so they read as speed. They wrap round a whole number of gaps, so
+  // two never meet where the row starts again.
   const dash = 34 * zoom;
   const gap = 72 * zoom;
-  for (let i = 0; i < Math.ceil(span / gap) + 1; i++) {
-    const x = first.x + ((((i * gap - travel * zoom) % span) + span) % span);
+  const dashes = Math.ceil(span / gap) + 1;
+  const ring = dashes * gap;
+  for (let i = 0; i < dashes; i++) {
+    const x = first.x + ((((i * gap - travel * zoom) % ring) + ring) % ring);
     const a = at(x),
       b = at(x + dash);
     if (!a || !b || x + dash > last.x) continue;
     P.line(x, a.y + road * 0.55, x + dash, b.y + road * 0.55, ROAD_LINE, 3.4 * zoom);
   }
-  // Grass tufts and a few flowers, passing at the road's speed.
-  for (let i = 0; i < Math.ceil(span / 57); i++) {
-    const x = first.x + ((((i * 59 - travel * zoom) % span) + span) % span);
+  // Grass tufts and a few flowers, passing at the road's speed, on a ring of whole steps too.
+  const tufts = Math.ceil(span / 59) + 1;
+  for (let i = 0; i < tufts; i++) {
+    const x = first.x + ((((i * 59 - travel * zoom) % (tufts * 59)) + tufts * 59) % (tufts * 59));
     const p = at(x);
-    if (!p) continue;
+    if (!p || x > last.x) continue;
     const y = p.y + road + 12 * zoom + (i % 3) * 18 * zoom;
     P.polyline(
       [
@@ -522,14 +502,13 @@ export function illustratedGround(
         { x: x + 4 * zoom, y: y - 1 * zoom },
       ],
       1.4 * zoom,
-      '#4f8f3c'
+      biome.tuft
     );
-    if (i % 5 === 2) {
+    if (biome.flowers && i % 5 === 2) {
       P.circle(x + 16 * zoom, y + 9 * zoom, 2.6 * zoom, i % 10 === 2 ? '#fff4df' : '#ffcb47', INK, 0.8 * zoom);
     }
   }
-  if (near)
-    drawField(P, first.x, last.x, near.base + road, (x) => (at(x)?.y ?? near.base) + road, travel * zoom, near.unit);
+  drawField(P, first.x, last.x, near.base + road, bottom, (x) => (at(x)?.y ?? near.base) + road, travel * zoom, near.unit, biome, clock);
 }
 
 export function illustratedDepot(

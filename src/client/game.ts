@@ -36,6 +36,9 @@ const game = new Phaser.Game({
     default: 'matter',
     matter: { autoUpdate: false, enableSleeping: false, debug: false },
   },
+  // The art sheet is drawn far smaller than it is on a phone and on the far hills: smaller
+  // copies of it, made once when it loads, keep its thin ink edges from flickering as they pass.
+  render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
   // The sounds are synthesized in sound.ts. Phaser's own sound manager would open a second
   // audio context as the page loads, before any tap, and never use it.
   audio: { noAudio: true },

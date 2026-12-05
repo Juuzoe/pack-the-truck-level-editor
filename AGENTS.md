@@ -15,6 +15,7 @@ This is a Devvit Web game that runs inside a Reddit post. See README.md for the 
 - Check JSON from the network with the guards in `src/shared/api.ts`. Don't cast.
 - Prefer type aliases over interfaces and named exports over default exports.
 - The physics tuning comes from the original prototype. Change it on purpose, not as a side effect of a refactor.
+- World art comes from the sheet in `src/client/truck/art`, built by `tools/build-art.py` from CC0 packs. Add pictures there, and only ones under CC0. The truck, the cargo and the animals stay drawn by code, as their shapes are the physics shapes.
 
 ## Interface
 

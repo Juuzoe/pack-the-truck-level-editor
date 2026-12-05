@@ -262,7 +262,12 @@ function show(s: Step, at: Element | VirtualElement, v: CoachView): void {
       // Back next to the stage, in case the last tip sat in a card.
       if (b.root.classList.contains('inside')) byId('stage')?.after(b.root);
       b.root.classList.remove('inside');
-      const place = () => void position(b, at, s.side);
+      // A button the tip points at can be built again (after Undo, say): the tip then finds the
+      // new one rather than jumping to the corner of the page.
+      const place = () => {
+        if (at instanceof Element && !at.isConnected) schedule();
+        else void position(b, at, s.side);
+      };
       // The outline in the truck moves with the camera, so it is followed every frame.
       stopFollowing = autoUpdate(at, b.root, place, { animationFrame: at === outline });
     }

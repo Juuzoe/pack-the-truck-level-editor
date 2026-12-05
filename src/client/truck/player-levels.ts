@@ -52,6 +52,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
   let mine: { levels: CustomSummary[]; site: 'web' | undefined } | null = null;
   let others: { levels: CustomSummary[]; site: 'web' | undefined } | null = null;
   let othersStatus = 'Loading the levels from players…';
+  /** Counts the times the lists were asked for, so only the latest answer is shown. */
+  let listsAsked = 0;
   /** A copy with no server has no other players, so it has no list of their levels either. */
   let noServer = false;
   let syncNote = '';
@@ -393,6 +395,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
             if (others) others = { ...others, levels: others.levels.filter(left) };
             say(`${level.title} was deleted.`);
             render('build');
+            // A list still on its way was read before the delete: ask again.
+            loadLists();
             return;
           }
           say(outcome.ok ? '' : outcome.message);
@@ -476,13 +480,15 @@ export function showPlayerLevels(tab: PlayerTab): void {
 
   /** Reads the player's published levels and everyone's, again after one is published. */
   function loadLists(): void {
+    // An answer to an earlier ask would bring back a list from before a publish or a delete.
+    const ask = ++listsAsked;
     void fetchMyLevels().then((outcome) => {
-      if (!tab.stillHere() || !outcome.ok) return;
+      if (!tab.stillHere() || ask !== listsAsked || !outcome.ok) return;
       mine = outcome.value;
       render();
     });
     void fetchCustomList().then((outcome) => {
-      if (!tab.stillHere()) return;
+      if (!tab.stillHere() || ask !== listsAsked) return;
       if (outcome.ok) others = outcome.value;
       else if (outcome.kind === 'unavailable') noServer = true;
       else othersStatus = outcome.message;

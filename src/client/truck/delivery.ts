@@ -6,6 +6,7 @@ import { createRotationRing } from './rotation-ring';
 import { animalOutcome, animalPoster } from './animal-posters';
 import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
 import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
+import { biomeFor } from './biomes';
 import {
   illustratedTruck,
   illustratedTruckSurface,
@@ -60,7 +61,7 @@ import {
 } from './animals';
 import { LEVEL_NAME_MAX, balanceHints, balancedSettings, cleanLevelName, customTitle, provesLevel, unnamed, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, notPublished, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
-import { currentCustom, markPublished, nameDraft } from './custom-play';
+import { currentCustom, markPublished, nameDraft, publishedAs } from './custom-play';
 import { saveProof } from './drafts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 import { currentOutfit, currentPaint, openGarage, recordGarageRun, rerollAnimalLooks } from './garage';
@@ -205,6 +206,8 @@ export type Delivery = {
   /** Lets go of the speed control, as when the window loses focus. */
   releaseThrottle: () => void;
   showLeaderboard: () => void;
+  /** Stops a drive for a dialog that covers the truck, as the leaderboard does. */
+  pause: () => void;
   /** The load in the truck while the player is packing, or null in any other phase. */
   packing: () => Placement[] | null;
   /** Stops late network replies from touching the page after a restart. */
@@ -403,6 +406,8 @@ export function createDelivery(
 ): Delivery {
   const { world, W, H, visible: view, state: st, level } = env;
   const job = jobAt(level);
+  /** The country this delivery drives through: only its look. */
+  const biome = biomeFor(level, job.heat);
   // Each new attempt dresses the animals afresh; a resize mid-packing keeps their looks.
   if (!quiet) rerollAnimalLooks();
   const physics = physicsSettings();
@@ -498,6 +503,8 @@ export function createDelivery(
   let playerRun: { run: CustomRun; proven: boolean } | null = null;
   /** The player level's id on the server: null for a draft, until it is published from the result card. */
   let customId = custom?.id ?? null;
+  /** The id, also when an earlier run of this draft published it after this run began. */
+  const publishedId = (): string | null => customId ?? publishedAs(custom?.draft ?? null);
   /** Set once the team's tool has put this draft in the New tab (see publish). */
   let inNewTab = false;
   /** On a delivery with more cargo than fits, any load can set off; what stays behind scores nothing. */
@@ -733,7 +740,7 @@ export function createDelivery(
     myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames, grip: replayGrip() };
     const now = performance.now();
     const dance = items.some(b => meta(b).animal) && !reducedMotion() ? DANCE_MS : 0;
-    items.filter(b => meta(b).animal).forEach((b, i) => { meta(b).dancing = now + i * 140; });
+    if (dance) items.filter(b => meta(b).animal).forEach((b, i) => { meta(b).dancing = now + i * 140; });
     const beats = countBeats(items);
     scoring = {
       items: beats.map((beat) => beat.body),
@@ -1177,8 +1184,9 @@ export function createDelivery(
     // The last recorded frame can stop just short of the line: the ride is over, so say so.
     if (!clip) hud.status('Replay', 'Route 100%', ...missionChip);
     const now = performance.now();
-    // A crash replay stops in the middle of the road, where nobody dances.
-    const dancers = clip ? [] : ghosts.filter((g) => meta(g).animal && !meta(g).dead && !meta(g).lost);
+    // A crash replay stops in the middle of the road, where nobody dances; nor does anyone with
+    // reduced motion on.
+    const dancers = clip || reducedMotion() ? [] : ghosts.filter((g) => meta(g).animal && !meta(g).dead && !meta(g).lost);
     dancers.forEach((g, i) => (meta(g).dancing = now + i * 140));
     const who = clip ? 'The crash replay' : watch?.who ? `${watch.who}'s ride` : 'Your ride';
     hud.say(`${who} is over.`);
@@ -1188,7 +1196,8 @@ export function createDelivery(
         hud.showMessageCard(`${who} is over`, clip ? 'Watch it again, or go back to packing and try to keep the load on board this time.' : 'Watch it again, or go back to packing your own truck.', [
           { key: 'again', label: 'Watch again', primary: true, onClick: () => env.restart(level, undefined, watch) },
           { key: 'back', label: 'Back to packing', onClick: () => env.restart(level, watch.back) },
-          { key: 'board', label: 'Leaderboard', onClick: showBoard },
+          // A player level has no leaderboard dialog.
+          ...(custom ? [] : [{ key: 'board', label: 'Leaderboard', onClick: showBoard }]),
         ]);
       },
       dancers.length ? DANCE_MS : 0
@@ -1312,6 +1321,7 @@ export function createDelivery(
     const busy = history.busy || autoPacking;
     const selected = !!ed.selected;
     const rotatable = selected && !meta(ed.selected!).animal;
+    const had = document.activeElement;
     for (const [key, disabled] of [
       ['undo', busy || !history.canUndo], ['redo', busy || !history.canRedo],
       ['remove', !selected || autoPacking], ['snap', !rotatable || busy],
@@ -1319,6 +1329,12 @@ export function createDelivery(
     ] as const) {
       const button = controls.get(key);
       if (button) button.disabled = disabled;
+    }
+    // A button that turns off while it has the focus, such as Undo with nothing left to undo,
+    // would drop the keyboard to the page. The focus moves to its partner, or to the truck.
+    if (had instanceof HTMLButtonElement && had.disabled && had.dataset.key && controls.get(had.dataset.key) === had) {
+      const partner = controls.get(had.dataset.key === 'undo' ? 'redo' : had.dataset.key === 'redo' ? 'undo' : '');
+      (partner && !partner.disabled ? partner : document.querySelector<HTMLElement>('#game-container canvas'))?.focus({ preventScroll: true });
     }
   }
 
@@ -1841,6 +1857,8 @@ export function createDelivery(
     for (const d of passengers) {
       if (d.shape === 'bomb') continue;
       const bodies = ed.bodies.filter((b) => meta(b).kind === d.id);
+      // Left at the warehouse, it never rode.
+      if (!bodies.length) continue;
       const trips = bodies.map(tripOf);
       const ticks = Math.max(1, trips.reduce((n, t) => n + t.ticks, 0));
       const scared = trips.reduce((n, t) => n + t.scared, 0) / ticks;
@@ -1906,10 +1924,9 @@ export function createDelivery(
     hud.setControls([]);
     record();
     myReplay = { v: 1, level, step: REPLAY_STEP, pieces: recordIds, frames, grip: replayGrip() };
-    // Every animal that made it dances, one after another.
+    // Every animal that made it dances, one after another, unless motion is reduced.
     const now = performance.now();
-    const dancers = arrived.filter((b) => meta(b).animal);
-    dancers.forEach((b, i) => (meta(b).dancing = now + i * 140));
+    if (!reducedMotion()) arrived.filter((b) => meta(b).animal).forEach((b, i) => (meta(b).dancing = now + i * 140));
     const pieces = arrived.filter(required);
     const crate = arrived.find((b) => !required(b));
     const bonus = crate ? pointsFor(crate) : 0;
@@ -2137,8 +2154,8 @@ export function createDelivery(
       return [
         { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
         ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
-        ...(!customId && !inNewTab && !naming && playerRun?.proven && !customRun ? [{ key: 'publish', label: custom.of ? 'Publish changes' : 'Publish this level', primary: true, onClick: nameAndPublish }] : []),
-        ...(!customId ? [{ key: 'edit', label: 'Edit this level', onClick: env.openEditor }] : []),
+        ...(!publishedId() && !inNewTab && !naming && playerRun?.proven && !customRun ? [{ key: 'publish', label: custom.of ? 'Publish changes' : 'Publish this level', primary: true, onClick: nameAndPublish }] : []),
+        ...(!publishedId() ? [{ key: 'edit', label: 'Edit this level', onClick: env.openEditor }] : []),
         { key: 'next', label: 'More levels', onClick: env.openLevels },
       ];
     }
@@ -2181,7 +2198,8 @@ export function createDelivery(
     hud.showStanding(null);
     const done = playerRun;
     if (!custom || !done) return;
-    if (!customId) {
+    const id = publishedId();
+    if (!id) {
       hud.updateResult({
         note: done.proven
           ? customRun
@@ -2191,7 +2209,6 @@ export function createDelivery(
       });
       return;
     }
-    const id = customId;
     const outcome = await withName(() => submitCustomRun(id, done.run));
     if (disposed) return;
     if (!outcome.ok) {
@@ -2210,7 +2227,7 @@ export function createDelivery(
    */
   let naming = false;
   function nameAndPublish(): void {
-    if (!custom || customId || !playerRun?.proven || publishing) return;
+    if (!custom || publishedId() || !playerRun?.proven || publishing) return;
     naming = true;
     hud.resultActions(resultActions());
     const made = customTitle(unnamed(custom.spec));
@@ -2234,7 +2251,7 @@ export function createDelivery(
   let publishing = false;
   async function publish(name: string): Promise<void> {
     const done = playerRun;
-    if (!custom || customId || !done?.proven || publishing) return;
+    if (!custom || publishedId() || !done?.proven || publishing) return;
     const spec = nameDraft(name) ?? custom.spec;
     const title = customTitle(spec);
     publishing = true;
@@ -2243,6 +2260,8 @@ export function createDelivery(
     const outcome = await withName(() => publishCustom(spec, done.run, custom.of ?? undefined));
     publishing = false;
     naming = false;
+    // Recorded before anything else: the player may have moved on, and the level is live anyway.
+    if (outcome.ok) markPublished(outcome.value, custom.draft);
     if (disposed) return;
     if (!outcome.ok) {
       // The team's tool: with no server to publish to, the draft goes in the New tab instead.
@@ -2254,7 +2273,6 @@ export function createDelivery(
       return;
     }
     customId = outcome.value;
-    markPublished(outcome.value);
     // Publish and Edit have done their work: the card keeps Try again and More levels.
     hud.resultActions(resultActions());
     hud.updateResult({
@@ -2277,7 +2295,7 @@ export function createDelivery(
    */
   async function submit(result: DeliveryResult): Promise<void> {
     // A draft is saved nowhere, and its card says whether this run can publish it.
-    if (custom && !customId) {
+    if (custom && !publishedId()) {
       await submitCustom();
       return;
     }
@@ -2415,14 +2433,19 @@ export function createDelivery(
    * result card. Everything under the old name moves to the new one, so they appear once.
    */
   function rename(result: DeliveryResult, saved: Saved, heading: string): void {
+    // A second Save while the first is on its way would count twice against the names limit.
+    let renaming = false;
     hud.askName('Your scores, streak and levels move to this name.', currentWebPlayer()?.name ?? '', (typed) => {
+      if (renaming) return;
       const checked = cleanName(typed);
       if (!checked.ok) {
         hud.nameNote(checked.error);
         return;
       }
+      renaming = true;
       void (async () => {
         const moved = await renamePlayer(checked.name);
+        renaming = false;
         if (disposed) return;
         if (!moved.ok) {
           // Taken, or the server didn't answer: the old name stays, and the form says why.
@@ -2479,7 +2502,19 @@ export function createDelivery(
   }
 
   /** Lets the player post their result as a comment on the game's post, after editing it. */
+  /** A comment form is open or on its way: a second press would open another. */
+  let commenting = false;
   async function comment(result: DeliveryResult): Promise<void> {
+    if (commenting) return;
+    commenting = true;
+    try {
+      await writeComment(result);
+    } finally {
+      commenting = false;
+    }
+  }
+
+  async function writeComment(result: DeliveryResult): Promise<void> {
     const fell = passengers.filter((p) => p.shape !== 'bomb' && result.losses.some((l) => l.id === p.id && l.lost > 0));
     const names = fell.map((p) => called(p));
     const story = names.length
@@ -3291,7 +3326,7 @@ export function createDelivery(
       // A crash plays in slow motion, and only its own few seconds.
       const clip = watch?.clip;
       age += clip ? CLIP_SPEED : 1;
-      zoom = lerp(1, 0.64, clamp(age / 90, 0, 1));
+      zoom = reducedMotion() ? 0.64 : lerp(1, 0.64, clamp(age / 90, 0, 1));
       if (!applyFrame() || (clip && age > clip.to)) endWatch();
       return;
     }
@@ -3367,7 +3402,8 @@ export function createDelivery(
       pose = support;
       airborne = false;
     }
-    zoom = lerp(1, 0.64, clamp(age / 90, 0, 1));
+    // The camera pulls back as the drive starts, or is there at once for reduced motion.
+    zoom = reducedMotion() ? 0.64 : lerp(1, 0.64, clamp(age / 90, 0, 1));
 
     // The bed stays fixed in the world: tilt gravity and add the truck's inertial forces.
     gravity.x = Math.sin(pose.angle);
@@ -3667,12 +3703,13 @@ export function createDelivery(
       top: frame.y0,
       room: roadsideRoom,
       ...(depot ? { depot } : {}),
+      biome,
     });
   }
 
   /** Grass with an asphalt road along its top edge. */
   function paintGround(P: Painter, top: Vec[]): void {
-    illustratedGround(P, top, view.y1, zoom, travel, { base: roadsideBase, unit: f * (st.phase === 'plan' ? 1 : zoom) });
+    illustratedGround(P, top, view.y1, zoom, travel, { base: roadsideBase, unit: f * (st.phase === 'plan' ? 1 : zoom) }, biome, reducedMotion() ? 0 : performance.now());
   }
 
   /** A road sign: a yellow plate with an ink outline on a post. */
@@ -3838,10 +3875,23 @@ export function createDelivery(
   }
 
   function paint(): void {
-    const { bg, truck, fg, truckLayer } = env;
+    const { bg, truck, fg } = env;
     bg.begin();
     truck.begin();
     fg.begin();
+    try {
+      paintFrame();
+    } finally {
+      // Each painter closes its frame even after an error part-way: nothing from the frame
+      // before stays on screen, and no transform is left saved.
+      bg.end();
+      truck.end();
+      fg.end();
+    }
+  }
+
+  function paintFrame(): void {
+    const { bg, truck, fg, truckLayer } = env;
     if (st.phase === 'plan') {
       truckLayer.setPosition(0, 0).setRotation(0).setScale(1);
       const base = road.roadPose(0).y;
@@ -3868,7 +3918,7 @@ export function createDelivery(
         zoom = lerp(0.64, Math.min(1.2, (W - 50) / (cw + 130 * f)), ease);
       // The drive opens with the truck where it was packed and moves it out to its place on
       // the road while the zoom pulls back, rather than jumping there.
-      const intro = clamp((age - (1 - drawAlpha)) / 90, 0, 1);
+      const intro = reducedMotion() ? 1 : clamp((age - (1 - drawAlpha)) / 90, 0, 1);
       // After a hard landing or a blast the picture jolts up and down for a moment, unless the
       // player asked for less motion.
       const jolt = shake > 0 && st.phase === 'run' && !reducedMotion() ? Math.sin(age * 2.4) * shake * 0.5 * f : 0;
@@ -3942,9 +3992,6 @@ export function createDelivery(
       }
       if (watching) signPlate(fg, view.x0 + (watch?.clip ? 100 : 60), view.y0 + 46, watch?.clip ? 'Crash replay' : 'Replay', C.red);
     }
-    bg.end();
-    truck.end();
-    fg.end();
   }
 
   function restore(list: Placement[]): void {
@@ -3958,6 +4005,8 @@ export function createDelivery(
   }
 
   if (watch && !replayOk) {
+    // Back to packing with the load the player had in the truck before pressing Watch.
+    if (watch.back) restore(watch.back);
     planControls();
     hud.say(
       'That ride was recorded on an older version of this delivery and cannot be played.'
@@ -4054,6 +4103,9 @@ export function createDelivery(
     },
     releaseThrottle,
     showLeaderboard: showBoard,
+    pause: () => {
+      if (st.phase === 'run' && st.sim) togglePause();
+    },
     packing: () => (st.phase === 'plan' && !watching ? save() : null),
     dispose: () => {
       disposed = true;

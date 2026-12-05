@@ -215,7 +215,13 @@ export class Editor {
 
   down(p: Vec): void {
     if (!this.o.isPlanning() || this.rotating) return;
-    if (this.held && this.followPointer) {
+    if (this.held) {
+      // A piece picked up from the keyboard can be taken on with the mouse. Any other click puts
+      // the piece in hand down first, as after R, so it is never left hanging as a ghost.
+      if (!this.followPointer && bodyAt(p, [this.held])) {
+        meta(this.held).offset = M.Vector.sub(this.held.position, p);
+        return;
+      }
       this.release();
       return;
     }

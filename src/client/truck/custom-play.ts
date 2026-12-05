@@ -53,15 +53,21 @@ export function nameDraft(name: string): CustomSpec | null {
   return spec;
 }
 
+/** Drafts published from this page, with the level each one became. */
+const published = new Map<string, string>();
+
 /**
  * The draft just published: later runs of it go on its board. The draft has become the
- * published level, so it leaves the drafts.
+ * published level, so it leaves the drafts. It counts even when the player left the result
+ * card before the answer came, so the same draft can't be published twice.
  */
-export function markPublished(id: string): void {
-  if (!playing) return;
-  if (playing.draft) {
-    deleteDraft(playing.draft);
-    void syncDrafts();
-  }
-  playing = { ...playing, id, draft: null, of: null };
+export function markPublished(id: string, draft: string | null): void {
+  if (!draft) return;
+  published.set(draft, id);
+  deleteDraft(draft);
+  void syncDrafts();
+  if (playing?.draft === draft) playing = { ...playing, id, draft: null, of: null };
 }
+
+/** The level a draft became, if it was published from this page. */
+export const publishedAs = (draft: string | null): string | null => (draft ? (published.get(draft) ?? null) : null);

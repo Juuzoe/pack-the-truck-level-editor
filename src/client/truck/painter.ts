@@ -1,5 +1,60 @@
-import type * as Phaser from 'phaser';
+import * as Phaser from 'phaser';
 import { C, type Vec } from './core';
+import { FRAMES, type Frame } from './art/world-frames';
+
+/** The texture the world's pictures are cut from. */
+const WORLD_ART = 'world';
+const sheetUrl = new URL('./art/world.png', import.meta.url).href;
+/** Set once the sheet has loaded and been cut into its pictures. */
+let artReady = false;
+/** The sheet is on its way. */
+let artAsked = false;
+
+/**
+ * Loads the art sheet and cuts it into its pictures. The game doesn't wait for it: the scene
+ * is drawn without its pictures until they are there, and for good if the sheet never comes.
+ * It loads outside the scene's own loader, which a restart (the next level, say) would reset
+ * while the sheet was still coming, so it is asked for once. A failed load is tried again by
+ * the next delivery.
+ */
+export function loadWorldArt(scene: Phaser.Scene): void {
+  // The game's texture manager, which outlives the scene.
+  const textures = scene.textures;
+  const cut = () => {
+    const sheet = textures.get(WORLD_ART);
+    for (const [name, [x, y, w, h]] of Object.entries(FRAMES)) if (!sheet.has(name)) sheet.add(name, 0, x, y, w, h);
+    artReady = true;
+  };
+  if (artReady) return;
+  if (textures.exists(WORLD_ART)) {
+    cut();
+    return;
+  }
+  if (artAsked) return;
+  artAsked = true;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    if (!textures.exists(WORLD_ART)) textures.addImage(WORLD_ART, img);
+    cut();
+  };
+  img.onerror = () => {
+    artAsked = false;
+  };
+  img.src = sheetUrl;
+}
+
+/** How a picture from the sheet is put down. */
+export type Look = {
+  /** Mirrored left to right. */
+  flip?: boolean;
+  /** Painted as its plain shape in this colour, for things far away. */
+  fill?: string;
+  /** Turned by this angle about the point it stands on. */
+  turn?: number;
+  /** Placed by its middle rather than by its foot. */
+  centred?: boolean;
+};
 
 export const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, "Varela Round", "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif';
 export type Align = 'left' | 'center' | 'right';
@@ -80,32 +135,89 @@ const STRAIGHT_ENOUGH = Math.cos((15 * Math.PI) / 180);
 
 type TextSlot = { t: Phaser.GameObjects.Text; s: string; size: number; color: string; outline: string };
 
+/** A step of the transform in force: a save, a move, a turn or a change of scale. */
+type Step = readonly [kind: 'save' | 'move' | 'turn' | 'scale', a: number, b: number];
+
+/** Texts sit above every mark and picture of their painter. */
+const TEXT_ORDER = 1e6;
+
 /**
- * Immediate-mode drawing on a Phaser Graphics object, with the same small API the
- * prototype used on its 2D canvas. Call `begin()` each frame, draw, then `end()`.
- * Text uses a pool of Phaser Text objects positioned through the current transform.
+ * Immediate-mode drawing on Phaser Graphics, with the same small API the prototype used on
+ * its 2D canvas. Call `begin()` each frame, draw, then `end()`. Text uses a pool of Phaser
+ * Text objects positioned through the current transform, and `image()` puts down pictures
+ * from the art sheet the same way. Marks and pictures keep the order they were drawn in: a
+ * mark made after a picture goes on a new sheet of Graphics above it.
  */
 export class Painter {
-  readonly g: Phaser.GameObjects.Graphics;
   alpha = 1;
   private readonly slots: TextSlot[] = [];
   private used = 0;
   private m: Mat = ID;
   private stack: Mat[] = [];
+  /** Everything this painter draws, in its own order, whatever else shares its layer. */
+  private readonly root: Phaser.GameObjects.Container;
+  private readonly sheets: Phaser.GameObjects.Graphics[] = [];
+  private sheet = 0;
+  private cur: Phaser.GameObjects.Graphics;
+  /** A picture was put down since the last mark, so the next mark needs a sheet above it. */
+  private covered = false;
+  private readonly pictures: Phaser.GameObjects.Image[] = [];
+  private shown = 0;
+  /** The transform as the steps that made it, to bring a new sheet to the same place. */
+  private steps: Step[] = [];
+  /** This frame's sheets and pictures, bottom to top, and last frame's. */
+  private order: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image)[] = [];
+  private ordered: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly holder: Phaser.GameObjects.Container | null,
-    private readonly depth: number,
+    holder: Phaser.GameObjects.Container | null,
+    depth: number,
     private readonly resolution: number
   ) {
-    this.g = scene.add.graphics();
-    if (holder) holder.add(this.g);
-    else this.g.setDepth(depth);
+    this.root = scene.add.container(0, 0);
+    if (holder) holder.add(this.root);
+    else this.root.setDepth(depth);
+    this.cur = this.addSheet();
+  }
+
+  private addSheet(): Phaser.GameObjects.Graphics {
+    const g = this.scene.add.graphics();
+    this.root.add(g);
+    this.sheets.push(g);
+    return g;
+  }
+
+  /** The Graphics the next mark goes on. */
+  private get g(): Phaser.GameObjects.Graphics {
+    if (!this.covered) return this.cur;
+    this.covered = false;
+    this.sheet++;
+    const g = this.sheets[this.sheet] ?? this.addSheet();
+    // Phaser keeps one stack of saved transforms for every Graphics: the sheet left behind
+    // must not leave its saves on it.
+    for (const [kind] of this.steps) if (kind === 'save') this.cur.restore();
+    for (const [kind, a, b] of this.steps) {
+      if (kind === 'save') g.save();
+      else if (kind === 'move') g.translateCanvas(a, b);
+      else if (kind === 'turn') g.rotateCanvas(a);
+      else g.scaleCanvas(a, b);
+    }
+    this.cur = g;
+    this.order.push(g);
+    return g;
   }
 
   begin(): void {
-    this.g.clear();
+    for (let i = 0; i <= this.sheet; i++) this.sheets[i]?.clear();
+    this.sheet = 0;
+    this.cur = this.sheets[0] ?? this.addSheet();
+    this.covered = false;
+    this.shown = 0;
+    this.steps = [];
+    [this.order, this.ordered] = [this.ordered, this.order];
+    this.order.length = 0;
+    this.order.push(this.cur);
     this.used = 0;
     this.m = ID;
     this.stack = [];
@@ -113,34 +225,82 @@ export class Painter {
   }
 
   end(): void {
+    // A frame cut short by an error can leave saves open on Phaser's one shared stack.
+    while (this.stack.length) this.restore();
     for (let i = this.used; i < this.slots.length; i++) this.slots[i]?.t.setVisible(false);
+    for (let i = this.shown; i < this.pictures.length; i++) this.pictures[i]?.setVisible(false);
+    // The container draws its list in order. It is sorted only when this frame's order differs
+    // from the last one's, which on the road is when something comes into view or leaves it.
+    const { order, ordered } = this;
+    if (order.length === ordered.length && order.every((o, i) => o === ordered[i])) return;
+    order.forEach((o, i) => o.setDepth(i));
+    this.root.sort('depth');
   }
 
+  // A move, a turn or a save never calls for a new sheet by itself: it goes on the sheet in
+  // use, and into the steps a later sheet starts from.
   save(): void {
-    this.g.save();
+    this.cur.save();
     this.stack.push(this.m);
+    this.steps.push(['save', 0, 0]);
   }
 
   restore(): void {
-    this.g.restore();
+    // One restore too many would make Phaser's renderer read an empty stack and stop the game.
+    if (!this.stack.length) return;
+    this.cur.restore();
     this.m = this.stack.pop() ?? ID;
+    const from = this.steps.findLastIndex(([kind]) => kind === 'save');
+    if (from >= 0) this.steps.length = from;
   }
 
   translate(x: number, y: number): void {
-    this.g.translateCanvas(x, y);
+    this.cur.translateCanvas(x, y);
+    this.steps.push(['move', x, y]);
     this.m = mul(this.m, [1, 0, 0, 1, x, y]);
   }
 
   rotate(a: number): void {
-    this.g.rotateCanvas(a);
+    this.cur.rotateCanvas(a);
+    this.steps.push(['turn', a, 0]);
     const c = Math.cos(a);
     const s = Math.sin(a);
     this.m = mul(this.m, [c, s, -s, c, 0, 0]);
   }
 
   scale(sx: number, sy = sx): void {
-    this.g.scaleCanvas(sx, sy);
+    this.cur.scaleCanvas(sx, sy);
+    this.steps.push(['scale', sx, sy]);
     this.m = mul(this.m, [sx, 0, 0, sy, 0, 0]);
+  }
+
+  /**
+   * A picture from the art sheet, standing on (x, y). At `size` 1 it is as large as it was
+   * drawn for, in the units of the road. Nothing is drawn until the sheet has loaded.
+   */
+  image(name: Frame, x: number, y: number, size = 1, look?: Look): void {
+    if (!artReady) return;
+    const [, , , h, unit, foot] = FRAMES[name];
+    let img = this.pictures[this.shown];
+    if (!img) {
+      img = this.scene.add.image(0, 0, WORLD_ART, name);
+      this.root.add(img);
+      this.pictures.push(img);
+    } else if (img.frame.name !== name) img.setFrame(name);
+    this.shown++;
+    const m = this.m;
+    const k = unit * size;
+    img
+      .setOrigin(0.5, look?.centred ? 0.5 : 1 - foot / h)
+      .setPosition(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+      .setRotation(Math.atan2(m[1], m[0]) + (look?.turn ?? 0))
+      .setScale(Math.hypot(m[0], m[1]) * k * (look?.flip ? -1 : 1), Math.hypot(m[2], m[3]) * k)
+      .setAlpha(this.alpha)
+      .setVisible(true);
+    if (look?.fill) img.setTint(rgba(look.fill).c).setTintMode(Phaser.TintModes.FILL);
+    else img.setTint(0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
+    this.order.push(img);
+    this.covered = true;
   }
 
   private fill(col: string): void {
@@ -361,8 +521,7 @@ export class Painter {
         color: col,
         resolution: this.resolution,
       });
-      if (this.holder) this.holder.add(t);
-      else t.setDepth(this.depth + 1);
+      this.root.add(t.setDepth(TEXT_ORDER));
       slot = { t, s: '', size, color: col, outline: '' };
       this.slots.push(slot);
     }
