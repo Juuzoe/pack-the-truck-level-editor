@@ -2204,7 +2204,7 @@ export function createDelivery(
         note: done.proven
           ? customRun
             ? 'Your Level tools settings change how the pieces behave, so this run can’t publish your level. In Level tools, choose Reset all and then Apply settings, and drive it again. To change pieces on this level only, use Balance in the level editor.'
-            : 'This run shows your level can be done, so you can publish it here or from your drafts.'
+            : 'This run shows your level can be done, so you can publish it here or later from the Drafts tab of Levels.'
           : 'To publish your level, finish it with two stars and its mission complete.',
       });
       return;

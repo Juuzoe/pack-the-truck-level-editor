@@ -17,6 +17,9 @@ import {
 } from './core';
 import type { Painter } from './painter';
 
+/** Eight ways out from a shape, for an edge drawn as ink behind it. */
+const RING: readonly [number, number][] = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
+
 type ElephantPose = {
   reach: number;
   walk: number;
@@ -625,6 +628,15 @@ export function drawAnimal(P: Painter, b: Body): void {
       edge,
       width
     );
+  /**
+   * A cut with its edge drawn as ink behind the fill, `edge` drawing units wide. A stroke is
+   * never thinner than about 3 pixels on screen, so on an animal drawn small and scaled up, the
+   * cat, it came out the thickest edge of all. This one scales with the drawing.
+   */
+  const inked = (pts: [number, number][], fill: string, edge: number) => {
+    for (const [dx, dy] of RING) cut(pts.map(([x, y]) => [x + dx * edge, y + dy * edge]), INK, null);
+    cut(pts, fill, null);
+  };
   const cream = '#f4e4c9',
     pink = '#df9c86',
     ochre = '#dfa956';
@@ -1135,7 +1147,7 @@ export function drawAnimal(P: Painter, b: Body): void {
         6 + arch * 3,
         '#d99f63'
       );
-      cut(
+      inked(
         [
           [-24, 18],
           [-28, 6],
@@ -1156,10 +1168,7 @@ export function drawAnimal(P: Painter, b: Body): void {
           [-24, 28],
         ],
         '#e1ae72',
-        // The cat is drawn small and scaled up, so the usual edge came out the thickest of all
-        // the animals. This one is as thick on screen as the penguin's.
-        INK,
-        1.5
+        1.6
       );
       cut(
         [
