@@ -495,7 +495,8 @@ button.stat.mission:active {
 /*
  * The cargo: a shelf of icon tiles with a count on each. The chosen one opens up to show its
  * name. A scroller clips what pokes out of it, so the padding leaves room for the count, a focus
- * ring and the lift, and the negative margin keeps the tiles where they were.
+ * ring and the lift, and the negative margin keeps the tiles where they were. A long list shows
+ * a thin scrollbar under the tiles, so it is plain that there is more to the right.
  */
 .inventory {
   flex: none;
@@ -504,12 +505,9 @@ button.stat.mission:active {
   overflow-x: auto;
   padding: 9px 8px 7px;
   margin: -5px -6px -3px;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) var(--panel);
   scroll-padding-inline: 12px;
-}
-
-.inventory::-webkit-scrollbar {
-  display: none;
 }
 
 .inventory[inert] {

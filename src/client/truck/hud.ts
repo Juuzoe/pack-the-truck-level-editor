@@ -492,6 +492,12 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
   });
   host.replaceChildren(...rows.map((r) => r.b));
   host.scrollLeft = 0;
+  // A mouse wheel scrolls the row sideways, since the row has nothing to scroll up and down.
+  host.onwheel = (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || host.scrollWidth <= host.clientWidth) return;
+    e.preventDefault();
+    host.scrollLeft += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 40 : e.deltaY;
+  };
   function update(): void {
     for (const { b, it, count } of rows) {
       const left = it.count();
