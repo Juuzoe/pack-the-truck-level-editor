@@ -293,6 +293,10 @@ export function setControls(controls: Control[]): Map<string, HTMLButtonElement>
   for (const b of inMenu) b.setAttribute('role', 'menuitem');
   el('menu-actions').replaceChildren(...inMenu);
   const dock = el('controls');
+  // The bar is built again after Undo, Auto-pack or Drive. The keyboard stays where it was: on
+  // the new button for the same action, or on the truck when that action is gone.
+  const was = document.activeElement;
+  const focusedKey = was instanceof HTMLElement && dock.contains(was) ? (was.dataset.key ?? '') : null;
   const grouped = controls.some((c) => c.group);
   dock.classList.toggle('packing-controls', grouped);
   if (grouped) {
@@ -313,6 +317,11 @@ export function setControls(controls: Control[]): Map<string, HTMLButtonElement>
       b.setAttribute('aria-keyshortcuts', shortcut!);
       b.title += key === 'undo' ? ' (Ctrl+Z)' : key === 'redo' ? ' (Ctrl+Shift+Z)' : ' (Delete)';
     }
+  }
+  if (focusedKey !== null && !dock.contains(document.activeElement)) {
+    const same = buttons.get(focusedKey);
+    if (same?.isConnected) same.focus({ preventScroll: true });
+    else document.querySelector<HTMLElement>('#game-container canvas')?.focus({ preventScroll: true });
   }
   return buttons;
 }
@@ -398,11 +407,17 @@ function bindMenu(): void {
     else if (refocus) open.focus({ preventScroll: true });
   };
   open.onclick = () => show(menu.hasAttribute('hidden'));
-  // Sound is a switch: the menu stays open so the player sees it change.
-  menu.addEventListener('click', (e) => {
-    const b = e.target instanceof Element ? e.target.closest('button') : null;
-    if (b && b.id !== 'sound') show(false);
-  });
+  // Sound is a switch: the menu stays open so the player sees it change. Any other pick closes
+  // the menu before the pick runs, with the focus on the menu button, so the dialog it opens
+  // gives the focus back there when it closes.
+  menu.addEventListener(
+    'click',
+    (e) => {
+      const b = e.target instanceof Element ? e.target.closest('button') : null;
+      if (b && b.id !== 'sound') show(false, true);
+    },
+    true
+  );
   document.addEventListener('pointerdown', (e) => {
     if (!menu.hidden && e.target instanceof Node && !menu.contains(e.target) && !open.contains(e.target)) show(false);
   });

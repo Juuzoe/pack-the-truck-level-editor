@@ -473,21 +473,25 @@ export function illustratedGround(
         Math.max(0, Math.round(((x - first.x) / span) * (top.length - 1)))
       )
     ];
-  // Dashes run with the road, so they read as speed.
+  // Dashes run with the road, so they read as speed. They wrap round a whole number of gaps, so
+  // two never meet where the row starts again.
   const dash = 34 * zoom;
   const gap = 72 * zoom;
-  for (let i = 0; i < Math.ceil(span / gap) + 1; i++) {
-    const x = first.x + ((((i * gap - travel * zoom) % span) + span) % span);
+  const dashes = Math.ceil(span / gap) + 1;
+  const ring = dashes * gap;
+  for (let i = 0; i < dashes; i++) {
+    const x = first.x + ((((i * gap - travel * zoom) % ring) + ring) % ring);
     const a = at(x),
       b = at(x + dash);
     if (!a || !b || x + dash > last.x) continue;
     P.line(x, a.y + road * 0.55, x + dash, b.y + road * 0.55, ROAD_LINE, 3.4 * zoom);
   }
-  // Grass tufts and a few flowers, passing at the road's speed.
-  for (let i = 0; i < Math.ceil(span / 57); i++) {
-    const x = first.x + ((((i * 59 - travel * zoom) % span) + span) % span);
+  // Grass tufts and a few flowers, passing at the road's speed, on a ring of whole steps too.
+  const tufts = Math.ceil(span / 59) + 1;
+  for (let i = 0; i < tufts; i++) {
+    const x = first.x + ((((i * 59 - travel * zoom) % (tufts * 59)) + tufts * 59) % (tufts * 59));
     const p = at(x);
-    if (!p) continue;
+    if (!p || x > last.x) continue;
     const y = p.y + road + 12 * zoom + (i % 3) * 18 * zoom;
     P.polyline(
       [

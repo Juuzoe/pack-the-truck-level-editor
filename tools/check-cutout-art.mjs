@@ -11,7 +11,7 @@ const modules = {
   './core': { meta, clamp, lerp: (a, b, t) => a + (b - a) * t },
   './ink-art': { INK: '#302b29' },
   './animal-reactions': { REACTIVE_ANIMALS: new Set(), reactionPoint: (b, x, y) => ({ x, y }), updateAnimalReaction() {} },
-  './garage': { currentOutfit: () => 'none', drawOutfit() {}, drawShades() {} },
+  './garage': { currentOutfit: () => 'none', animalLook: () => 'none', drawOutfit() {}, drawShades() {} },
   '../../shared/specials': { PUSH_WINDUP_TICKS: 30 },
 };
 function load(path) {

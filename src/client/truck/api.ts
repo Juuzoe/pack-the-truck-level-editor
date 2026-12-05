@@ -102,12 +102,15 @@ function failure(res: { status: number; body: unknown } | null): Failure {
       : { ok: false, kind: 'offline', message: 'You are offline.' };
   }
   const message = errorMessage(res.body);
+  // Too many new names from one address also asks for a name, but another made-up one would hit
+  // the same limit: the score waits and goes again later.
+  if (res.status === 429) return { ok: false, kind: 'failed', message: message ?? 'The leaderboard is busy right now.' };
   if (needsName(res.body)) return { ok: false, kind: 'needs-name', message: message ?? 'Pick a name for the leaderboard.' };
   if (res.status === 401) return { ok: false, kind: 'signed-out', message: message ?? 'Log in to Reddit to save your score.' };
   if (res.status === 501) return { ok: false, kind: 'unavailable', message: message ?? 'Leaderboards work in the Reddit post.' };
   // A crashed or overloaded server often answers with a page rather than JSON: that is worth
   // another try, not a sign that there is no server.
-  if (res.status >= 500 || res.status === 408 || res.status === 429) {
+  if (res.status >= 500 || res.status === 408) {
     return { ok: false, kind: 'failed', message: message ?? 'The leaderboard is unavailable right now.' };
   }
   if (message === null) return { ok: false, kind: 'unavailable', message: 'Leaderboards work in the Reddit post.' };

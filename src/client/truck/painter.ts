@@ -7,25 +7,41 @@ const WORLD_ART = 'world';
 const sheetUrl = new URL('./art/world.png', import.meta.url).href;
 /** Set once the sheet has loaded and been cut into its pictures. */
 let artReady = false;
+/** The sheet is on its way. */
+let artAsked = false;
 
 /**
  * Loads the art sheet and cuts it into its pictures. The game doesn't wait for it: the scene
  * is drawn without its pictures until they are there, and for good if the sheet never comes.
+ * It loads outside the scene's own loader, which a restart (the next level, say) would reset
+ * while the sheet was still coming, so it is asked for once. A failed load is tried again by
+ * the next delivery.
  */
 export function loadWorldArt(scene: Phaser.Scene): void {
-  if (artReady) return;
+  // The game's texture manager, which outlives the scene.
+  const textures = scene.textures;
   const cut = () => {
-    const sheet = scene.textures.get(WORLD_ART);
+    const sheet = textures.get(WORLD_ART);
     for (const [name, [x, y, w, h]] of Object.entries(FRAMES)) if (!sheet.has(name)) sheet.add(name, 0, x, y, w, h);
     artReady = true;
   };
-  if (scene.textures.exists(WORLD_ART)) {
+  if (artReady) return;
+  if (textures.exists(WORLD_ART)) {
     cut();
     return;
   }
-  scene.load.image(WORLD_ART, sheetUrl);
-  scene.load.once(`filecomplete-image-${WORLD_ART}`, cut);
-  scene.load.start();
+  if (artAsked) return;
+  artAsked = true;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    if (!textures.exists(WORLD_ART)) textures.addImage(WORLD_ART, img);
+    cut();
+  };
+  img.onerror = () => {
+    artAsked = false;
+  };
+  img.src = sheetUrl;
 }
 
 /** How a picture from the sheet is put down. */
@@ -209,6 +225,8 @@ export class Painter {
   }
 
   end(): void {
+    // A frame cut short by an error can leave saves open on Phaser's one shared stack.
+    while (this.stack.length) this.restore();
     for (let i = this.used; i < this.slots.length; i++) this.slots[i]?.t.setVisible(false);
     for (let i = this.shown; i < this.pictures.length; i++) this.pictures[i]?.setVisible(false);
     // The container draws its list in order. It is sorted only when this frame's order differs
@@ -228,6 +246,8 @@ export class Painter {
   }
 
   restore(): void {
+    // One restore too many would make Phaser's renderer read an empty stack and stop the game.
+    if (!this.stack.length) return;
     this.cur.restore();
     this.m = this.stack.pop() ?? ID;
     const from = this.steps.findLastIndex(([kind]) => kind === 'save');

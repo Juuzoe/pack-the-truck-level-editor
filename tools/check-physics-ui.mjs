@@ -3,6 +3,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { ORIGINAL_PHYSICS } from '../src/shared/physics.ts';
+import { TEAM_BALANCE } from '../src/shared/team-balance.ts';
+
+// The settings start from the team's balance file, which can change the original values.
+const START = { ...ORIGINAL_PHYSICS, ...TEAM_BALANCE.physics };
 
 await mkdir('test-artifacts', { recursive: true });
 const server = spawn(process.execPath, ['tools/serve.mjs'], { stdio: 'inherit' });
@@ -59,7 +63,7 @@ try {
     await waitPlan();
     await restart({ level: 10, quiet: true });
     await openSettings();
-    assert.equal(await page.getByLabel('Movement strength', { exact: true }).inputValue(), '1.55');
+    assert.equal(await page.getByLabel('Movement strength', { exact: true }).inputValue(), String(START.motionStrength));
     await page.getByLabel('Movement strength', { exact: true }).fill('1.8');
     await page.getByRole('button', { name: 'Apply settings', exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('dialog[open]'));
@@ -72,7 +76,7 @@ try {
     await openSettings();
     assert.equal(await page.getByLabel('Movement strength', { exact: true }).inputValue(), '1.8', 'Cancel must leave the applied draft alone');
     await page.getByRole('button', { name: 'Reset selected values', exact: true }).click();
-    assert.equal(await page.getByLabel('Movement strength', { exact: true }).inputValue(), '1.55');
+    assert.equal(await page.getByLabel('Movement strength', { exact: true }).inputValue(), String(START.motionStrength));
     // Export, change and import exercise the team's actual shared draft rather than a separate settings file.
     await page.locator('dialog.item-settings select').first().selectOption('__publish');
     const downloadEvent = page.waitForEvent('download');
@@ -81,7 +85,7 @@ try {
     const stream = await download.createReadStream();
     let json = ''; for await (const chunk of stream) json += chunk;
     const exported = JSON.parse(json);
-    assert.deepEqual(exported.physics, ORIGINAL_PHYSICS);
+    assert.deepEqual(exported.physics, START);
     exported.physics.jumpStrength = 2.4;
     await page.getByLabel('Import a draft', { exact: true }).setInputFiles({ name: 'balance.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(exported)) });
     await page.getByRole('status').filter({ hasText: 'Draft imported' }).waitFor();

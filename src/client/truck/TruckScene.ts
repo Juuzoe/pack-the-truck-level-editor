@@ -22,8 +22,11 @@ const STEP_MS = 1000 / 60;
 const TUTORIAL_LEVEL = 0;
 /** Keys that also work while focus is on the page rather than the truck. */
 const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G', 'Escape', 'p', 'P']);
-/** Start held gestures and toggles once; rotation is driven by mouse movement, not key repeat. */
-const ONCE_KEYS = new Set(['q', 'r', 'g', 'p', 'escape', ' ']);
+/**
+ * Start held gestures and toggles once; rotation is driven by mouse movement, not key repeat.
+ * Enter too: held down to skip the count, its repeats would press Try again on the card.
+ */
+const ONCE_KEYS = new Set(['q', 'r', 'g', 'p', 'escape', ' ', 'enter']);
 
 export class TruckScene extends Phaser.Scene {
   private delivery: Delivery;
@@ -201,7 +204,11 @@ export class TruckScene extends Phaser.Scene {
       prev: () => restart(stepLevel(this.level, -1)),
       next: () => restart(stepLevel(this.level, 1)),
       leaderboard: () => this.delivery.showLeaderboard(),
-      levels: () => openLevelsMenu(this.level, (level) => restart(level)),
+      // The list covers the truck, so a drive waits behind it, as it does for the leaderboard.
+      levels: () => {
+        this.delivery.pause();
+        openLevelsMenu(this.level, (level) => restart(level));
+      },
     });
 
     // The home screen's level links open the game with the list of levels showing.
@@ -301,6 +308,9 @@ export class TruckScene extends Phaser.Scene {
    */
   relayout(): void {
     const { built, view } = this;
+    // The window can cross between the layouts before the first delivery is built (a slow
+    // phone opening the post): that delivery is then built in the new layout anyway.
+    if (built.W === 0) return;
     const load = built.W === view.W && built.H === view.H && built.dpr === view.dpr ? null : this.delivery.packing();
     if (!load) {
       this.fit();

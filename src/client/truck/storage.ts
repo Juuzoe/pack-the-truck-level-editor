@@ -1,6 +1,7 @@
 /** Personal bests kept in this browser, so scores still mean something off Reddit. */
 
 import { extendStreak, formatStreak, parseStreak, type Streak } from '../../shared/daily';
+import { cleanName } from '../../shared/player';
 import { settingsProfile } from './item-settings';
 
 export type Best = { points: number; delivered: number };
@@ -162,7 +163,9 @@ export function webPlayer(): WebPlayer | null {
 
 /** The name picked this visit, for browsers that block storage. */
 let sessionPlayer: WebPlayer | null = null;
-export const currentWebPlayer = (): WebPlayer | null => webPlayer() ?? sessionPlayer;
+/** The name just picked couldn't be saved (storage full), so a saved one is out of date. */
+let unsaved = false;
+export const currentWebPlayer = (): WebPlayer | null => (unsaved ? sessionPlayer : (webPlayer() ?? sessionPlayer));
 
 /**
  * A random version 4 UUID, for the player's key and each run's id. `crypto.randomUUID` is
@@ -183,8 +186,10 @@ export function setWebPlayerName(name: string): WebPlayer {
   const player = { name, key: currentWebPlayer()?.key ?? newId() };
   try {
     localStorage.setItem(PLAYER_KEY, JSON.stringify(player));
+    unsaved = false;
   } catch {
     // Without storage the name lasts until the page closes, which is enough to save this score.
+    unsaved = true;
   }
   sessionPlayer = player;
   return player;
@@ -194,7 +199,13 @@ export function setWebPlayerName(name: string): WebPlayer {
  * A name for a web player who hasn't picked one, so their first score goes on the leaderboard
  * by itself: "Driver 4821". They can change it from the result card.
  */
-export const madeUpName = (): string => `Driver ${1000 + Math.floor(Math.random() * 9000)}`;
+export function madeUpName(): string {
+  // A few numbers read as words to the server's name check ("Driver 7175"): those are skipped.
+  for (;;) {
+    const name = `Driver ${1000 + Math.floor(Math.random() * 9000)}`;
+    if (cleanName(name).ok) return name;
+  }
+}
 
 /** Stores the result if it beats the saved best. Returns whether it did. */
 export function recordLocalBest(level: number, best: Best): boolean {
