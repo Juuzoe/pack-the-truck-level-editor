@@ -1,10 +1,10 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
-import { MAX_DRAFTS, customPieces, customTitle, parseCustomSpec, type CustomDraft } from '../../shared/custom';
+import { LEVEL_NAME_MAX, MAX_DRAFTS, cleanLevelName, customPieces, customTitle, parseCustomSpec, unnamed, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
 import { askAgain, deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, notPublished, publishCustom } from './api';
 import { openCustomEditor } from './custom-editor';
 import { playDraft, playPublished } from './custom-play';
-import { canStartDraft, deleteDraft, draftOf, findDraft, listDrafts, proofOf, startDraft, syncDrafts } from './drafts';
+import { canStartDraft, deleteDraft, draftOf, findDraft, listDrafts, proofOf, saveDraft, startDraft, syncDrafts } from './drafts';
 import { madeUpName, setWebPlayerName } from './storage';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 
@@ -57,6 +57,11 @@ export function showPlayerLevels(tab: PlayerTab): void {
   let deleting: string | null = null;
   /** The draft being published. */
   let publishing: string | null = null;
+  /**
+   * The draft whose name is asked for before it is published, with what is typed so far and
+   * what the form says. The list is drawn again when the server answers, so they are kept here.
+   */
+  let naming: { id: string; typed: string; note: string } | null = null;
 
   const say = (text: string) => {
     said.textContent = text;
@@ -130,7 +135,8 @@ export function showPlayerLevels(tab: PlayerTab): void {
         say(got.message);
         return;
       }
-      const draft = startDraft(got.value.spec);
+      // A copy is the player's own level, so it does not keep the other player's name.
+      const draft = startDraft(unnamed(got.value.spec));
       if (!draft) say(full);
       else edit(draft.id);
     });
@@ -161,16 +167,23 @@ export function showPlayerLevels(tab: PlayerTab): void {
     });
   };
 
-  /** Publishes a draft whose test drive proved it, as a new level or in place of the one it changes. */
-  const publish = async (draft: CustomDraft, title: string): Promise<void> => {
+  /**
+   * Publishes a draft whose test drive proved it, as a new level or in place of the one it
+   * changes, under the name the player typed. An empty name leaves the one made from the level.
+   */
+  const publish = async (draft: CustomDraft, name: string): Promise<void> => {
     // Read again: the draft may have changed on another device since the row was drawn.
     const latest = findDraft(draft.id);
     const proof = latest ? proofOf(latest) : null;
     if (!latest || !proof || publishing) return;
+    // The draft keeps the name, also if publishing fails. A test drive does not prove a name.
+    const spec = name ? { ...unnamed(proof.spec), name } : unnamed(proof.spec);
+    saveDraft(latest.id, spec);
+    const title = customTitle(spec);
     publishing = draft.id;
     say(`Publishing ${title}…`);
     render();
-    const send = () => publishCustom(proof.spec, proof.run, latest.of);
+    const send = () => publishCustom(spec, proof.run, latest.of);
     let outcome = await send();
     // A web player without a name gets a made-up one, as for a first score.
     for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
@@ -232,9 +245,66 @@ export function showPlayerLevels(tab: PlayerTab): void {
     return item;
   };
 
+  /** Asks what a proven draft is called, then publishes it. Escape or Cancel go back to the row. */
+  const namingRow = (draft: CustomDraft, asked: { typed: string; note: string }): HTMLLIElement => {
+    const key = `draft:${draft.id}`;
+    const made = customTitle(unnamed(draft.spec));
+    const cancel = () => {
+      naming = null;
+      render(`go:${key}`);
+    };
+    const input = make('input');
+    input.id = `level-name-${draft.id}`;
+    input.type = 'text';
+    input.maxLength = LEVEL_NAME_MAX;
+    input.autocomplete = 'off';
+    input.placeholder = made;
+    input.value = asked.typed;
+    input.dataset.at = `name:${key}`;
+    input.oninput = () => {
+      asked.typed = input.value;
+    };
+    input.onkeydown = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    };
+    const label = make('label', 'Level name');
+    label.htmlFor = input.id;
+    const note = make('p', asked.note || `Other players see this name. Leave it empty to call the level ${made}.`, 'name-note');
+    note.id = `level-name-note-${draft.id}`;
+    note.setAttribute('aria-live', 'polite');
+    input.setAttribute('aria-describedby', note.id);
+    const go = make('button', draft.of ? 'Publish changes' : 'Publish level', 'ready');
+    go.type = 'submit';
+    go.dataset.at = `send:${key}`;
+    const back = button(`back:${key}`, 'Cancel', cancel);
+    back.textContent = 'Cancel';
+    const form = make('form');
+    form.noValidate = true;
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const checked = cleanLevelName(input.value);
+      if (!checked.ok) {
+        asked.note = checked.error;
+        note.textContent = checked.error;
+        input.focus();
+        return;
+      }
+      naming = null;
+      void publish(draft, checked.name);
+    };
+    form.append(label, input, note, go, back);
+    const item = make('li', '', 'own-confirm own-name');
+    item.append(form);
+    return item;
+  };
+
   const draftRow = (draft: CustomDraft): HTMLLIElement => {
     const key = `draft:${draft.id}`;
     const title = customTitle(draft.spec);
+    if (naming?.id === draft.id && proofOf(draft)) return namingRow(draft, naming);
     if (confirming === key) {
       return confirmRow(key, `Delete the draft ${title}?`, 'Delete draft', 'Keep draft', () => {
         confirming = null;
@@ -263,7 +333,11 @@ export function showPlayerLevels(tab: PlayerTab): void {
     if (!noServer && parseCustomSpec(draft.spec).ok) {
       const proven = proofOf(draft) !== null;
       const words = proven ? (draft.of ? 'Publish changes' : 'Publish to the Players tab') : 'Test drive to publish';
-      const on = button(`go:${key}`, `${words}: ${title}`, () => (proven ? void publish(draft, title) : testDrive(draft)), proven ? 'own-publish ready' : 'own-publish');
+      const askName = () => {
+        naming = { id: draft.id, typed: draft.spec.name ?? '', note: '' };
+        render(`name:${key}`);
+      };
+      const on = button(`go:${key}`, `${words}: ${title}`, () => (proven ? askName() : testDrive(draft)), proven ? 'own-publish ready' : 'own-publish');
       on.textContent = publishing === draft.id ? 'Publishing…' : words;
       on.disabled = publishing !== null;
       item.append(on);

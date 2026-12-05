@@ -42,7 +42,9 @@ try {
       const config = defaultItemSettings(id);
       for (const [key, , min, max] of FIELDS) {
         const value = values[key];
-        if (typeof value === 'number' && Number.isFinite(value)) config[key] = Math.max(min, Math.min(max, key === 'hitsToBreak' ? Math.ceil(value) : value));
+        // A default outside a field's range (the bonus glue weighs nothing) stays as it is, or
+        // reloading the page would turn unchanged settings into custom ones.
+        if (typeof value === 'number' && Number.isFinite(value) && value !== config[key]) config[key] = Math.max(min, Math.min(max, key === 'hitsToBreak' ? Math.ceil(value) : value));
       }
       for (const key of ['fragile', 'invulnerable', 'explosive', 'anchored', 'shatterOnImpact'] as const) {
         if (typeof values[key] === 'boolean') config[key] = values[key];
@@ -63,10 +65,16 @@ try {
 } catch { /* Storage may be unavailable. Session settings still work. */ }
 
 export const itemSettings = (id: string): ItemSettings => ({ ...(overrides[id] ?? defaultItemSettings(id)) });
-export const customItems = (): boolean => hasPreviewLevels() || customPhysics() || customGel() || Object.keys(overrides).some((id) => {
+/**
+ * Whether the pieces, the glue or the physics differ from the team's balance. A player level
+ * plays with these, so a run with them changed doesn't prove the level can be done.
+ */
+export const customTuning = (): boolean => customPhysics() || customGel() || Object.keys(overrides).some((id) => {
   const defaults = defaultItemSettings(id);
   return Object.entries(overrides[id] ?? {}).some(([key, value]) => defaults[key as keyof ItemSettings] !== value);
 });
+/** The same, or a delivery changed in the team's level editor, which only the built-in deliveries use. */
+export const customItems = (): boolean => hasPreviewLevels() || customTuning();
 /** A short name for a set of values (FNV-1a of them), so a custom run's best key stays small. */
 const fingerprint = (text: string): string => {
   let h = 0x811c9dc5;

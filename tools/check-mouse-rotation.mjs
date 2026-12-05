@@ -27,6 +27,11 @@ try {
     const point = new DOMPoint(+circle.getAttribute('cx'), +circle.getAttribute('cy')).matrixTransform(circle.getScreenCTM());
     return { x: point.x, y: point.y };
   });
+  const expectCenter = point => page.waitForFunction(({ x, y }) => {
+    const c = document.querySelector('.rotation-hit');
+    const p = new DOMPoint(+c.getAttribute('cx'), +c.getAttribute('cy')).matrixTransform(c.getScreenCTM());
+    return Math.hypot(p.x - x, p.y - y) < 2;
+  }, point);
   const expectAngle = angle => page.waitForFunction(angle => Math.abs(window.__scene.delivery.packing()[0].a - angle) < 0.02, angle);
   const sensor = () => page.evaluate(() => window.__scene.matter.world.engine.world.bodies.find(b => b.plugin.kind).isSensor);
   const aiming = () => page.locator('#stage').evaluate(stage => stage.classList.contains('aiming-rotation'));
@@ -64,11 +69,13 @@ try {
     assert.equal(await aiming(), false);
     assert.equal(await sensor(), true, 'releasing R keeps an already-held item suspended');
     const released = (await load())[0];
-    await page.mouse.move(pivot.x + 90, pivot.y);
-    await page.waitForTimeout(50);
+    const carryTarget = { x: pivot.x + 20, y: pivot.y - 70 };
+    await page.mouse.move(carryTarget.x, carryTarget.y, { steps: 4 });
+    await expectCenter({ x: pivot.x + 20, y: pivot.y + 10 });
+    assert.equal(await sensor(), true, 'the item keeps following the mouse with no button held after R is released');
     assert.ok(Math.abs((await load())[0].a - released.a) < 0.001, 'mouse movement stops rotating as soon as R is released');
-    await page.locator('#game-container canvas').focus();
-    await page.keyboard.press('Enter');
+    await page.mouse.click(carryTarget.x, carryTarget.y);
+    assert.equal(await sensor(), false, 'a deliberate click drops the carried item');
     await page.keyboard.press('Control+z');
     assert.equal((await load()).length, 0, 'placement and mouse aiming must be one Undo step');
     await page.keyboard.press('Control+Shift+z');
@@ -95,6 +102,10 @@ try {
     }, { x: dragPivot.x + 20, y: dragPivot.y + 10 });
     assert.ok(Math.abs((await load())[0].a - Math.PI / 4) < 0.02);
     await page.mouse.up();
+    assert.equal(await sensor(), true, 'releasing the original drag after R must not drop the carried item');
+    await page.mouse.move(dragPivot.x + 88, dragPivot.y + 75, { steps: 3 });
+    await expectCenter({ x: dragPivot.x + 28, y: dragPivot.y + 15 });
+    await page.mouse.click(dragPivot.x + 88, dragPivot.y + 75);
     assert.equal(await sensor(), false);
     await page.keyboard.press('Control+z');
     unchangedPosition(beforeDrag, (await load())[0]);
@@ -113,9 +124,14 @@ try {
     await page.mouse.move(placedPivot.x, placedPivot.y + 70, { steps: 4 });
     await expectAngle(placed.a + Math.PI / 2);
     await page.keyboard.up('r');
-    assert.equal(await sensor(), false, 'a placed item is released when its R gesture ends');
+    assert.equal(await sensor(), true, 'an item picked up by R stays held when rotation ends');
+    await page.mouse.move(placedPivot.x + 12, placedPivot.y + 76, { steps: 4 });
+    await expectCenter({ x: placedPivot.x + 12, y: placedPivot.y + 6 });
+    await page.locator('#game-container canvas').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await sensor(), false, 'Enter deliberately drops the item after rotation');
 
-    // Releasing the mouse first keeps the item in the air until R is also released.
+    // Releasing the mouse during rotation must not queue a drop on the later R release.
     const airPivot = await center();
     await page.mouse.move(airPivot.x, airPivot.y); await page.mouse.down();
     await page.keyboard.down('r');
@@ -123,7 +139,18 @@ try {
     await page.mouse.up();
     assert.equal(await sensor(), true);
     await page.keyboard.up('r');
-    assert.equal(await sensor(), false);
+    assert.equal(await sensor(), true, 'releasing R must not execute a deferred mouse-button drop');
+    await page.mouse.move(airPivot.x + 72, airPivot.y + 8, { steps: 4 });
+    await expectCenter({ x: airPivot.x + 12, y: airPivot.y + 8 });
+    await page.screenshot({ path: 'test-artifacts/carry-after-rotation-' + width + '.png' });
+    // The pointer can be over the visible ring: that click must still drop, not steal control.
+    const carryCenter = await center();
+    await page.keyboard.down('r');
+    await page.mouse.move(carryCenter.x + 42, carryCenter.y, { steps: 3 });
+    await page.keyboard.up('r');
+    assert.equal(await sensor(), true);
+    await page.mouse.click(carryCenter.x + 42, carryCenter.y);
+    assert.equal(await sensor(), false, 'clicking over the ring drops a mouse-carried item');
 
     // Escape and loss of focus clear the mode and restore the original pickup.
     const cancelStart = (await load())[0], cancelPivot = await center();

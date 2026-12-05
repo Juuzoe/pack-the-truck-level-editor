@@ -48,7 +48,7 @@ export function createRotationRing({ editor, toClient, fromClient, active }: Opt
     keyRotation = null;
     showKeyRotation(false);
     if (lastPointer) editor.anchorPointer(fromClient(lastPointer));
-    editor.endRotation();
+    editor.endRotation(true);
   };
   const canRotate = () => active() && !!editor.selected && !meta(editor.selected).animal;
   const cancel = () => {
@@ -73,6 +73,8 @@ export function createRotationRing({ editor, toClient, fromClient, active }: Opt
       return;
     }
     host.hidden = false;
+    // While carrying without a mouse button, the next click must drop through to the canvas.
+    hit.style.pointerEvents = editor.followsPointer ? 'none' : '';
     const box = stage.getBoundingClientRect();
     const center = toClient(b.position);
     const x = center.x - box.left - stage.clientLeft, y = center.y - box.top - stage.clientTop;

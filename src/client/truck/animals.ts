@@ -1155,7 +1155,11 @@ export function drawAnimal(P: Painter, b: Body): void {
           [-13, 28],
           [-24, 28],
         ],
-        '#e1ae72'
+        '#e1ae72',
+        // The cat is drawn small and scaled up, so the usual edge came out the thickest of all
+        // the animals. This one is as thick on screen as the penguin's.
+        INK,
+        1.5
       );
       cut(
         [

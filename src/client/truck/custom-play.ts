@@ -1,7 +1,7 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
-import { customLevel, customTitle, type CustomSpec } from '../../shared/custom';
+import { customLevel, customTitle, unnamed, type CustomSpec } from '../../shared/custom';
 import { setCustomJob } from '../../shared/levels';
-import { deleteDraft, findDraft, syncDrafts } from './drafts';
+import { deleteDraft, findDraft, saveDraft, syncDrafts } from './drafts';
 import { setCustomRoute } from './road';
 
 /**
@@ -39,6 +39,18 @@ export function playPublished(level: CustomSummary, spec: CustomSpec, site: 'web
 
 export function playDraft(draft: string, spec: CustomSpec): void {
   load({ spec, id: null, draft, of: findDraft(draft)?.of ?? null, by: '', title: customTitle(spec) });
+}
+
+/**
+ * Gives the draft on the truck the name its author typed before publishing it, or takes its
+ * name away when they left the field empty. The draft keeps the name too.
+ */
+export function nameDraft(name: string): CustomSpec | null {
+  if (!playing?.draft) return null;
+  const spec = name ? { ...unnamed(playing.spec), name } : unnamed(playing.spec);
+  saveDraft(playing.draft, spec);
+  playing = { ...playing, spec, title: customTitle(spec) };
+  return spec;
 }
 
 /**

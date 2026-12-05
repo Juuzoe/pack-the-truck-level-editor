@@ -19,6 +19,7 @@ import { itemBasePoints, type ItemSettings } from '../../shared/items';
 import { ON_WHEELS, materialNameOf, materialOf, type MaterialName } from '../../shared/materials';
 import {
   customItems,
+  customTuning,
   gripSettings,
   itemSettings,
   openItemSettings,
@@ -58,9 +59,9 @@ import {
   heftOf,
   updateCargoBrains,
 } from './animals';
-import { balanceHints, balancedSettings, provesLevel, type CustomRun } from '../../shared/custom';
+import { LEVEL_NAME_MAX, balanceHints, balancedSettings, cleanLevelName, customTitle, provesLevel, unnamed, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, notPublished, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
-import { currentCustom, markPublished } from './custom-play';
+import { currentCustom, markPublished, nameDraft } from './custom-play';
 import { saveProof } from './drafts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 import { currentOutfit, currentPaint, openGarage, recordGarageRun, rerollAnimalLooks } from './garage';
@@ -598,7 +599,9 @@ export function createDelivery(
     (sum, d) => sum + d.limit * itemBasePoints(d, settingsOf(d.id)),
     0
   );
-  const customRun = customItems();
+  // A delivery changed in the team's level editor is not this one, so it doesn't make a player
+  // level's run a custom one.
+  const customRun = custom ? customTuning() : customItems();
   /** One piece's turn in the end-of-route count: how long it takes and the pause before it. */
   type Beat = { body: Body; ms: number; pause: number; small: boolean };
   let scoring: {
@@ -2137,7 +2140,7 @@ export function createDelivery(
       return [
         { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
         ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
-        ...(!customId && !inNewTab && playerRun?.proven && !customRun ? [{ key: 'publish', label: custom.of ? 'Publish changes' : 'Publish this level', primary: true, onClick: () => void publish() }] : []),
+        ...(!customId && !inNewTab && !naming && playerRun?.proven && !customRun ? [{ key: 'publish', label: custom.of ? 'Publish changes' : 'Publish this level', primary: true, onClick: nameAndPublish }] : []),
         ...(!customId ? [{ key: 'edit', label: 'Edit this level', onClick: env.openEditor }] : []),
         { key: 'next', label: 'More levels', onClick: env.openLevels },
       ];
@@ -2185,7 +2188,7 @@ export function createDelivery(
       hud.updateResult({
         note: done.proven
           ? customRun
-            ? 'Reset the item settings under Items, physics and levels to publish your level. Use Balance in the level editor instead.'
+            ? 'Your Level tools settings change how the pieces behave, so this run can’t publish your level. In Level tools, choose Reset all and then Apply settings, and drive it again. To change pieces on this level only, use Balance in the level editor.'
             : 'This run shows your level can be done, so you can publish it here or from your drafts.'
           : 'To publish your level, finish it with two stars and its mission complete.',
       });
@@ -2204,25 +2207,53 @@ export function createDelivery(
     hud.updateResult({ note: place + tally });
   }
 
+  /**
+   * Asks in the result card what the level is called, then publishes it under that name. The
+   * form has its own Publish button, so the card's one goes while the form is open.
+   */
+  let naming = false;
+  function nameAndPublish(): void {
+    if (!custom || customId || !playerRun?.proven || publishing) return;
+    naming = true;
+    hud.resultActions(resultActions());
+    const made = customTitle(unnamed(custom.spec));
+    hud.askName(
+      `Other players see this name on the Players tab. Leave it empty to call the level ${made}.`,
+      custom.spec.name ?? '',
+      (typed) => {
+        const checked = cleanLevelName(typed);
+        if (!checked.ok) {
+          hud.nameNote(checked.error);
+          return;
+        }
+        hud.hideNameForm();
+        void publish(checked.name);
+      },
+      { label: 'Level name', action: custom.of ? 'Publish changes' : 'Publish level', maxLength: LEVEL_NAME_MAX, placeholder: made },
+    );
+  }
+
   /** Publishes the player's draft, with the run just finished as proof that it can be done. */
   let publishing = false;
-  async function publish(): Promise<void> {
+  async function publish(name: string): Promise<void> {
     const done = playerRun;
     if (!custom || customId || !done?.proven || publishing) return;
+    const spec = nameDraft(name) ?? custom.spec;
+    const title = customTitle(spec);
     publishing = true;
-    hud.updateResult({ note: 'Publishing your level…' });
+    hud.updateResult({ note: `Publishing ${title}…` });
     const changes = !!custom.of;
-    const outcome = await withName(() => publishCustom(custom.spec, done.run, custom.of ?? undefined));
+    const outcome = await withName(() => publishCustom(spec, done.run, custom.of ?? undefined));
     publishing = false;
+    naming = false;
     if (disposed) return;
     if (!outcome.ok) {
       // The team's tool: with no server to publish to, the draft goes in the New tab instead.
-      const put = outcome.kind === 'unavailable' && custom.draft && teamLevelsOn() ? putTeamLevel(custom.draft, custom.spec, custom.title, changes) : null;
-      if (put?.ok) {
-        inNewTab = true;
-        hud.resultActions(resultActions());
-      }
-      hud.updateResult({ note: put?.ok ? put.says : notPublished(custom.title, outcome, changes) });
+      const put = outcome.kind === 'unavailable' && custom.draft && teamLevelsOn() ? putTeamLevel(custom.draft, spec, title, changes) : null;
+      if (put?.ok) inNewTab = true;
+      // Publish comes back, to try again.
+      hud.resultActions(resultActions());
+      hud.updateResult({ note: put?.ok ? put.says : notPublished(title, outcome, changes) });
       return;
     }
     customId = outcome.value;
@@ -2248,6 +2279,11 @@ export function createDelivery(
    * they can change; a score that can't be sent now waits in this browser and goes later.
    */
   async function submit(result: DeliveryResult): Promise<void> {
+    // A draft is saved nowhere, and its card says whether this run can publish it.
+    if (custom && !customId) {
+      await submitCustom();
+      return;
+    }
     if (customRun) {
       hud.showStanding(null);
       hud.updateResult({ note: 'Runs with custom item settings stay in this browser.' });
@@ -3474,9 +3510,12 @@ export function createDelivery(
     } else if (st.tick % 30 === 0) update();
     if (st.phase === 'run' && travel >= routeEnd && !delivered) {
       delivered = true;
+      // A piece that still rests on the bed arrived, even a long one tipped out over the open
+      // back with its middle past the edge and its far end lower than the floor. One hanging
+      // down off the back, with its middle below the floor, is lost.
       const arrived = ed.bodies.filter((b) => {
         const m = meta(b);
-        return !m.dead && !m.lost && b.position.x > left - 3 * f && b.position.x < right + 5 * f && b.bounds.max.y < oy + 15 * f;
+        return !m.dead && !m.lost && b.bounds.max.x > left + 4 * f && b.position.x < right + 5 * f && b.position.y < oy + 15 * f;
       });
       const leftBehind: string[] = [];
       for (const b of ed.bodies) {
@@ -3608,12 +3647,18 @@ export function createDelivery(
    * A bright moving day: sky, sun, drifting clouds and two layers of hills at different
    * depths. It covers everything the canvas shows, not only the play area.
    */
-  /** The road's height under the truck on screen, eased so the roadside doesn't bob on bumps. */
-  let roadsideBase = NaN;
+  /**
+   * Where the meadow, the buildings and the fence stand on screen. It is the road's height under
+   * the truck at the start, kept level for the whole drive: the camera follows the truck, so only
+   * the road rises and falls, and the background stays still on hills and bumps.
+   */
+  let roadsideBase = 0;
+  /** How far the road under the truck is below the truck's own point at the start, in pixels. */
+  const startLift = road.roadY(0) - road.roadPose(0).y;
   /** The free width either side of the truck on the packing screen: it picks the buildings there. */
   let roadsideRoom: [number, number] = [0, 0];
   function paintSky(P: Painter, under: number, depot?: { x: number; size: number }): void {
-    roadsideBase = st.phase === 'plan' || Number.isNaN(roadsideBase) ? under : roadsideBase + (under - roadsideBase) * 0.08;
+    roadsideBase = under;
     if (st.phase === 'plan') roadsideRoom = [frame.x0 - view.x0, view.x1 - frame.x1];
     // The background's own life (sails, smoke, a balloon, birds) runs on the wall clock and
     // stands still for reduced motion. The level picks which buildings line the road.
@@ -3857,15 +3902,18 @@ export function createDelivery(
           y: ty + (road.roadY(travel + (sx - tx) / zoom) - pose.y) * zoom,
         });
       }
-      paintSky(bg, ty + (road.roadY(travel) - pose.y) * zoom, {
+      // The roadside stands where the road was under the truck at the start, on the camera's own
+      // level, so it neither follows the slope nor shakes with a jolt.
+      paintSky(bg, ty - jolt + startLift * zoom, {
         x: tx + (routeEnd + 110 * f - travel) * zoom,
         size: zoom * f,
       });
       paintGround(bg, ground);
-      // Signs stand behind the truck, so they never cover the cargo.
+      // Signs stand on the far side of the road, behind the truck, so they never cover the cargo:
+      // the truck hides each one as it passes and it shows again once the truck is by.
       for (const sign of road.signs) {
         const sx = tx + (sign.at * f - travel) * zoom;
-        if (sx <= tx || sx >= view.x1 - 15) continue;
+        if (sx < view.x0 - 120 || sx >= view.x1 - 15) continue;
         const sy = ty + (road.roadY(sign.at * f) - pose.y) * zoom;
         bg.line(sx, sy, sx, sy - 52, '#8f805f', 4);
         bg.line(sx - 0.5, sy - 5, sx - 0.5, sy - 47, '#ccb58b', 1);
