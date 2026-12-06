@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CustomDraft, CustomSpec } from '../../shared/custom.ts';
 import { memoryStore } from '../web/memory.ts';
-import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, syncDrafts, updateCustom } from './custom.ts';
+import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, renameCustom, syncDrafts, updateCustom } from './custom.ts';
 
 const SPEC: CustomSpec = {
   v: 1,
@@ -148,6 +148,29 @@ void test('an author can replace a published level, and its board and counts sta
   // It keeps its id and place, still counts once, and the other level is untouched.
   assert.deepEqual((await listMine(store, 'ann')).map((l) => l.id), [second.id, first.id]);
   assert.deepEqual((await listCustom(store)).map((l) => [l.id, l.plays]), [[second.id, 1], [first.id, 1]]);
+});
+
+void test('an author can rename a published level, and its board and counts stay', async () => {
+  const store = memoryStore();
+  const made = await publishCustom(store, 'ann', SPEC, 1_000_000);
+  assert.ok(made.ok);
+  await recordCustomRun(store, made.id, 'bob', wrecked, 1_500_000);
+
+  assert.deepEqual(await renameCustom(store, 'bob', made.id, 'Stolen'), { ok: false, status: 403, error: 'Only the player who built a level can rename it.' });
+  assert.equal((await renameCustom(store, 'ann', 'nothere1', 'Lost')).ok, false);
+  assert.deepEqual((await readCustom(store, made.id))?.spec, SPEC, 'someone else renamed nothing');
+
+  assert.deepEqual(await renameCustom(store, 'ann', made.id, 'Bumpy post'), { ok: true });
+  const read = await readCustom(store, made.id);
+  assert.deepEqual(read?.spec, { ...SPEC, name: 'Bumpy post' });
+  assert.deepEqual([read?.level.title, read?.level.plays, read?.level.wrecks], ['Bumpy post', 1, 1]);
+  // Bob's run is still on the board, so Cat's better one comes first of two.
+  assert.deepEqual(await recordCustomRun(store, made.id, 'cat', clean, 2_000_000), { rank: 1, players: 2, best: 600, plays: 2, wrecks: 1 });
+
+  // An empty name takes the name away again.
+  assert.deepEqual(await renameCustom(store, 'ann', made.id, ''), { ok: true });
+  assert.deepEqual((await readCustom(store, made.id))?.spec, SPEC);
+  assert.equal((await listMine(store, 'ann'))[0]?.title, 'Post office run');
 });
 
 void test('a draft that changes a published level keeps that on the server', async () => {

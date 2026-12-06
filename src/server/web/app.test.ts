@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isCustomDeletedResponse, isCustomDraftsResponse, isCustomMineResponse, isDailyResponse, isLeaderboardResponse } from '../../shared/api.ts';
+import { isCustomDeletedResponse, isCustomDraftsResponse, isCustomMineResponse, isCustomRenamedResponse, isDailyResponse, isLeaderboardResponse } from '../../shared/api.ts';
 import type { CustomSpec } from '../../shared/custom.ts';
 import { dailyLevel, dayOf } from '../../shared/daily.ts';
 import { jobAt, totalPieces } from '../../shared/levels.ts';
@@ -365,6 +365,27 @@ void test('a player lists and deletes their own levels through the web API, and 
   assert.deepEqual(await mine('Maks'), []);
   assert.deepEqual(await listCustom(scores), []);
   assert.equal((await remove(KEY)).status, 404);
+});
+
+void test('only the author renames their level through the web API, and a bad name is turned away', async () => {
+  const store = memoryStore();
+  const scores = balanceStore(store);
+  const app = createWebApp(store, memoryCounter());
+  await save(app, 'Maks', run(100, RUN));
+  const built = await publishCustom(scores, 'Maks', SPEC, Date.now());
+  assert.ok(built.ok);
+  const rename = (name: unknown, key = KEY) =>
+    app.request(`/api/custom/${built.id}/name`, { method: 'POST', headers: asPlayer('Maks', key), body: JSON.stringify({ name }) });
+  assert.equal((await rename('Stolen', OTHER_KEY)).status, 403);
+  assert.equal((await rename('www.example.com')).status, 400);
+  assert.equal((await rename(7)).status, 400);
+  const done = await rename('  Long   haul ');
+  assert.equal(done.status, 200);
+  const body: unknown = await done.json();
+  assert.ok(isCustomRenamedResponse(body));
+  assert.deepEqual([body.id, body.title], [built.id, 'Long haul']);
+  assert.equal((await readCustom(scores, built.id))?.spec.name, 'Long haul');
+  assert.equal((await app.request('/api/custom/nothere1/name', { method: 'POST', headers: asPlayer('Maks'), body: JSON.stringify({ name: 'X' }) })).status, 404);
 });
 
 void test('drafts and deletes with no store say the leaderboard is not set up', async () => {

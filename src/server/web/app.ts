@@ -148,9 +148,9 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
     return app;
   }
   // Over the limit a client waits for the window to end. A counter that can't be read lets the
-  // request through: the store behind it would be failing too. Publishing or deleting a player
-  // level, saving a run of one, saving drafts and changing a name count against the same limit
-  // as scores.
+  // request through: the store behind it would be failing too. Publishing, renaming or deleting
+  // a player level, saving a run of one, saving drafts and changing a name count against the same
+  // limit as scores.
   const limited = async (c: Context, next: () => Promise<void>) => {
     const hits = await count(`limit:scores:${await sha256(address(c))}`, limits.scores.windowSeconds).catch(() => null);
     if (hits && hits.count > limits.scores.max) {
@@ -163,6 +163,7 @@ export function createWebApp(store: Store | null, count: Counter = memoryCounter
   app.post('/rename', limited);
   app.post('/custom', limited);
   app.post('/custom/:id/run', limited);
+  app.post('/custom/:id/name', limited);
   app.post('/custom/drafts', limited);
   app.delete('/custom/:id', limited);
   const api = gameApi({

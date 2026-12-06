@@ -4,6 +4,7 @@ import {
   errorMessage,
   isCommentResponse,
   isCustomDeletedResponse,
+  isCustomRenamedResponse,
   isCustomDraftsResponse,
   isCustomLevelResponse,
   isCustomListResponse,
@@ -321,6 +322,13 @@ export async function fetchMyLevels(): Promise<Outcome<{ levels: CustomSummary[]
 export async function deleteCustomLevel(id: string): Promise<Outcome<string>> {
   const res = await call(`/api/custom/${encodeURIComponent(id)}`, { method: 'DELETE' });
   if (res && isCustomDeletedResponse(res.body)) return { ok: true, value: res.body.id };
+  return failure(res);
+}
+
+/** Renames one of this player's published levels. An empty name takes the name away. Returns its new title. */
+export async function renameCustomLevel(id: string, name: string): Promise<Outcome<string>> {
+  const res = await call(`/api/custom/${encodeURIComponent(id)}/name`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+  if (res && isCustomRenamedResponse(res.body)) return { ok: true, value: res.body.title };
   return failure(res);
 }
 

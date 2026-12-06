@@ -9,6 +9,7 @@ import {
   type CustomListResponse,
   type CustomMineResponse,
   type CustomPublishResponse,
+  type CustomRenamedResponse,
   type CustomRunResponse,
   type DailyResponse,
   type ErrorResponse,
@@ -17,13 +18,13 @@ import {
   type ReplayResponse,
   type ScoreResponse,
 } from '../../shared/api.ts';
-import { DRAFTS_KEPT, customLevel, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
+import { DRAFTS_KEPT, cleanLevelName, customLevel, customTitle, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
 import { dayOf, runDay } from '../../shared/daily.ts';
 import { JOBS } from '../../shared/levels.ts';
 import { isRunId } from '../../shared/player.ts';
 import { isReplay } from '../../shared/replay.ts';
 import { parseResult } from '../../shared/score.ts';
-import { deleteCustom, isCustomId, listCustom, listMine, publishCustom, readCustom, recordCustomRun, syncDrafts, updateCustom } from './custom.ts';
+import { deleteCustom, isCustomId, listCustom, listMine, publishCustom, readCustom, recordCustomRun, renameCustom, syncDrafts, updateCustom } from './custom.ts';
 import { readDaily, recordDailyRun } from './daily.ts';
 import { readCrashReplay, readLeaderboard, readReplay, submitDayCrash, submitDayResult, submitResult } from './leaderboard.ts';
 import { firstSend } from './run-once.ts';
@@ -220,6 +221,27 @@ export function gameApi(platform: Platform): Hono {
     } catch (error) {
       console.error(`Player level ${id} could not be deleted:`, error);
       return c.json(fail('Your level could not be deleted right now.'), 503);
+    }
+  });
+
+  /** Renames a published level, keeping its board. Only its author can. An empty name takes the name away. */
+  api.post('/custom/:id/name', bodyLimit({ maxSize: 1024, onError: (c) => c.json(fail('That name is too long.'), 413) }), async (c) => {
+    const id = c.req.param('id');
+    if (!isCustomId(id)) return c.json(fail('There is no player level with that name.'), 404);
+    const body: unknown = await c.req.json().catch(() => null);
+    const named = cleanLevelName(typeof body === 'object' && body !== null && 'name' in body ? body.name : undefined);
+    if (!named.ok) return c.json(fail(named.error), 400);
+    try {
+      const owner = await platform.owner(c);
+      if (!owner) return c.json(fail('Only the player who built a level can rename it.'), 403);
+      const renamed = await renameCustom(store, owner, id, named.name);
+      if (!renamed.ok) return c.json(fail(renamed.error), renamed.status);
+      const found = await readCustom(store, id);
+      if (!found) return c.json(fail('That player level is gone.'), 404);
+      return c.json<CustomRenamedResponse>({ type: 'custom-renamed', id, title: customTitle(found.spec) });
+    } catch (error) {
+      console.error(`Player level ${id} could not be renamed:`, error);
+      return c.json(fail('Your level could not be renamed right now.'), 503);
     }
   });
 

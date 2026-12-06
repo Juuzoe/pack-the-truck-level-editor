@@ -1,5 +1,5 @@
 import type { CustomSummary } from '../../shared/api.ts';
-import { customLevel, customTitle, isCustomId, isWreck, mergeDrafts, parseCustomDraft, parseCustomSpec, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
+import { customLevel, customTitle, isCustomId, isWreck, mergeDrafts, parseCustomDraft, parseCustomSpec, unnamed, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
 import { totalPieces } from '../../shared/levels.ts';
 import { pointsFromRankScore, rankScore } from '../../shared/score.ts';
 import type { Ranked, Store } from './store.ts';
@@ -109,6 +109,20 @@ export async function updateCustom(store: Store, author: string, id: string, spe
     // Row by row: the key itself goes on being used.
     ...rows.map((r) => store.zRem(board, r.member)),
   ]);
+  return { ok: true };
+}
+
+/**
+ * Gives a published level a new name, or takes its name away with an empty one so it is called
+ * after its stops and road again. The level is the same, so its board and its counts stay. Only
+ * its author can. `name` is checked by `cleanLevelName` first.
+ */
+export async function renameCustom(store: Store, author: string, id: string, name: string): Promise<Updated> {
+  const stored = parseStored(await store.hGet(SPECS, id));
+  if (!stored) return { ok: false, status: 404, error: 'That player level is gone.' };
+  if (stored.author !== author) return { ok: false, status: 403, error: 'Only the player who built a level can rename it.' };
+  const spec = name ? { ...unnamed(stored.spec), name } : unnamed(stored.spec);
+  await store.hSet(SPECS, { [id]: JSON.stringify({ author, spec }) });
   return { ok: true };
 }
 

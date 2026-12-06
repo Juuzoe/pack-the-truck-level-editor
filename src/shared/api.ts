@@ -265,6 +265,9 @@ export type CustomMineResponse = { type: 'custom-mine'; levels: CustomSummary[];
 
 export type CustomDeletedResponse = { type: 'custom-deleted'; id: string };
 
+/** A published level after its author renamed it: its id and the title players now see. */
+export type CustomRenamedResponse = { type: 'custom-renamed'; id: string; title: string };
+
 /** Each draft is read again by the game with `parseCustomDrafts` before it is used. */
 export function isCustomDraftsResponse(v: unknown): v is CustomDraftsResponse {
   return isRecord(v) && v.type === 'custom-drafts' && Array.isArray(v.drafts) && v.drafts.every((d) => parseCustomDraft(d) !== null);
@@ -276,6 +279,10 @@ export function isCustomMineResponse(v: unknown): v is CustomMineResponse {
 
 export function isCustomDeletedResponse(v: unknown): v is CustomDeletedResponse {
   return isRecord(v) && v.type === 'custom-deleted' && typeof v.id === 'string';
+}
+
+export function isCustomRenamedResponse(v: unknown): v is CustomRenamedResponse {
+  return isRecord(v) && v.type === 'custom-renamed' && typeof v.id === 'string' && typeof v.title === 'string';
 }
 
 export function errorMessage(v: unknown): string | null {

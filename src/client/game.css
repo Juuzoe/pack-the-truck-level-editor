@@ -2608,6 +2608,23 @@ button.icon[hidden] {
   background: var(--paper-dim);
 }
 
+/* On a phone, a row with four tools puts them on a line under the level, so its name has room. */
+@media (max-width: 520px) {
+  .levels-list .own-level:has(> .icon + .icon + .icon + .icon) {
+    flex-wrap: wrap;
+  }
+
+  .levels-list .own-level:has(> .icon + .icon + .icon + .icon) button.player-level {
+    flex: 1 1 100%;
+  }
+
+  .levels-list .own-level:has(> .icon + .icon + .icon + .icon) button.icon {
+    flex: 1 1 0;
+    width: auto;
+    min-height: var(--tap);
+  }
+}
+
 /* Deleting asks first, in the row itself. */
 .own-confirm {
   display: flex;
@@ -2643,7 +2660,7 @@ button.icon[hidden] {
   background: var(--coral-hover);
 }
 
-/* The name a player gives their level as they publish it from the Players tab. */
+/* The name a player gives their level as they publish it from the Drafts tab or rename it on the Players tab. */
 .own-name form {
   display: contents;
 }

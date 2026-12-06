@@ -1,7 +1,7 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
 import { LEVEL_NAME_MAX, MAX_DRAFTS, cleanLevelName, customPieces, customTitle, parseCustomSpec, unnamed, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
-import { askAgain, deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, notPublished, publishCustom } from './api';
+import { askAgain, deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, notPublished, publishCustom, renameCustomLevel } from './api';
 import { openCustomEditor } from './custom-editor';
 import { playDraft, playPublished } from './custom-play';
 import { canStartDraft, deleteDraft, draftOf, findDraft, listDrafts, proofOf, saveDraft, startDraft, syncDrafts } from './drafts';
@@ -12,6 +12,8 @@ export const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h
 const EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18zM14 7l3 3" /></svg>';
 const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10" /></svg>';
 const CLIPBOARD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v4H9zM9 6H6v14h12V6h-3M9 12h6M9 16h4" /></svg>';
+/** Lines of text with a text cursor: the level's name. */
+const RENAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h9M3 12h7M3 16h9M17 5v14M15 5h4M15 19h4" /></svg>';
 const PUBLISH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 14v5h14v-5" /></svg>';
 
 export type PlayerTab = {
@@ -31,6 +33,9 @@ export type PlayerTab = {
   picked: () => HTMLLIElement[];
 };
 
+/** What a name form holds while the list is drawn again: what is typed and what the form says. */
+type NameAsked = { typed: string; note: string };
+
 const stopsOf = (n: number): string => (n === 0 ? 'no stops' : n === 1 ? 'one stop' : `${n} stops`);
 
 /** When a draft was last saved: the time today, the date before. */
@@ -45,7 +50,7 @@ function savedWhen(at: number): string {
  * show at once from this browser and again once the server has sent the ones from other
  * devices. A draft plays, opens in the editor, and publishes once a run finished it. Players:
  * the levels the player published, then the newest levels by other players. A published level
- * plays, and can be edited, copied into a new draft or deleted.
+ * plays, and can be renamed, edited, copied into a new draft or deleted.
  */
 export function showPlayerLevels(tab: PlayerTab): void {
   const { list, said, go } = tab;
@@ -66,7 +71,11 @@ export function showPlayerLevels(tab: PlayerTab): void {
    * The draft whose name is asked for before it is published, with what is typed so far and
    * what the form says. The list is drawn again when the server answers, so they are kept here.
    */
-  let naming: { id: string; typed: string; note: string } | null = null;
+  let naming: ({ id: string } & NameAsked) | null = null;
+  /** The published level whose new name is asked for, kept the same way. */
+  let renaming: ({ id: string } & NameAsked) | null = null;
+  /** The published level whose new name is on its way to the server. */
+  let renamingNow: string | null = null;
 
   const say = (text: string) => {
     said.textContent = text;
@@ -250,46 +259,53 @@ export function showPlayerLevels(tab: PlayerTab): void {
     return item;
   };
 
-  /** Asks what a proven draft is called, then publishes it. Escape or Cancel go back to the row. */
-  const namingRow = (draft: CustomDraft, asked: { typed: string; note: string }): HTMLLIElement => {
-    const key = `draft:${draft.id}`;
-    const made = customTitle(unnamed(draft.spec));
-    const cancel = () => {
-      naming = null;
-      render(`go:${key}`);
-    };
+  /**
+   * A form in place of a row that asks for a level's name. `made` is the name the level gets when
+   * the field is left empty, if it is known. Escape or Cancel go back to the row.
+   */
+  const nameRow = (
+    key: string,
+    asked: NameAsked,
+    form: { made?: string; action: string; busy?: string; onName: (name: string) => void; cancel: () => void }
+  ): HTMLLIElement => {
+    const slug = key.replace(':', '-');
     const input = make('input');
-    input.id = `level-name-${draft.id}`;
+    input.id = `level-name-${slug}`;
     input.type = 'text';
     input.maxLength = LEVEL_NAME_MAX;
     input.autocomplete = 'off';
-    input.placeholder = made;
+    if (form.made) input.placeholder = form.made;
     input.value = asked.typed;
     input.dataset.at = `name:${key}`;
+    input.readOnly = !!form.busy;
     input.oninput = () => {
       asked.typed = input.value;
     };
     input.onkeydown = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || form.busy) return;
       e.preventDefault();
       e.stopPropagation();
-      cancel();
+      form.cancel();
     };
     const label = make('label', 'Level name');
     label.htmlFor = input.id;
-    const note = make('p', asked.note || `Other players see this name. Leave it empty to call the level ${made}.`, 'name-note');
-    note.id = `level-name-note-${draft.id}`;
+    const empty = form.made ? `call the level ${form.made}` : 'name the level after its stops and road';
+    const note = make('p', asked.note || `Other players see this name. Leave it empty to ${empty}.`, 'name-note');
+    note.id = `level-name-note-${slug}`;
     note.setAttribute('aria-live', 'polite');
     input.setAttribute('aria-describedby', note.id);
-    const go = make('button', draft.of ? 'Publish changes' : 'Publish level', 'ready');
+    const go = make('button', form.busy ?? form.action, 'ready');
     go.type = 'submit';
     go.dataset.at = `send:${key}`;
-    const back = button(`back:${key}`, 'Cancel', cancel);
+    go.disabled = !!form.busy;
+    const back = button(`back:${key}`, 'Cancel', form.cancel);
     back.textContent = 'Cancel';
-    const form = make('form');
-    form.noValidate = true;
-    form.onsubmit = (e) => {
+    back.disabled = !!form.busy;
+    const body = make('form');
+    body.noValidate = true;
+    body.onsubmit = (e) => {
       e.preventDefault();
+      if (form.busy) return;
       const checked = cleanLevelName(input.value);
       if (!checked.ok) {
         asked.note = checked.error;
@@ -297,13 +313,73 @@ export function showPlayerLevels(tab: PlayerTab): void {
         input.focus();
         return;
       }
-      naming = null;
-      void publish(draft, checked.name);
+      form.onName(checked.name);
     };
-    form.append(label, input, note, go, back);
+    body.append(label, input, note, go, back);
     const item = make('li', '', 'own-confirm own-name');
-    item.append(form);
+    item.append(body);
     return item;
+  };
+
+  /** Asks what a proven draft is called, then publishes it. */
+  const namingRow = (draft: CustomDraft, asked: NameAsked): HTMLLIElement => {
+    const key = `draft:${draft.id}`;
+    return nameRow(key, asked, {
+      made: customTitle(unnamed(draft.spec)),
+      action: draft.of ? 'Publish changes' : 'Publish level',
+      onName: (name) => {
+        naming = null;
+        void publish(draft, name);
+      },
+      cancel: () => {
+        naming = null;
+        render(`go:${key}`);
+      },
+    });
+  };
+
+  /**
+   * Gives one of the player's published levels a new name. Its draft of changes, if it has one,
+   * takes the name too, so publishing those changes later keeps it.
+   */
+  const rename = async (level: CustomSummary, name: string): Promise<void> => {
+    const key = `level:${level.id}`;
+    renamingNow = level.id;
+    render(`name:${key}`);
+    const outcome = await renameCustomLevel(level.id, name);
+    renamingNow = null;
+    if (outcome.ok) {
+      renaming = null;
+      const started = draftOf(level.id);
+      if (started) {
+        saveDraft(started.id, name ? { ...unnamed(started.spec), name } : unnamed(started.spec));
+        void syncDrafts();
+      }
+      const titled = (l: CustomSummary) => (l.id === level.id ? { ...l, title: outcome.value } : l);
+      if (mine) mine = { ...mine, levels: mine.levels.map(titled) };
+      if (others) others = { ...others, levels: others.levels.map(titled) };
+      if (!tab.stillHere()) return;
+      say(`Your level is now called ${outcome.value}.`);
+      render(key);
+      return;
+    }
+    if (!tab.stillHere()) return;
+    if (renaming?.id === level.id) renaming.note = outcome.kind === 'signed-out' ? 'Log in to Reddit to rename your level.' : outcome.message;
+    render(`name:${key}`);
+  };
+
+  /** Asks for a published level's new name. */
+  const renameRow = (level: CustomSummary, asked: NameAsked): HTMLLIElement => {
+    const key = `level:${level.id}`;
+    return nameRow(key, asked, {
+      action: 'Rename level',
+      ...(renamingNow === level.id ? { busy: 'Renaming…' } : {}),
+      onName: (name) => void rename(level, name),
+      cancel: () => {
+        renaming = null;
+        render(`name-edit:${key}`);
+      },
+    });
   };
 
   const draftRow = (draft: CustomDraft): HTMLLIElement => {
@@ -404,10 +480,15 @@ export function showPlayerLevels(tab: PlayerTab): void {
         });
       }, `del:${key}`);
     }
+    if (renaming?.id === level.id) return renameRow(level, renaming);
     const details = `${level.pieces} pieces, ${stopsOf(level.stops)}.`;
     const tally = level.plays === 0 ? 'Nobody else has driven it yet.' : `It wrecked ${level.wrecks} of ${level.plays} trucks.`;
     const open = button(key, `Play ${level.title}, your level. ${details} ${tally}`, () => play(level, open), 'player-level');
     open.append(what(level.title, details), make('span', wrecked(level), 'best'));
+    const named = iconButton(`name-edit:${key}`, `Rename ${level.title}`, RENAME, () => {
+      renaming = { id: level.id, typed: level.title, note: '' };
+      render(`name:${key}`);
+    });
     const changed = iconButton(`edit:${key}`, `Edit ${level.title}`, EDIT, () => change(level, changed));
     const copied = iconButton(`copy:${key}`, `Edit a copy of ${level.title}`, COPY, () => copy(level, copied));
     const remove = iconButton(`del:${key}`, `Delete ${level.title}`, TRASH, () => {
@@ -415,7 +496,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
       render(`no:${key}`);
     });
     const item = make('li', '', 'own-level');
-    item.append(open, changed, copied, remove);
+    item.append(open, named, changed, copied, remove);
     return item;
   };
 
