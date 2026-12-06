@@ -26,10 +26,11 @@ accent appears only in: primary buttons, the score sticker, the second word of t
 body contrast: ink on sky 11.2:1, ink on paper 16:1, ink on sun 12:1
 
 ## World art
-The world around the truck comes from seven CC0 background packs, cut into one sheet for each world by `tools/build-scenes.py`. The town's far picture is drawn by that tool, as no pack has a town: towers, blocks and a back street in three blues, each row paler than the one in front of it. The truck, the cargo and the animals stay drawn by the game, as their shapes are the physics shapes.
+The world around the truck comes from six CC0 background packs, cut into one sheet for each world by `tools/build-scenes.py`. That tool draws the far pictures of the town and the pyramids itself, as no pack has good ones: for the town, towers, blocks and a back street in three blues, each row paler than the one in front of it, and for the pyramids, dunes and pyramids in pale sand, each with a sunny face and a shaded one. The truck, the cargo and the animals stay drawn by the game, as their shapes are the physics shapes.
 The elephant, crocodile, sloth, sheep and tortoise come from the team's own picture: flat facets of a few colours inside one brown ink line, each animal with its own ink. `tools/trace-animals.py` cuts the picture into parts (a leg, an ear, a jaw) that the game turns and bends. An animal standing still, as in the cargo list, is that picture unchanged; on the bed the sloth and the crocodile sleep, the crocodile with its jaws open. New animals follow that manner.
 The special pieces follow the animals' manner: flat facets of three or four tones inside one brown line (#433027), each drawn on its collision shape.
 Depth sets the line. The truck, the cargo and the animals carry ink. The far picture has no lines at all, as its packs have none. What the game draws by the road has a soft brown line, lighter than ink (#5b4636 in the green hills and the town, #6b5540 by the pyramids), so the scenery stays behind what the player packs. In a world of plain dark shapes (the pine hills, the canyon, the mountains, the sea wall) the roadside is drawn in one colour, a shade darker than the nearest band.
+The road is as wide as the truck needs, so the truck stands on it and the dashes pass under it. Its far edge is ink and follows the line the wheels run on. Each world gives it a surface of its own, a lighter band along that edge, dashes or ruts, and a verge: #5b5563 asphalt with a gravel verge in the green hills, kerb stones in town, ochre dashes in the canyon, a #cfb588 sand track with ruts past the pyramids.
 Each world has only what belongs in it, standing on the ground. Things come in at an edge of the picture and pass with the road. Lamps stand at even steps. Nothing stands behind the load on the packing screen.
 The words written on the scene itself (OPEN BACK and the like) have a paper edge, so they read over a dark sea or forest as well as a pale sky.
 Each delivery drives through one of seven worlds, set in `src/client/truck/scenes.ts`. A world changes the look and nothing else. The green hills are the home screen's day and come round most often, a hot day is always the pyramids, and a level can name its world.
@@ -42,7 +43,7 @@ Each delivery drives through one of seven worlds, set in `src/client/truck/scene
 | Pine hills at dusk | #e9cfc0, #e9d9bb, #d7d3c4, #e9e3b6 | clouds, mauve hills, grey hills with trees | #231a18 | #2a1f1c |
 | Canyon | #e7e5e2 | two rows of haze, a mesa, buttes, near buttes | #41362d | #4a3d33 |
 | Mountains | #eef1f4 | clouds, peaks, three rows of pine forest | #3b4f61 | #42586b |
-| Pyramids | #f1e8bb | cloud bank, three rows of pyramids | #ecdcc2 sand | #e6d4b2 |
+| Pyramids | #6fc3cf, #b2e0dc, #f6ecd4 | far dunes, the pyramids and the sphinx, dunes round an oasis, near sand | #ecdcc2 sand | #e6d4b2 |
 
 ## Geometry
 radius:  12px controls, 16 to 18px cards

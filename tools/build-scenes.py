@@ -10,15 +10,14 @@ released under CC0:
              https://opengameart.org/content/seamless-desert-background-in-parts
   mountains  Seamless HD landscape in parts, by PWL
              https://opengameart.org/content/seamless-hd-landscape-in-parts
-  pyramid    Pyramid game background, by bevouliin.com
-             https://opengameart.org/content/bevouliin-pyramid-free-game-background-for-game-developers
   fence      Fence game background, by bevouliin.com
              https://opengameart.org/content/bevouliin-free-fence-game-background-for-game-developers
   city       Free game background, by bevouliin.com
              https://opengameart.org/content/bevouliin-free-game-background-for-game-developers
 
-None of them has a town, so the town's far picture is drawn here, by this script, in the manner
-of the others: plain shapes, one behind another, the further off the paler.
+None of them has a town, and the pyramids of the one pack that had them stood in a wall of
+cloud, so the far pictures of the town and of the pyramids are drawn here, by this script, in
+the manner of the others: plain shapes, one behind another, the further off the paler.
 
 Unpack each zip into a folder of that name, all in one folder, then:
 
@@ -271,6 +270,7 @@ def meadow(src):
 
 # The town on a clear day, further off the paler: sky, far towers, the town's blocks, the roofs behind the street.
 TOWN_HAZE = (244, 241, 227)
+TOWN_SKY = ((432, (141, 200, 236)), (200, (196, 228, 244)), (60, TOWN_HAZE))
 TOWN_FAR = ((198, 215, 232), (185, 205, 226))
 TOWN_MID = ((176, 198, 220), (166, 190, 214))
 TOWN_MID_ROOF = (141, 169, 199)
@@ -326,12 +326,12 @@ class Strip:
         for dx in self.turns(min(xs) - width, max(xs) + width):
             self.d.line([self.at(x + dx, y) for x, y in pts], fill=fill, width=max(1, round(width * self.k)))
 
-    def hazed(self, start, strength):
+    def hazed(self, start, strength, haze=None):
         """The picture as numbers, paler towards the ground from `start` road units up: mist at the foot of a town."""
         a = np.asarray(self.im).astype(np.float32)
         y = self.top - np.arange(a.shape[0]) / self.k
         t = (np.clip((start - y) / start, 0, 1) * strength)[:, None, None]
-        a[..., :3] = a[..., :3] * (1 - t) + np.array(TOWN_HAZE, np.float32) * t
+        a[..., :3] = a[..., :3] * (1 - t) + np.array(haze or TOWN_HAZE, np.float32) * t
         return a
 
     def band(self, sheet, name, a):
@@ -586,9 +586,11 @@ def town_layers():
     return [('clouds', *town_clouds()), ('far', *town_far()), ('mid', *town_mid()), ('near', *town_near())]
 
 
-def town_view(layers, width, height, per_unit, line, start=0.13):
-    """The town as the game shows it, `per_unit` pixels to a road unit, its roadside's far edge on row `line`."""
-    stops = ((432, (141, 200, 236)), (200, (196, 228, 244)), (60, TOWN_HAZE))
+def drawn_view(layers, stops, width, height, per_unit, line, start, step=0.21):
+    """
+    A drawn world as the game shows it: its sky from `stops`, then its bands, `per_unit` pixels
+    to a road unit, with the roadside's far edge on row `line`.
+    """
     rows = line / per_unit - np.arange(height) / per_unit
     sky = np.zeros((height, width, 3), np.float32)
     for (r1, c1), (r0, c0) in zip(stops, stops[1:]):
@@ -604,11 +606,134 @@ def town_view(layers, width, height, per_unit, line, start=0.13):
         im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA').convert('RGBa')
         im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS).convert('RGBA')
         top = round(line - s.top * s.size * per_unit)
-        x = -round(im.width * ((start + 0.21 * i) % 1))
+        x = -round(im.width * ((start + step * i) % 1))
         while x < width:
-            out.alpha_composite(im, (x, top)) if x >= 0 else out.alpha_composite(im.crop((-x, 0, im.width, im.height)), (0, top))
+            if x >= 0:
+                out.alpha_composite(im, (x, top))
+            else:
+                out.alpha_composite(im.crop((-x, 0, im.width, im.height)), (0, top))
             x += im.width
-    return out
+    return np.asarray(out.convert('RGB')).astype(np.float32)
+
+
+# The desert on a hot clear day: pale sand under a turquoise sky, the pyramids paler the further off.
+DESERT_HAZE = (246, 236, 212)
+DESERT_SKY = ((432, (111, 195, 207)), (210, (178, 224, 220)), (70, DESERT_HAZE))
+DESERT_FAR = ((241, 221, 184), (228, 203, 160))
+DESERT_STONE = ((234, 204, 156), (207, 171, 123))
+DESERT_DUNE = ((238, 213, 168), (223, 192, 143))
+DESERT_NEAR = ((240, 222, 190), (228, 207, 170))
+DESERT_PALM = ((112, 152, 102), (156, 122, 86))
+DESERT_WATER = (126, 196, 204)
+
+
+def rolling(s, height, waves, fill, bottom=-14):
+    """Ground that rolls: `height` and a few waves, each fitting the strip's length a whole number of times."""
+    def top(x):
+        return height + sum(a * math.sin(2 * math.pi * n * x / s.length + turn) for a, n, turn in waves)
+    s.poly([(0, bottom)] + [(x, top(x)) for x in range(0, int(s.length) + 4, 4)] + [(s.length, bottom)], fill)
+    return top
+
+
+def dune(s, x, w, h, base, lit, shade):
+    """One dune: a rounded back, with its far side in shade from the crest down."""
+    edge = [(x - w / 2 + w * i / 40, base + h * math.sin(math.pi * i / 40) ** 1.25) for i in range(41)]
+    s.poly(edge, lit)
+    crest = x - w * 0.04
+    ridge = [(crest + w * (0.3 * t + 0.07 * math.sin(math.pi * t)), base + h * math.sin(math.pi * 0.46) ** 1.25 * (1 - t) ** 1.15) for t in (i / 12 for i in range(13))]
+    s.poly(ridge + [p for p in reversed(edge) if p[0] > crest], shade)
+
+
+def pyramid(s, x, half, h, base, lit, shade, turn=0.24):
+    """A pyramid seen corner on: its sunny face, and the face that turns away."""
+    s.poly([(x - half, base), (x, base + h), (x + half * turn, base)], lit)
+    s.poly([(x + half * turn, base), (x, base + h), (x + half, base)], shade)
+
+
+def palm(s, x, y, h, rng, tone=DESERT_PALM):
+    lean = rng.uniform(-5, 5)
+    top = (x + lean, y + h)
+    s.line([(x, y), (x + lean * 0.35, y + h * 0.5), top], max(1.6, h * 0.07), tone[1])
+    for a in (-0.35, 0.3, 0.95, 1.6, 2.2, 2.85, 3.5):
+        reach = h * rng.uniform(0.42, 0.56)
+        tip = (top[0] + math.cos(a) * reach, top[1] + math.sin(a) * reach * 0.62 - reach * 0.3 * abs(math.cos(a)))
+        mid = ((top[0] + tip[0]) / 2, (top[1] + tip[1]) / 2 + reach * 0.2)
+        s.poly([top, (mid[0], mid[1] + reach * 0.13), tip, (mid[0], mid[1] - reach * 0.1)], tone[0])
+    s.disc(top[0], top[1], h * 0.06, tone[0])
+
+
+def desert_haze():
+    """The furthest sand, and two pyramids that are a day's drive away."""
+    s = Strip(1500, 128)
+    pyramid(s, 1030, 70, 62, 52, *DESERT_FAR)
+    pyramid(s, 1140, 46, 40, 52, *DESERT_FAR)
+    pyramid(s, 240, 40, 34, 52, *DESERT_FAR)
+    rolling(s, 60, ((9, 2, 0.4), (5, 5, 1.7), (3, 9, 2.6)), DESERT_FAR[0])
+    return s, s.hazed(70, 0.3, DESERT_HAZE)
+
+
+def desert_far():
+    """The great pyramids on their plateau, three small ones beside them, and the sphinx."""
+    s = Strip(1700, 236)
+    base = 26
+    pyramid(s, 700, 150, 150, base, *DESERT_STONE)
+    pyramid(s, 420, 196, 196, base, *DESERT_STONE)
+    pyramid(s, 935, 96, 96, base, *DESERT_STONE)
+    for x, h in ((1062, 34), (1112, 28), (1156, 23)):
+        pyramid(s, x, h * 0.95, h, base, *DESERT_STONE)
+    # The sphinx, looking east: its haunches and back, its chest, its paws stretched out in
+    # front, and its head in its headcloth.
+    x, lit, shade = 1290, *DESERT_STONE
+    s.poly([(x, base), (x, base + 15), (x + 6, base + 23), (x + 18, base + 26), (x + 74, base + 26), (x + 74, base)], shade)
+    s.poly([(x + 74, base), (x + 74, base + 11), (x + 118, base + 11), (x + 124, base + 7), (x + 126, base)], shade)
+    s.poly([(x + 60, base + 22), (x + 64, base + 45), (x + 70, base + 49), (x + 80, base + 49), (x + 86, base + 44), (x + 90, base + 24), (x + 84, base + 10), (x + 70, base + 10)], shade)
+    s.poly([(x + 76, base + 28), (x + 76, base + 45), (x + 86, base + 45), (x + 89, base + 38), (x + 86, base + 36), (x + 86, base + 28)], lit)
+    s.box(x + 76, base + 4, 46, 3.4, lit)
+    rolling(s, base + 4, ((4, 3, 0.9), (2.5, 7, 2.2)), DESERT_DUNE[0])
+    return s, s.hazed(120, 0.3, DESERT_HAZE)
+
+
+def desert_mid():
+    """Dunes, each with its far side in shade, and an oasis among them: palms round a pool."""
+    s = Strip(1300, 112)
+    rng = random.Random(41)
+    rolling(s, 30, ((5, 2, 1.1), (3, 5, 0.2)), DESERT_DUNE[0])
+    for x, w, h in ((120, 330, 46), (470, 260, 34), (735, 380, 58), (1080, 300, 40)):
+        dune(s, x, w, h, 22, *DESERT_DUNE)
+    for x, y, h in ((884, 30, 44), (902, 33, 34), (958, 32, 40), (975, 30, 30), (936, 36, 26)):
+        palm(s, x, y, h, rng)
+    for x, y, h in ((258, 40, 36), (276, 38, 28), (1232, 34, 32)):
+        palm(s, x, y, h, rng)
+    rolling(s, 20, ((3, 3, 2.4), (2, 8, 0.7)), DESERT_DUNE[0])
+    # The pool lies in the hollow between two dunes, in front of its palms.
+    s.disc(930, 25, 40, DESERT_NEAR[0], 6.6)
+    s.disc(930, 25.4, 37, DESERT_WATER, 5.2)
+    s.disc(918, 26.6, 15, (176, 224, 226), 1.1)
+    return s, s.hazed(60, 0.18, DESERT_HAZE)
+
+
+def desert_near():
+    """The nearest sand, low, with the wind's ripples in it."""
+    s = Strip(1100, 60)
+    top = rolling(s, 34, ((7, 2, 0.5), (4, 3, 2.1), (2, 7, 1.0)), DESERT_NEAR[0])
+    rng = random.Random(3)
+    x = 0
+    while x < s.length:
+        w = rng.uniform(26, 60)
+        y = top(x) - rng.uniform(7, 22)
+        s.line([(x, y), (x + w * 0.3, y + 1.6), (x + w * 0.65, y + 0.2), (x + w, y + 1.4)], 1.1, DESERT_NEAR[1])
+        x += w * rng.uniform(0.7, 1.6)
+    a = s.hazed(30, 0.0, DESERT_HAZE)
+    # It runs out into the colour of the ground behind the road.
+    rows = np.clip((np.arange(a.shape[0]) / s.k - (s.top - 12)) / 12, 0, 1)[:, None, None]
+    a[..., :3] = a[..., :3] * (1 - rows) + np.array((236, 220, 194), np.float32) * rows
+    return s, a
+
+
+@functools.lru_cache(maxsize=None)
+def desert_layers():
+    """The desert's bands, the furthest first: each with the strip it was drawn on."""
+    return [('haze', *desert_haze()), ('far', *desert_far()), ('mid', *desert_mid()), ('near', *desert_near())]
 
 
 def town(src):
@@ -620,12 +745,8 @@ def town(src):
 
 def pyramids(src):
     s = Sheet('pyramids')
-    unit, ground = 1000 / 3072, 1328
-    f = os.path.join(src, 'pyramid')
-    s.band('bank', rgba(f, 'layer-1.png'), (0, 700), ground, unit, tops=False)
-    s.band('far', rgba(f, 'layer-2.png'), (828, 946), ground, unit, stretch=1.25)
-    s.band('mid', rgba(f, 'layer-3.png'), (778, 1196), ground, unit)
-    s.band('near', rgba(f, 'layer-4.png'), (820, 1536), ground, unit, stretch=0.85)
+    for name, strip, a in desert_layers():
+        strip.band(s, name, a)
     return s
 
 
@@ -721,12 +842,12 @@ def thumbs(src, out):
     city = rgba(os.path.join(src, 'city'), 'layer-1.png')
     whole = {
         'meadow': (over(rgba(fence, 'layer-1.png'), rgba(fence, 'layer-6.png'), rgba(fence, 'layer-2.png'), rgba(fence, 'layer-3.png'), green_hills(city)), (400, 100)),
-        'town': (np.asarray(town_view(town_layers(), 960, 540, 1.6, 530, 0.672).convert('RGB')).astype(np.float32), (0, 0, 540)),
+        'town': (drawn_view(town_layers(), TOWN_SKY, 960, 540, 1.6, 530, 0.672), (0, 0, 540)),
         'seaside': (rgba(os.path.join(src, 'seaview'), 'seaview_complete.png'), (818, 0, 1700)),
         'dusk': (rgba(os.path.join(src, 'hills'), 'scenery_complete.png'), (160, 0, 1260)),
         'canyon': (rgba(os.path.join(src, 'canyon'), 'desert.png'), (400, 300, 1700)),
         'mountains': (rgba(os.path.join(src, 'mountains'), 'landscape.png'), (250, 200, 800)),
-        'pyramids': (rgba(os.path.join(src, 'pyramid'), 'full-background.png'), (400, 80)),
+        'pyramids': (drawn_view(desert_layers(), DESERT_SKY, 960, 540, 1.9, 520, 0.03, 0.17), (0, 0, 540)),
     }
     total = 0
     for name, (picture, (x, y, *height)) in whole.items():

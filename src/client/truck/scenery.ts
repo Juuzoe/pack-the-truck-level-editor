@@ -210,6 +210,7 @@ export function drawGround(P: Painter, x0: number, x1: number, bottom: number, s
     edge.map((p) => ({ x: p.x, y: bottom + 10 })),
     scene.ground
   );
+  groundMarks(P, x0, x1, top, scenery, travel, seed);
   if (scene.name === 'seaside') seaWall(P, x0, x1, top, scenery, travel, seed);
   else if (scene.name === 'town') {
     // The pavement: a paler step along its far edge, under the houses, and the joints of its
@@ -221,6 +222,53 @@ export function drawGround(P: Painter, x0: number, x1: number, bottom: number, s
     P.rect(x0 - 40, top, x1 - x0 + 80, 4 * u, '#e9e4d9');
     P.line(x0 - 40, top + 4 * u, x1 + 40, top + 4 * u, scene.groundEdge, 1.2);
   } else P.polyline(edge, scene.name === 'meadow' ? 2.6 * u : 1.2, scene.groundEdge);
+}
+
+/**
+ * Small marks on the ground behind the road, which pass with what stands on it: tufts of
+ * grass, ripples in the sand, stones. They lie in two rows, the nearer one a little larger.
+ */
+function groundMarks(P: Painter, x0: number, x1: number, top: number, scenery: Scenery, travel: number, seed: number): void {
+  const marks = scenery.scene.marks;
+  if (!marks) return;
+  const u = scenery.scale * scenery.zoom;
+  const cell = 43 * scenery.scale;
+  const shift = travel * DEPTH;
+  for (let c = Math.floor((x0 - cell + shift) / cell); c * cell - shift < x1 + cell; c++) {
+    const mix = Math.imul(c + seed * 29 + 3, 2654435761) >>> 0;
+    if (mix % 5 === 0) continue;
+    const row = (mix >>> 3) & 1;
+    const x = c * cell + ((mix >>> 5) % 30) * scenery.scale - shift;
+    const y = top + (13 + row * 17 + ((mix >>> 10) % 6)) * u;
+    const k = (0.62 + row * 0.26) * u;
+    if (marks.kind === 'grass') {
+      P.polyline(
+        [
+          { x: x - 4 * k, y },
+          { x: x - 1.5 * k, y: y - 6 * k },
+          { x, y: y - 0.5 * k },
+          { x: x + 2 * k, y: y - 7 * k },
+          { x: x + 4.5 * k, y },
+        ],
+        1.3 * k,
+        marks.colour
+      );
+    } else if (marks.kind === 'sand') {
+      P.polyline(
+        [
+          { x: x - 9 * k, y },
+          { x: x - 4 * k, y: y - 1.8 * k },
+          { x: x + 2 * k, y },
+          { x: x + 8 * k, y: y - 1.6 * k },
+        ],
+        1.1 * k,
+        marks.colour
+      );
+    } else {
+      P.ellipse(x, y, 3.4 * k, 1.9 * k, marks.colour);
+      if (mix & 64) P.ellipse(x + 6.5 * k, y + 1.2 * k, 1.8 * k, 1.1 * k, marks.colour);
+    }
+  }
 }
 
 /**

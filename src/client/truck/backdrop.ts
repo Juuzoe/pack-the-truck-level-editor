@@ -107,6 +107,30 @@ function flock(P: Painter, f: Frame, layers: readonly Layer[]): void {
   }
 }
 
+/** Small woods on the green hills: two or three round trees together, here and there along the crests. */
+function copses(P: Painter, f: Frame, layers: readonly Layer[]): void {
+  const index = layers.findIndex((l) => 'band' in l && l.band === 'hills');
+  const hills = layers[index];
+  if (!hills || !('band' in hills)) return;
+  const u = f.unit;
+  for (const [j, share] of [0.03, 0.22, 0.3, 0.46, 0.64, 0.71, 0.9].entries()) {
+    const spot = onBand(f, hills, index, share);
+    if (!spot) continue;
+    const trees = 2 + (j % 2);
+    for (const x of spot.xs) {
+      for (let k = 0; k < trees; k++) {
+        const size = (k === 1 ? 1 : 0.76) * (0.9 + (j % 3) * 0.14) * u;
+        const tx = x + (k - (trees - 1) / 2) * 9 * u;
+        // A little way down the slope, so no trunk hangs over the crest.
+        const y = spot.y + (6 + (k % 2) * 2) * u;
+        P.rect(tx - 0.9 * size, y - 6 * size, 1.8 * size, 6 * size, '#6b5a3c');
+        P.circle(tx, y - 10 * size, 5.6 * size, '#3f8f2b');
+        P.circle(tx - 1.6 * size, y - 11.8 * size, 2.3 * size, '#5aa83f');
+      }
+    }
+  }
+}
+
 /** A lighthouse on the far coast, at its highest point, its lamp glowing and fading every four seconds. */
 function lighthouse(P: Painter, f: Frame, layers: readonly Layer[]): void {
   const index = layers.findIndex((l) => 'band' in l && l.band === 'coast');
@@ -117,9 +141,10 @@ function lighthouse(P: Painter, f: Frame, layers: readonly Layer[]): void {
   const share = (tops.indexOf(Math.min(...tops)) + 0.5) / tops.length;
   const spot = onBand(f, coast, index, share);
   if (!spot) return;
-  const u = f.unit;
+  // Twice the size of the coast's own things: it is the one landmark on it.
+  const u = f.unit * 2;
   for (const x of spot.xs) {
-    const y = spot.y + 2 * u;
+    const y = spot.y + 1 * u;
     P.poly(
       [
         { x: x - 3.4 * u, y },
@@ -149,15 +174,16 @@ function lighthouse(P: Painter, f: Frame, layers: readonly Layer[]): void {
   }
 }
 
-/** Sailing boats out on the water: small ones far out, a larger one nearer the wall, each sailing its own way. */
+/** Sailing boats out on the water: small ones far out, larger ones nearer the wall, each sailing its own way. */
 function boats(P: Painter, f: Frame): void {
   const u = f.unit;
   const span = f.view.x1 - f.view.x0 + 700 * u;
   // Each: its height above the wall's top, its size, its own speed in road units a second, and its sail.
   const fleet = [
-    [142, 0.42, 1.6, '#f6f1e4'],
-    [112, 0.62, -2.2, '#f3d9a6'],
-    [70, 0.95, 2.8, '#f6f1e4'],
+    [156, 0.42, -1.1, '#f6f1e4'],
+    [144, 0.62, 1.6, '#f3d9a6'],
+    [116, 0.95, -2.2, '#f6f1e4'],
+    [74, 1.45, 2.8, '#f3d9a6'],
   ] as const;
   for (const [j, [rise, size, speed, sail]] of fleet.entries()) {
     const own = (speed * u * f.clock) / 1000;
@@ -324,6 +350,7 @@ export function drawBackdrop(P: Painter, W: number, H: number, view: View, trave
     if ('band' in layer) band(P, f, layer, i);
     else if (layer.draw === 'sun') sun(P, f, W);
     else if (layer.draw === 'flock') flock(P, f, layers);
+    else if (layer.draw === 'copses') copses(P, f, layers);
     else if (layer.draw === 'lighthouse') lighthouse(P, f, layers);
     else boats(P, f);
   });

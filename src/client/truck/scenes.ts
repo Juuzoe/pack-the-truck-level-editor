@@ -61,7 +61,26 @@ export type Layer =
       /** A band of clouds has nothing under it. */
       open?: boolean;
     }
-  | { draw: 'sun' | 'boats' | 'lighthouse' | 'flock' };
+  | { draw: 'sun' | 'boats' | 'lighthouse' | 'flock' | 'copses' };
+
+/**
+ * A world's road. Its top edge is where the wheels run in every world, under the same ink line;
+ * the rest is the world's own.
+ */
+export type Road = {
+  /** Its surface, and the lighter band along its top where the light catches it. */
+  surface: string;
+  lip: string;
+  /** Its dashes, or on a track its ruts. */
+  marks: string;
+  /** The strip along its near edge, gravel or kerb stones, and the stones or joints in it. */
+  verge: string;
+  stones: string;
+  /** A row of kerb stones along the near edge, their joints showing. */
+  kerb?: boolean;
+  /** A track of packed earth or sand: ruts in place of painted dashes. */
+  track?: boolean;
+};
 
 export type Scene = {
   name: SceneName;
@@ -75,6 +94,10 @@ export type Scene = {
   groundEdge: string;
   /** A wall or a pavement has a straight edge; open country a rolling one. */
   straight?: boolean;
+  /** Small marks on that ground, which pass with what stands on it: grass, ripples in sand, or stones. */
+  marks?: { kind: 'grass' | 'sand' | 'stones'; colour: string };
+  /** The road itself. */
+  road: Road;
   /** The field in front of the road: by the road, further down, and at the bottom of the picture. */
   field: readonly [string, string, string];
   tuft: string;
@@ -117,10 +140,13 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
       { band: 'far', depth: 0.043 },
       { band: 'mid', depth: 0.08 },
       { band: 'hills', depth: 0.145 },
+      { draw: 'copses' },
       { draw: 'flock' },
     ],
     ground: '#4f9f2f',
     groundEdge: '#83cf65',
+    marks: { kind: 'grass', colour: '#3f8a25' },
+    road: { surface: '#5b5563', lip: '#726c7c', marks: '#f1e7cc', verge: '#b9ad93', stones: '#978b72' },
     field: ['#5cab39', '#519c31', '#418728'],
     tuft: '#35771f',
     line: '#5b4636',
@@ -151,6 +177,7 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
     ground: '#d9d3c6',
     groundEdge: '#b9b1a1',
     straight: true,
+    road: { surface: '#57525f', lip: '#6f6978', marks: '#f4eedc', verge: '#d8d1c2', stones: '#b3ab9a', kerb: true },
     field: ['#5cab39', '#519c31', '#418728'],
     tuft: '#35771f',
     line: '#5b4636',
@@ -165,7 +192,11 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
   // A coast road along a sea wall: lamps, a cat on the wall, boats out on the water.
   seaside: {
     name: 'seaside',
-    sky: [[432, '#8db4cc']],
+    sky: [
+      [432, '#7fb0d0'],
+      [240, '#a5c9de'],
+      [172, '#cde1ea'],
+    ],
     sun: { colour: '#fdf3cf', glow: 'rgba(255,255,255,0.3)' },
     layers: [
       { draw: 'sun' },
@@ -178,6 +209,7 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
     ground: '#676767',
     groundEdge: '#b8b8b8',
     straight: true,
+    road: { surface: '#4d5560', lip: '#66707c', marks: '#eef1ee', verge: '#c9b783', stones: '#a8975f' },
     field: ['#dccb9c', '#d2bf8d', '#c1ac78'],
     tuft: '#9c935c',
     shade: '#393939',
@@ -207,6 +239,8 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
     ],
     ground: '#231a18',
     groundEdge: '#3a2b26',
+    marks: { kind: 'grass', colour: '#3a2b26' },
+    road: { surface: '#2e2932', lip: '#433c4a', marks: '#b4aa95', verge: '#3d2e29', stones: '#55433b' },
     field: ['#2a1f1c', '#241a17', '#1b1311'],
     tuft: '#40302a',
     shade: '#201818',
@@ -232,6 +266,8 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
     ],
     ground: '#41362d',
     groundEdge: '#57483c',
+    marks: { kind: 'stones', colour: '#57483c' },
+    road: { surface: '#4b3f3a', lip: '#64554d', marks: '#e0b253', verge: '#5d4c40', stones: '#7a6555' },
     field: ['#4a3d33', '#41362d', '#352b24'],
     tuft: '#5e4d40',
     shade: '#2c231e',
@@ -257,6 +293,8 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
     ],
     ground: '#3b4f61',
     groundEdge: '#4f6579',
+    marks: { kind: 'stones', colour: '#4f6579' },
+    road: { surface: '#3c4857', lip: '#54637a', marks: '#e6ebf0', verge: '#5b7186', stones: '#7f95a9' },
     field: ['#42586b', '#3a4e60', '#2e4051'],
     tuft: '#28384a',
     shade: '#27384a',
@@ -267,20 +305,26 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
     props: ['stone', 'fern', 'tuft', 'log', 'mushroom'],
     life: ['eagle'],
   },
-  // The desert road past the pyramids: palms, tents and a caravan.
+  // The desert track past the pyramids on a hot clear day: dunes, an oasis, palms, tents and a caravan.
   pyramids: {
     name: 'pyramids',
-    sky: [[432, '#f1e8bb']],
-    sun: { colour: '#ffd45c', glow: 'rgba(255,246,206,0.6)' },
+    sky: [
+      [432, '#6fc3cf'],
+      [210, '#b2e0dc'],
+      [70, '#f6ecd4'],
+    ],
+    sun: { colour: '#ffd45c', glow: 'rgba(255,255,255,0.5)' },
     layers: [
-      { band: 'bank', depth: 0.014, drift: 0.6 },
       { draw: 'sun' },
+      { band: 'haze', depth: 0.02 },
       { band: 'far', depth: 0.041 },
-      { band: 'mid', depth: 0.072 },
-      { band: 'near', depth: 0.123 },
+      { band: 'mid', depth: 0.075 },
+      { band: 'near', depth: 0.125 },
     ],
     ground: '#ecdcc2',
     groundEdge: '#cdb893',
+    marks: { kind: 'sand', colour: '#d6c19c' },
+    road: { surface: '#cfb588', lip: '#e2cfa6', marks: '#ad9263', verge: '#d9c69c', stones: '#b39a6c', track: true },
     field: ['#e6d4b2', '#dcc8a1', '#c9b388'],
     tuft: '#b39a6c',
     line: '#6b5540',

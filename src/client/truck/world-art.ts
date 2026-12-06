@@ -323,10 +323,6 @@ export function illustratedTruckSurface(P: Painter, b: Body, f: number): void {
 
 type View = { x0: number; y0: number; x1: number; y1: number };
 
-/** The road is the same in every world; the sky, the hills and the field are the world's own. */
-const ROAD = '#5b5563';
-const ROAD_LINE = '#e9dfc4';
-
 /**
  * Everything behind the road: the world's far picture, then the ground behind the road with
  * what stands on it, all at the truck's scale and standing where the road is on screen.
@@ -364,30 +360,37 @@ export function illustratedGround(
   const first = top[0],
     last = top.at(-1);
   if (!first || !last) return;
-  // The home screen's road: asphalt under an ink edge, a dashed centre line, then the field down
-  // to the bottom of the view. The wheels sit on the ink edge, where the old road edge was.
+  // The road is as wide as the truck needs: it starts a little way behind the wheels and comes
+  // well forward of them, so the truck stands on it and the dashes pass under it. Its far edge
+  // is ink and follows the line the wheels run on. It has the world's own surface, a lighter
+  // band along that far edge, dashes or ruts, and a verge of gravel or kerb stones along the
+  // near one. Then the field, down to the bottom of the view.
   const [GRASS, GRASS_LOW, GRASS_DEEP] = scene.field;
-  const road = 22 * zoom;
-  const kerb = top.map((p) => ({ x: p.x, y: p.y + road }));
-  P.strip(kerb, top.map((p) => ({ x: p.x, y: bottom + 10 })), GRASS);
-  P.strip(
-    top.map((p) => ({ x: p.x, y: p.y + road + 26 * zoom })),
-    top.map((p) => ({ x: p.x, y: bottom + 10 })),
-    GRASS_LOW
-  );
+  const { surface, lip, marks, verge, stones, kerb: kerbStones, track } = scene.road;
+  const u = near.unit;
+  const far = -7 * u;
+  const road = 30 * u;
+  const shoulder = 8 * u;
+  const down = (by: number): Vec[] => top.map((p) => ({ x: p.x, y: p.y + by }));
+  const floor = top.map((p) => ({ x: p.x, y: bottom + 10 }));
+  const back = down(far);
+  const kerb = down(road);
+  const under = road + shoulder;
+  P.strip(down(under), floor, GRASS);
+  P.strip(down(under + 26 * zoom), floor, GRASS_LOW);
   // The field darkens towards the bottom of the picture: one rectangle from under the road's
   // lowest dip, starting in the same green so its edge can't be seen.
   let low = first.y;
   for (const p of top) if (p.y > low) low = p.y;
-  const field = low + road + 26 * zoom;
+  const field = low + under + 26 * zoom;
   if (bottom + 10 > field) P.gradient(first.x, field, last.x - first.x, bottom + 10 - field, GRASS_LOW, GRASS_DEEP);
-  P.strip(top, kerb, ROAD);
-  P.polyline(kerb, 2.4 * zoom, INK);
-  P.polyline(
-    top.map((p) => ({ x: p.x, y: p.y + 1.6 * zoom })),
-    3.2 * zoom,
-    INK
-  );
+  P.strip(kerb, down(under), verge);
+  P.strip(back, kerb, surface);
+  P.strip(back, down(far + 4.5 * u), lip);
+  // A painted line along the near edge of a made road.
+  if (!track) P.polyline(down(road - 4.5 * u), 1.3 * u, marks);
+  P.polyline(kerb, 2.4 * zoom, track ? scene.line : INK);
+  P.polyline(down(far + 1.6 * zoom), 3.2 * zoom, INK);
   const span = last.x - first.x;
   const at = (x: number): Vec | undefined =>
     top[
@@ -396,26 +399,43 @@ export function illustratedGround(
         Math.max(0, Math.round(((x - first.x) / span) * (top.length - 1)))
       )
     ];
-  // Dashes run with the road, so they read as speed. They wrap round a whole number of gaps, so
-  // two never meet where the row starts again.
-  const dash = 34 * zoom;
-  const gap = 72 * zoom;
-  const dashes = Math.ceil(span / gap) + 1;
-  const ring = dashes * gap;
-  for (let i = 0; i < dashes; i++) {
-    const x = first.x + ((((i * gap - travel * zoom) % ring) + ring) % ring);
+  /** Things `step` apart that run with the road, on a ring of whole steps, so two never meet where the row starts again. */
+  const run = (step: number, draw: (x: number, i: number) => void): void => {
+    const n = Math.ceil(span / step) + 1;
+    for (let i = 0; i < n; i++) {
+      const x = first.x + ((((i * step - travel * zoom) % (n * step)) + n * step) % (n * step));
+      if (x <= last.x) draw(x, i);
+    }
+  };
+  // Flecks in the surface, and stones in the verge or the joints of its kerb stones.
+  run(31 * u, (x, i) => {
+    const p = at(x);
+    if (!p) return;
+    const mix = Math.imul(i + 7, 2654435761) >>> 0;
+    const y = p.y + ((mix & 1 ? 1.5 : 18) + ((mix >>> 3) % 4)) * u;
+    P.line(x, y, x + (3 + ((mix >>> 5) % 4)) * u, y, lip, 1.2 * u);
+    if (kerbStones) P.line(x, p.y + road + 1.2 * zoom, x, p.y + under, stones, 1.1 * zoom);
+    else if (mix % 3) P.circle(x + 11 * u, p.y + road + (2.6 + ((mix >>> 8) % 4)) * u, (0.9 + ((mix >>> 11) % 3) * 0.35) * u, stones);
+  });
+  // Dashes run with the road, so they read as speed. A track has two rows of ruts for them.
+  const dash = 32 * u;
+  run(78 * u, (x, i) => {
     const a = at(x),
       b = at(x + dash);
-    if (!a || !b || x + dash > last.x) continue;
-    P.line(x, a.y + road * 0.55, x + dash, b.y + road * 0.55, ROAD_LINE, 3.4 * zoom);
-  }
-  // Grass tufts, passing at the road's speed, on a ring of whole steps too.
-  const tufts = Math.ceil(span / 59) + 1;
-  for (let i = 0; i < tufts; i++) {
-    const x = first.x + ((((i * 59 - travel * zoom) % (tufts * 59)) + tufts * 59) % (tufts * 59));
+    if (!a || !b || x + dash > last.x) return;
+    if (!track) {
+      P.line(x, a.y + 11.5 * u, x + dash, b.y + 11.5 * u, marks, 3.4 * u);
+      return;
+    }
+    const lead = (i % 2 ? 9 : 0) * u;
+    P.line(x + lead, a.y + 4.5 * u, x + dash, b.y + 4.5 * u, marks, 2.2 * u);
+    P.line(x, a.y + 20 * u, x + dash - lead, b.y + 20 * u, marks, 2.2 * u);
+  });
+  // Grass tufts in the field, passing at the road's speed.
+  run(59 * zoom, (x, i) => {
     const p = at(x);
-    if (!p || x > last.x) continue;
-    const y = p.y + road + 12 * zoom + (i % 3) * 18 * zoom;
+    if (!p) return;
+    const y = p.y + under + 12 * zoom + (i % 3) * 18 * zoom;
     P.polyline(
       [
         { x: x - 4 * zoom, y: y - 1 * zoom },
@@ -427,8 +447,8 @@ export function illustratedGround(
       1.4 * zoom,
       scene.tuft
     );
-  }
-  drawField(P, first.x, last.x, near.base + road, bottom, (x) => (at(x)?.y ?? near.base) + road, travel * zoom, near.unit, scene, clock);
+  });
+  drawField(P, first.x, last.x, near.base + under, bottom, (x) => (at(x)?.y ?? near.base) + under, travel * zoom, near.unit, scene, clock);
 }
 
 export function illustratedDepot(

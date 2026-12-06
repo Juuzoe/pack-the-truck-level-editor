@@ -50,3 +50,17 @@ void test('a world has something by its road, something in its field and a sky',
     for (let i = 1; i < scene.sky.length; i++) assert.ok((scene.sky[i]?.[0] ?? 0) < (scene.sky[i - 1]?.[0] ?? 0), world);
   }
 });
+
+void test('every world has a road of its own, and its marks show on its surface', () => {
+  const light = (hex: string): number => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  };
+  for (const world of SCENES) {
+    const { surface, lip, marks, verge, stones } = SCENE_LIST[world].road;
+    for (const colour of [surface, lip, marks, verge, stones]) assert.match(colour, /^#[0-9a-f]{6}$/, `${world} ${colour}`);
+    assert.ok(Math.abs(light(marks) - light(surface)) > 30, `${world} marks`);
+    // The band along the far edge is the surface catching the light.
+    assert.ok(light(lip) > light(surface), `${world} lip`);
+  }
+});
