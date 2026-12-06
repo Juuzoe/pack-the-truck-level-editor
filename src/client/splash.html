@@ -19,8 +19,15 @@
       <div class="sun" aria-hidden="true"></div>
       <div class="clouds" aria-hidden="true"></div>
       <svg class="hills" viewBox="0 0 1600 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <polygon fill="#a9d8c9" points="0,220 0,150 150,62 310,168 470,44 650,176 820,72 990,168 1150,52 1330,178 1490,84 1600,140 1600,220" />
-        <polygon fill="#7fbf9c" points="0,220 0,196 190,112 370,204 560,124 740,212 930,114 1120,206 1300,122 1480,202 1600,156 1600,220" />
+        <defs>
+          <linearGradient id="far-hills" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#a6dcea" />
+            <stop offset="1" stop-color="#f4fbfd" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#far-hills)" d="M0,220V150Q200,-30 400,150Q600,-40 800,150Q1000,-30 1200,150Q1400,-40 1600,150V220Z" />
+        <path fill="#83cf65" d="M0,220V132C180,132 300,196 520,176C760,154 900,92 1120,100C1320,108 1420,172 1600,150V220Z" />
+        <path fill="#4f9f2f" d="M0,220V146C180,146 300,210 520,190C760,168 900,106 1120,114C1320,122 1420,186 1600,164V220Z" />
       </svg>
 
       <div class="roadside" aria-hidden="true"></div>

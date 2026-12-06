@@ -1,4 +1,4 @@
-import { ELEPHANT_NOSTRIL } from './animal-art.ts';
+import { CROCODILE_MOUTH, ELEPHANT_NOSTRIL } from './animal-art.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -191,7 +191,7 @@ await test('crocodile grips only mouth cargo and creates one reciprocal joint, c
   const c = cargo(0, -50);
   tick(b, [b, c], 70);
   assert.equal(meta(b).brain?.state, 'sleep');
-  body.setPosition(c, reactionPoint(b, 70, 0));
+  body.setPosition(c, reactionPoint(b, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y));
   tick(b, [b, c], 71);
   assert.equal(meta(b).brain?.state, 'clamp');
   const joints: ReturnType<typeof M.Constraint.create>[] = [];
@@ -229,7 +229,7 @@ await test('a moving held parcel physically drags the crocodile through the join
   const engine = Engine.create();
   engine.gravity.y = 0;
   const b = passenger('crocodile');
-  const c = cargo(70, 0);
+  const c = cargo(CROCODILE_MOUTH.x, CROCODILE_MOUTH.y);
   Composite.add(engine.world, [b, c]);
   tick(b, [b, c], 70);
   const links = createJawLinks({
@@ -240,7 +240,7 @@ await test('a moving held parcel physically drags the crocodile through the join
   body.setVelocity(c, { x: 3, y: 0 });
   for (let step = 0; step < 40; step++) Engine.update(engine, 1000 / 60);
   assert.ok(b.position.x > 1, 'the crocodile must move with the load');
-  assert.ok(Math.abs(c.position.x - b.position.x - 70) < 3, 'the jaws must keep their grip');
+  assert.ok(Math.abs(c.position.x - b.position.x - CROCODILE_MOUTH.x) < 3, 'the jaws must keep their grip');
   links.clear();
   assert.equal(engine.world.constraints.length, 0);
 });

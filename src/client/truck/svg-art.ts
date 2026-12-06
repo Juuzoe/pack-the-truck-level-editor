@@ -156,13 +156,32 @@ export class SvgArt {
   }
 }
 
-/** Same flat cutout language as the cargo skins. */
+type Pt = readonly [number, number];
+
+/** The glue bottle, drawn like the special cargo: flat facets inside one warm brown line. */
 export function glueArtIcon(): string {
   const P = new SvgArt();
-  const ink = '#302b29';
-  P.poly([{ x: 34, y: 5 }, { x: 46, y: 5 }, { x: 49, y: 23 }, { x: 31, y: 23 }], '#d6a154', ink, 2.5);
-  P.poly([{ x: 29, y: 23 }, { x: 51, y: 23 }, { x: 51, y: 32 }, { x: 59, y: 38 }, { x: 59, y: 72 }, { x: 21, y: 72 }, { x: 21, y: 38 }, { x: 29, y: 32 }], '#f4e4c9', ink, 2.7);
-  P.rect(27, 42, 26, 23, '#9da66b', 1);
-  P.poly([{ x: 40, y: 45 }, { x: 34, y: 55 }, { x: 35, y: 59 }, { x: 40, y: 62 }, { x: 45, y: 59 }, { x: 46, y: 55 }], '#f4e4c9');
+  const ink = '#433027';
+  const ring = (pts: readonly Pt[]) => pts.map(([x, y]) => ({ x, y }));
+  /** A part: its outline in a base tone, its facets over that, and the line round it. */
+  const part = (outline: readonly Pt[], base: string, facets: readonly (readonly [string, readonly Pt[]])[]) => {
+    P.poly(ring(outline), base);
+    for (const [fill, pts] of facets) P.poly(ring(pts), fill);
+    P.poly(ring(outline), null, ink, 2.6);
+  };
+  const cream = '#f6ead6';
+  const shade = '#e6d4b8';
+  // The nozzle, with glue at its tip.
+  part([[34.5, 5], [45.5, 5], [48.5, 23], [31.5, 23]], '#d6a154', [
+    ['#e6bd74', [[34.5, 5], [39.5, 5], [38.5, 23], [31.5, 23]]],
+    ['#ffc137', [[34.5, 5], [45.5, 5], [46.4, 10.5], [33.6, 10.5]]],
+  ]);
+  part([[29, 23], [51, 23], [51, 32], [59, 38.5], [59, 72], [21, 72], [21, 38.5], [29, 32]], cream, [
+    [shade, [[46, 23], [51, 23], [51, 32], [59, 38.5], [59, 72], [50, 72], [50, 38], [46, 33]]],
+    ['#9da66b', [[27, 43], [53, 43], [53, 65], [27, 65]]],
+    ['#8a9459', [[53, 43], [53, 65], [36, 65]]],
+    [cream, [[40, 45.5], [34, 55.5], [35.2, 59.6], [40, 62], [44.8, 59.6], [46, 55.5]]],
+    [shade, [[40, 45.5], [40, 62], [44.8, 59.6], [46, 55.5]]],
+  ]);
   return P.svg([0, 0, 80, 80]);
 }

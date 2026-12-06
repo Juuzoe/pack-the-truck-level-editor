@@ -2,6 +2,7 @@ import { ANIMAL_KINDS, BALANCE_SIDES, BALANCE_STEPS, CARGO_KINDS, CUSTOM_LIMITS,
 import { ITEM_CATALOG } from '../../shared/items';
 import { PEDAL_SECONDS, STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
+import { SCENES, SCENE_LABELS, type SceneName } from '../../shared/scenes';
 import { planClock } from './drive';
 import { firstAnimalTip, peekOnRest } from './animal-tips';
 import { playDraft } from './custom-play';
@@ -13,6 +14,17 @@ const LENGTHS: [number, string][] = [[240, 'Short, 4.8 m'], [300, 'Medium, 6.0 m
 const HEIGHTS: [number, string][] = [[130, 'Low'], [160, 'Medium'], [190, 'High']];
 
 const SIDE_LABELS = { size: 'Size', weight: 'Weight', strength: 'Strength' } as const;
+
+/** A small picture of each world, for the list of worlds (tools/build-scenes.py). */
+const WORLD_PICTURES: Readonly<Record<SceneName, string>> = {
+  meadow: new URL('./art/scenes/thumb-meadow.webp', import.meta.url).href,
+  town: new URL('./art/scenes/thumb-town.webp', import.meta.url).href,
+  seaside: new URL('./art/scenes/thumb-seaside.webp', import.meta.url).href,
+  dusk: new URL('./art/scenes/thumb-dusk.webp', import.meta.url).href,
+  canyon: new URL('./art/scenes/thumb-canyon.webp', import.meta.url).href,
+  mountains: new URL('./art/scenes/thumb-mountains.webp', import.meta.url).href,
+  pyramids: new URL('./art/scenes/thumb-pyramids.webp', import.meta.url).href,
+};
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 const nameOf = (id: string): string => ITEM_CATALOG.get(id)?.name ?? id;
@@ -258,6 +270,38 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       render();
     };
     body.append(section('Balance on this level', make('p', 'Change how big, heavy and strong each piece is, on this level only. A bigger piece is worth more points.', 'custom-note'), balance, usual));
+
+    // ---- The world: where the level is. It changes the look of the drive and nothing else.
+    const worlds = make('div', '', 'custom-worlds');
+    worlds.setAttribute('role', 'radiogroup');
+    worlds.setAttribute('aria-labelledby', 'custom-world-title');
+    const chosen = draft.scene ?? 'meadow';
+    for (const name of SCENES) {
+      const card = make('label', '', 'custom-world');
+      const pick = make('input');
+      pick.type = 'radio';
+      pick.name = 'custom-world';
+      pick.value = name;
+      pick.checked = name === chosen;
+      pick.dataset.at = `world-${name}`;
+      pick.onchange = () => {
+        // The green hills are what a level gets when it names no world.
+        if (name === 'meadow') delete draft.scene;
+        else draft.scene = name;
+        render();
+      };
+      const picture = make('img');
+      picture.src = WORLD_PICTURES[name];
+      picture.alt = '';
+      picture.width = 240;
+      picture.height = 135;
+      card.append(pick, picture, make('span', SCENE_LABELS[name]));
+      worlds.append(card);
+    }
+    const world = section('World', make('p', 'Where the delivery drives. The world changes how the drive looks and nothing else, so a new one needs no new test drive.', 'custom-note'), worlds);
+    const worldTitle = world.querySelector('h3');
+    if (worldTitle) worldTitle.id = 'custom-world-title';
+    body.append(world);
 
     // ---- The road: its parts in order.
     const road = make('div', '', 'custom-road');

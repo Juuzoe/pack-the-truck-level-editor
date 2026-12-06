@@ -217,23 +217,12 @@ function keepsake(kind: string, x: number, y: number, s: number): Body {
 function special(kind: string, x: number, y: number, size: number): Body {
   const s = kind === 'duckling' ? size * DUCKLING_SIZE : size;
   const { parts, R, D } = builder(x, y, s);
-  const P = (pts: [number, number][]) => {
-    const v = pts.map(([a, b]) => ({ x: x + a * s, y: y + b * s }));
-    const cx = v.reduce((n, p) => n + p.x, 0) / v.length;
-    const cy = v.reduce((n, p) => n + p.y, 0) / v.length;
-    parts.push(M.Bodies.fromVertices(cx, cy, [v], {}, true));
-  };
   let color: string;
+  // The five animals traced from a picture have no shapes here: their bodies come with their
+  // drawings (animal-bodies.ts).
   switch (kind) {
     case 'elephant':
-      R(0, 0, 100, 59);
-      D(49, -10, 28);
-      D(27, -12, 29);
-      R(69, 18, 14, 48);
-      R(61, 40, 29, 12);
-      R(-35, 42, 16, 45);
-      R(27, 42, 16, 45);
-      color = '#a4a7b2';
+      color = '#979aa7';
       break;
     case 'giraffe':
       R(-9, 14, 95, 44);
@@ -244,23 +233,10 @@ function special(kind: string, x: number, y: number, size: number): Body {
       color = '#d5b86e';
       break;
     case 'sheep':
-      D(-23, -6, 28);
-      D(8, -12, 32);
-      D(30, 0, 23);
-      D(48, 3, 18);
-      R(-25, 29, 11, 38);
-      R(22, 29, 11, 38);
-      color = '#e7dfc7';
+      color = '#feecd4';
       break;
     case 'crocodile':
-      R(-9, 0, 105, 31);
-      // An actual open mouth slot, wide enough to wedge a small parcel into.
-      R(65, -25, 50, 10);
-      R(65, 25, 50, 10);
-      P([[-55, -13], [-97, 5], [-49, 11]]);
-      R(-32, 24, 18, 27);
-      R(26, 24, 18, 27);
-      color = '#88a97d';
+      color = '#a6a661';
       break;
     case 'penguin':
       parts.push(M.Bodies.polygon(x, y, 12, 34 * s));
@@ -279,12 +255,7 @@ function special(kind: string, x: number, y: number, size: number): Body {
       color = '#ccb4ce';
       break;
     case 'tortoise':
-      D(0, 0, 34);
-      R(0, 18, 67, 20);
-      D(43, 12, 14);
-      R(-22, 32, 17, 15);
-      R(23, 32, 17, 15);
-      color = '#90ad6b';
+      color = '#a29759';
       break;
     case 'duck':
     case 'duckling':
@@ -294,10 +265,7 @@ function special(kind: string, x: number, y: number, size: number): Body {
       color = kind === 'duck' ? '#f6f2e6' : '#ffd84d';
       break;
     case 'sloth':
-      D(0, 4, 29);
-      D(29, -11, 18);
-      R(-1, 30, 44, 10);
-      color = '#a68b6c';
+      color = '#b69480';
       break;
     case 'gorilla':
       // A broad body, the head up front, knuckles on the floor and short hind legs.
@@ -384,11 +352,17 @@ export function makeShape(kind: string, x: number, y: number, s = 1): Body {
 
 const icons = new Map<string, string>();
 
+/**
+ * A moment of an animal's trick for a picture of it, as a replay codes it in `mood` (see
+ * drawAnimal), and how far that moment squashes it upright.
+ */
+export type IconPose = { mood: number; squash?: number };
+
 /** A matching SVG thumbnail rendered with the same detailed object artwork. */
-export function shapeIcon(kind: string): string {
+export function shapeIcon(kind: string, pose?: IconPose): string {
   // An animal is drawn in this delivery's look, so its icon is kept per look.
   const look = ANIMALS.has(kind) ? animalLook(kind) : 'none';
-  const key = `${kind}:${look}`;
+  const key = `${kind}:${look}:${pose?.mood ?? ''}`;
   const cached = icons.get(key);
   if (cached) return cached;
   if (kind === 'glue') {
@@ -398,7 +372,8 @@ export function shapeIcon(kind: string): string {
   }
   const b = makeShape(kind, 0, 0, 1);
   const bb = b.bounds;
-  const margin = ['elephant', 'sloth'].includes(kind) ? 32 : 12;
+  // The elephant's tail hangs out behind its body.
+  const margin = kind === 'elephant' ? 22 : 12;
   // Room over the head for a hat or ears.
   const hat = look === 'none' || look === 'shades' ? 0 : 22;
   const view = [
@@ -407,6 +382,15 @@ export function shapeIcon(kind: string): string {
     bb.max.x - bb.min.x + margin * 2,
     bb.max.y - bb.min.y + margin * 2 + hat,
   ];
+  if (pose) {
+    const m = meta(b);
+    m.mood = pose.mood;
+    if (pose.squash && m.visualOffset) {
+      // Squashed down onto its feet, as a reaction squashes the body itself.
+      m.reactionScaleY = pose.squash;
+      m.visualOffset.y -= (1 - pose.squash) * (bb.max.y + m.visualOffset.y);
+    }
+  }
   const art = new SvgArt();
   drawCargo(art.pen(), b, 0);
   const svg = art.svg(view);

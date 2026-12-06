@@ -1,59 +1,78 @@
 import * as Phaser from 'phaser';
 import { C, type Vec } from './core';
-import { FRAMES, type Frame } from './art/world-frames';
+import { SCENE_ART } from './art/scene-frames';
+import type { SceneName } from '../../shared/scenes';
 
-/** The texture the world's pictures are cut from. */
-const WORLD_ART = 'world';
-const sheetUrl = new URL('./art/world.png', import.meta.url).href;
-/** Set once the sheet has loaded and been cut into its pictures. */
-let artReady = false;
-/** The sheet is on its way. */
-let artAsked = false;
+/** Each world's sheet of pictures (tools/build-scenes.py). */
+const SHEETS: Readonly<Record<SceneName, string>> = {
+  meadow: new URL('./art/scenes/meadow.webp', import.meta.url).href,
+  town: new URL('./art/scenes/town.webp', import.meta.url).href,
+  seaside: new URL('./art/scenes/seaside.webp', import.meta.url).href,
+  dusk: new URL('./art/scenes/dusk.webp', import.meta.url).href,
+  canyon: new URL('./art/scenes/canyon.webp', import.meta.url).href,
+  mountains: new URL('./art/scenes/mountains.webp', import.meta.url).href,
+  pyramids: new URL('./art/scenes/pyramids.webp', import.meta.url).href,
+};
+const sheetKey = (world: SceneName): string => `world-${world}`;
+/** The worlds whose sheets have loaded and been cut into their pictures. */
+const sheetReady = new Set<SceneName>();
+/** The worlds whose sheets are on their way. */
+const sheetAsked = new Set<SceneName>();
+/** The worlds whose sheets are kept, the latest last. A sheet is large once unpacked, so only two stay. */
+const sheetsKept: SceneName[] = [];
 
 /**
- * Loads the art sheet and cuts it into its pictures. The game doesn't wait for it: the scene
- * is drawn without its pictures until they are there, and for good if the sheet never comes.
- * It loads outside the scene's own loader, which a restart (the next level, say) would reset
- * while the sheet was still coming, so it is asked for once. A failed load is tried again by
- * the next delivery.
+ * Loads a world's sheet and cuts it into its pictures. The game doesn't wait for it: the scene
+ * is drawn with its plain colours until the pictures are there, and for good if the sheet never
+ * comes. It loads outside the scene's own loader, which a restart (the next level, say) would
+ * reset while the sheet was still coming. A failed load is tried again by the next delivery.
  */
-export function loadWorldArt(scene: Phaser.Scene): void {
+export function loadSceneArt(scene: Phaser.Scene, world: SceneName): void {
   // The game's texture manager, which outlives the scene.
   const textures = scene.textures;
-  const cut = () => {
-    const sheet = textures.get(WORLD_ART);
-    for (const [name, [x, y, w, h]] of Object.entries(FRAMES)) if (!sheet.has(name)) sheet.add(name, 0, x, y, w, h);
-    artReady = true;
-  };
-  if (artReady) return;
-  if (textures.exists(WORLD_ART)) {
-    cut();
-    return;
+  const at = sheetsKept.indexOf(world);
+  if (at >= 0) sheetsKept.splice(at, 1);
+  sheetsKept.push(world);
+  while (sheetsKept.length > 2) {
+    const old = sheetsKept.shift();
+    if (!old) break;
+    sheetReady.delete(old);
+    if (textures.exists(sheetKey(old))) textures.remove(sheetKey(old));
   }
-  if (artAsked) return;
-  artAsked = true;
+  if (sheetReady.has(world) || sheetAsked.has(world)) return;
+  sheetAsked.add(world);
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.onload = () => {
-    if (!textures.exists(WORLD_ART)) textures.addImage(WORLD_ART, img);
-    cut();
+    sheetAsked.delete(world);
+    // The player has moved on to two other worlds since.
+    if (!sheetsKept.includes(world)) return;
+    const key = sheetKey(world);
+    if (!textures.exists(key)) textures.addImage(key, img);
+    const sheet = textures.get(key);
+    const art = SCENE_ART[world];
+    for (const [name, { box }] of [...Object.entries(art.bands), ...Object.entries(art.things)]) {
+      if (!sheet.has(name)) sheet.add(name, 0, box[0], box[1], box[2], box[3]);
+    }
+    sheetReady.add(world);
   };
   img.onerror = () => {
-    artAsked = false;
+    sheetAsked.delete(world);
   };
-  img.src = sheetUrl;
+  img.src = SHEETS[world];
 }
 
-/** How a picture from the sheet is put down. */
+/** Whether a world's pictures are there to draw. */
+export const sceneArtReady = (world: SceneName): boolean => sheetReady.has(world);
+
+/** How a picture from a sheet is put down. */
 export type Look = {
   /** Mirrored left to right. */
   flip?: boolean;
-  /** Painted as its plain shape in this colour, for things far away. */
+  /** Painted as its plain shape in this colour. */
   fill?: string;
-  /** Turned by this angle about the point it stands on. */
+  /** Turned by this angle about the point it is put down by. */
   turn?: number;
-  /** Placed by its middle rather than by its foot. */
-  centred?: boolean;
 };
 
 export const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, "Varela Round", "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif';
@@ -144,8 +163,8 @@ const TEXT_ORDER = 1e6;
 /**
  * Immediate-mode drawing on Phaser Graphics, with the same small API the prototype used on
  * its 2D canvas. Call `begin()` each frame, draw, then `end()`. Text uses a pool of Phaser
- * Text objects positioned through the current transform, and `image()` puts down pictures
- * from the art sheet the same way. Marks and pictures keep the order they were drawn in: a
+ * Text objects positioned through the current transform, and `picture()` puts down pictures
+ * from a world's sheet the same way. Marks and pictures keep the order they were drawn in: a
  * mark made after a picture goes on a new sheet of Graphics above it.
  */
 export class Painter {
@@ -275,26 +294,27 @@ export class Painter {
   }
 
   /**
-   * A picture from the art sheet, standing on (x, y). At `size` 1 it is as large as it was
-   * drawn for, in the units of the road. Nothing is drawn until the sheet has loaded.
+   * A picture from a world's sheet. The point of it at (`ox`, `oy`), as shares of its width and
+   * height, goes on (x, y), and one of its pixels is `sx` by `sy` in the units drawn in.
+   * Nothing is drawn until the sheet has loaded.
    */
-  image(name: Frame, x: number, y: number, size = 1, look?: Look): void {
-    if (!artReady) return;
-    const [, , , h, unit, foot] = FRAMES[name];
+  picture(world: SceneName, name: string, x: number, y: number, ox: number, oy: number, sx: number, sy = sx, look?: Look): void {
+    if (!sheetReady.has(world)) return;
+    const key = sheetKey(world);
     let img = this.pictures[this.shown];
     if (!img) {
-      img = this.scene.add.image(0, 0, WORLD_ART, name);
+      img = this.scene.add.image(0, 0, key, name);
       this.root.add(img);
       this.pictures.push(img);
-    } else if (img.frame.name !== name) img.setFrame(name);
+    } else if (img.texture.key !== key) img.setTexture(key, name);
+    else if (img.frame.name !== name) img.setFrame(name);
     this.shown++;
     const m = this.m;
-    const k = unit * size;
     img
-      .setOrigin(0.5, look?.centred ? 0.5 : 1 - foot / h)
+      .setOrigin(ox, oy)
       .setPosition(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
       .setRotation(Math.atan2(m[1], m[0]) + (look?.turn ?? 0))
-      .setScale(Math.hypot(m[0], m[1]) * k * (look?.flip ? -1 : 1), Math.hypot(m[2], m[3]) * k)
+      .setScale(Math.hypot(m[0], m[1]) * sx * (look?.flip ? -1 : 1), Math.hypot(m[2], m[3]) * sy)
       .setAlpha(this.alpha)
       .setVisible(true);
     if (look?.fill) img.setTint(rgba(look.fill).c).setTintMode(Phaser.TintModes.FILL);

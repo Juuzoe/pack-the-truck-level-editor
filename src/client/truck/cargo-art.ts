@@ -124,74 +124,224 @@ export function drawIllustratedCargo(P: Painter, b: Body, tick: number): boolean
       poly([[-25, 47], [26, 47], [22, 54], [-21, 54]], cream, INK, 2);
       break;
     case 'oil':
-      poly([[-18, -12], [-7, -21], [-7, -31], [7, -31], [7, -21], [18, -12], [18, 35], [-18, 35]], '#c2994b');
-      box(-9, -35, 18, 7, '#75634b', 0, 2);
-      box(-13, -1, 26, 23, cream, 1, 1);
-      poly([[0, 2], [-6, 12], [-4, 17], [0, 19], [4, 17], [6, 12]], '#695237', null);
+      oil(P);
       break;
     case 'ice':
-      poly([[-24, -29], [24, -29], [29, -24], [29, 24], [24, 29], [-24, 29], [-29, 24], [-29, -24]], '#b8deda');
-      line(22, -21, 22, 21, '#79aaa5', 3);
-      line(-17, 8, 9, -18, '#fff8df', 5);
+      ice(P);
       break;
     case 'glass':
-      box(-8, -63, 16, 126, '#b7ded6', 0, 2);
-      for (const y of [-62, 57]) box(-10, y, 20, 5, '#939f73', 0, 1.8);
-      line(-4, -35, 4, -48, '#fff9e6', 3);
+      glass(P);
       break;
     case 'statue':
-      poly([[-22, 30], [-22, 8], [-10, -1], [-10, -16], [-21, -24], [-21, -38], [-11, -48], [6, -50], [19, -41], [18, -29], [25, -21], [19, -18], [19, -9], [8, -7], [8, 4], [22, 13], [22, 30]], '#b3b4a0');
-      poly([[-21, -23], [-27, -31], [-21, -43], [-12, -49], [6, -51], [21, -42], [15, -35], [6, -37], [-1, -29], [-9, -31]], '#9b9d89', INK, 2);
-      box(-38, 29, 76, 26, '#999b87', 0, 2.7);
+      statue(P);
       break;
     case 'gravityorb':
-      box(-27, 23, 54, 10, '#9e9b84', 0, 2);
-      P.circle(0, 0, 29, '#594461', INK, 2.7);
-      P.save(); P.rotate(-0.32);
-      P.ellipse(0, 0, 35, 10, null, '#ae83b4', 3);
-      P.restore();
-      P.circle(Math.cos(tick / 90) * 30, Math.sin(tick / 90) * 9, 2, cream);
+      orb(P, tick);
       break;
     case 'bomb':
-      P.circle(0, 5, 28, '#5f5654', INK, 2.7);
-      box(-9, -31, 18, 12, '#7d6b53', 0, 2);
-      P.polyline([{ x: 0, y: -32 }, { x: 4, y: -41 }, { x: 13, y: -44 }], 3, '#a0855e');
-      poly([[-13, 17], [0, -7], [13, 17]], '#d9aa50', INK, 1.5);
-      line(0, 0, 0, 8, INK, 2);
-      P.circle(0, 12, 1.4, INK);
-      if ((m.fuse ?? 0) > 0) P.circle(14, -44, 4 + (tick % 12) / 8, '#e7ad4d', INK, 1.5);
+      bomb(P, (m.fuse ?? 0) > 0, tick);
       break;
     case 'cake':
-      box(-43, 32, 86, 5, '#968b73', 0, 2);
-      for (const [w, y, h] of [[76, 8, 24], [56, -14, 22], [38, -34, 20]] as const) {
-        box(-w / 2, y, w, h, cream, 2, 2);
-        P.rect(-w / 2 + 1, y + 1, w - 2, 5, '#d18e8a', 1);
-        for (let x = -w / 2 + 5; x < w / 2 - 3; x += 11) P.circle(x, y + 6, 3, '#d18e8a');
-      }
-      P.circle(0, -40, 5, rust, INK, 1.5);
-      line(0, -45, 3, -50, '#756447', 1.5);
+      cake(P);
       break;
-    case 'aquarium': {
-      box(-45, -30, 90, 60, '#c5e2da', 0, 2.7);
-      const tilt = m.slosh ?? 0;
-      poly([[-41, -17 - tilt * 30], [41, -17 + tilt * 30], [41, 26], [-41, 26]], '#8ec2bd', null);
-      P.rect(-41, 20, 82, 7, '#d5bf88');
-      for (const [x, h] of [[-31, 24], [-25, 16], [-19, 20]] as const)
-        P.polyline([{ x, y: 20 }, { x: x + Math.sin(tick / 45) * 2, y: 8 }, { x: x + 2, y: 20 - h }], 3, '#82975e');
-      for (let i = 0; i < 2; i++) {
-        const t = tick / (80 + i * 20) + i * 2, x = Math.sin(t) * 24, y = i * 13 - 5, d = Math.cos(t) > 0 ? 1 : -1;
-        poly([[x - d * 6, y], [x - d * 12, y - 4], [x - d * 12, y + 4]], '#dc985a', null);
-        P.ellipse(x, y, 8, 4.5, '#e7aa66');
-        P.circle(x + d * 4, y - 1, 1, INK);
-      }
-      for (const y of [-29, 28]) box(-48, y, 96, 6, '#736e58', 0, 1.8);
+    case 'aquarium':
+      aquarium(P, m.slosh ?? 0, tick);
       break;
-    }
     case 'bonus':
-      box(-28, -28, 56, 56, wood, 0, 2.7);
-      poly([[0, -17], [5, -5], [18, -4], [8, 4], [11, 17], [0, 10], [-11, 17], [-8, 4], [-18, -4], [-5, -5]], cream, INK, 1.8);
+      bonus(P);
       break;
   }
   P.restore();
   return true;
+}
+
+/**
+ * The special pieces are drawn in the manner of the traced animals: flat facets, lit from
+ * above, inside one warm brown line. Their outlines keep to the collision shapes in shapes.ts,
+ * so a piece still looks as if it touches what it rests on.
+ */
+const BROWN = '#433027';
+/** The line round a part, in the piece's own units. Half of it lies outside the outline. */
+const BOLD = 2.6;
+const CREAM = '#f6ead6';
+const CREAM_SHADE = '#e6d4b8';
+const TIMBER = '#d6a154';
+const TIMBER_SHADE = '#bd8a41';
+
+type Pt = readonly [number, number];
+type Facet = readonly [fill: string, pts: readonly Pt[]];
+const ring = (pts: readonly Pt[]) => pts.map(([x, y]) => ({ x, y }));
+
+/** One part of a piece: its outline in a base tone, its facets over that, and the line round it. */
+function part(P: Painter, outline: readonly Pt[], base: string, facets: readonly Facet[] = [], width = BOLD): void {
+  const edge = ring(outline);
+  P.poly(edge, base);
+  for (const [fill, pts] of facets) P.poly(ring(pts), fill);
+  P.poly(edge, null, BROWN, width);
+}
+
+/** A ball cut in ten flat sides, standing on one of them: light above, dark below. */
+function ball(P: Painter, cx: number, cy: number, r: number, tones: readonly [light: string, mid: string, dark: string], shine?: string): void {
+  const corner = (i: number): Pt => {
+    const a = ((72 + i * 36) * Math.PI) / 180;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  };
+  const at = (x: number, y: number): Pt => [cx + x * r, cy + y * r];
+  const [light, mid, dark] = tones;
+  const facets: Facet[] = [
+    [light, [corner(3), corner(4), corner(5), corner(6), corner(7), at(0.3, -0.22), at(-0.42, 0.08)]],
+    [dark, [corner(9), corner(0), corner(1), corner(2), at(-0.2, 0.52), at(0.42, 0.3)]],
+  ];
+  if (shine) facets.push([shine, [at(-0.44, -0.5), at(-0.12, -0.64), at(0.02, -0.44), at(-0.3, -0.28)]]);
+  part(P, Array.from({ length: 10 }, (_, i) => corner(i)), mid, facets);
+}
+
+function ice(P: Painter): void {
+  const e = 28.2;
+  part(P, [[-e + 7, -e], [e - 4, -e], [e, -e + 4], [e, e - 6], [e - 6, e], [-e + 3, e], [-e, e - 3], [-e, -e + 7]], '#b9d9e6', [
+    ['#e9f5f8', [[-e + 7, -e], [e - 4, -e], [e, -e + 4], [18, -17], [-17, -17], [-e, -e + 7]]],
+    ['#cfe6ee', [[-e, -e + 7], [-17, -17], [-17, 18], [-e, e - 3]]],
+    ['#9fc8d9', [[e, -e + 4], [e, e - 6], [e - 6, e], [18, 18], [18, -17]]],
+    ['#8dbacd', [[-e, e - 3], [-17, 18], [18, 18], [e - 6, e], [-e + 3, e]]],
+    ['#e9f5f8', [[-9, 10], [4, -11], [10, -11], [-3, 10]]],
+    ['#e9f5f8', [[4, 12], [10, 2], [13, 2], [7, 12]]],
+  ]);
+}
+
+/** A pane of glass on edge, in a wooden clamp at each end. */
+function glass(P: Painter): void {
+  part(P, [[-6.4, -57], [6.4, -57], [6.4, 57], [-6.4, 57]], '#cfe6ee', [
+    ['#e9f5f8', [[-6.4, -57], [6.4, -57], [6.4, -34], [-6.4, -10]]],
+    ['#a9cfdd', [[-6.4, 26], [6.4, 2], [6.4, 57], [-6.4, 57]]],
+  ]);
+  for (const y of [-62.4, 56.6]) part(P, [[-7.2, y], [7.2, y], [7.2, y + 5.8], [-7.2, y + 5.8]], TIMBER, [], 2.4);
+}
+
+/** A stone bust on its plinth. */
+function statue(P: Painter): void {
+  const stone = '#bdb7ab';
+  const lit = '#d3cec3';
+  const shade = '#a8a195';
+  part(P, [[-37, 30], [37, 30], [37, 54], [-37, 54]], '#9d978c', [
+    ['#b3ada2', [[-37, 30], [37, 30], [37, 36.5], [-37, 36.5]]],
+    ['#8a8479', [[20, 36.5], [37, 36.5], [37, 54], [28, 54]]],
+  ]);
+  part(P, [[-20.5, 30], [-20.5, 8], [-13, 0], [13, 0], [20.5, 8], [20.5, 30]], stone, [
+    [lit, [[-20.5, 8], [-13, 0], [0, 0], [-7, 12]]],
+    [shade, [[-20.5, 30], [-20.5, 19], [0, 13], [20.5, 19], [20.5, 30]]],
+  ]);
+  part(P, [[-9.5, -48.4], [9.5, -48.4], [19.5, -41], [23, -26], [18.5, -10], [8, 1], [-8, 1], [-18.5, -10], [-23, -26], [-19.5, -41]], stone, [
+    [lit, [[-9.5, -48.4], [9.5, -48.4], [19.5, -41], [10, -35], [-10, -35], [-19.5, -41]]],
+    [shade, [[19.5, -41], [23, -26], [18.5, -10], [8, 1], [6, -12], [10, -35]]],
+    [lit, [[-1, -32], [3, -18.5], [-3, -18.5]]],
+  ]);
+  for (const side of [-1, 1]) P.poly(ring([[side * 11.5, -30.4], [side * 5.4, -31], [side * 5.4, -25.2], [side * 11.5, -24.6]]), BROWN);
+  P.line(-5, -11, 5, -11, BROWN, 2);
+}
+
+/** A purple ball in a wooden cradle, with a small light going round it. */
+function orb(P: Painter, tick: number): void {
+  part(P, [[-19.5, 22.6], [19.5, 22.6], [26, 31], [-26, 31]], TIMBER, [[TIMBER_SHADE, [[8, 22.6], [19.5, 22.6], [26, 31], [14, 31]]]]);
+  ball(P, 0, 0, 29.2, ['#9a80c4', '#7b5ea7', '#5f4686'], '#d9cdef');
+  P.save();
+  P.rotate(-0.32);
+  P.circle(Math.cos(tick / 90) * 34, Math.sin(tick / 90) * 10, 2.6, CREAM, BROWN, 1.2);
+  P.restore();
+}
+
+/** An iron ball with a cap and a fuse. The fuse sparks once it is lit. */
+function bomb(P: Painter, lit: boolean, tick: number): void {
+  P.polyline([{ x: 0, y: -31 }, { x: 4, y: -40 }, { x: 13, y: -43.5 }], 3, BROWN);
+  ball(P, 0, 5, 27.6, ['#727583', '#5a5c6b', '#45475a']);
+  part(P, [[-8.4, -31.4], [8.4, -31.4], [8.4, -17.6], [-8.4, -17.6]], '#8d8f9a', [['#a9abb5', [[-8.4, -31.4], [8.4, -31.4], [8.4, -26.6], [-8.4, -26.6]]]], 2.6);
+  if (!lit) return;
+  // The spark swells and shrinks about twice a second.
+  const beat = 1 + 0.16 * Math.sin(tick / 5);
+  const spark: Pt[] = Array.from({ length: 10 }, (_, i) => {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const r = (i % 2 ? 3.4 : 8) * beat;
+    return [14 + Math.cos(a) * r, -44.5 + Math.sin(a) * r];
+  });
+  part(P, spark, '#f2c14e', [], 1.8);
+}
+
+/** Three tiers, each with icing running down from its top edge, and a cherry. */
+function cake(P: Painter): void {
+  part(P, [[-42, 32.5], [42, 32.5], [42, 35.5], [-42, 35.5]], '#9d978c', [], 2);
+  for (const [w, top, h] of [[76, 8, 24], [56, -14, 22], [38, -34, 20]] as const) {
+    const x = w / 2 - 0.8;
+    const t = top + 0.6;
+    const b = top + h;
+    // The icing's lower edge, right to left, in drips of two lengths.
+    const drips = Math.round((2 * x) / 6.4);
+    const edge: Pt[] = [];
+    for (let i = drips - 1; i >= 1; i--) edge.push([-x + (i * 2 * x) / drips, t + (i % 2 ? 10.5 : 5.5)]);
+    part(P, [[-x, b], [-x, t + 2.4], [-x + 2.4, t], [x - 2.4, t], [x, t + 2.4], [x, b]], CREAM, [
+      [CREAM_SHADE, [[x - w * 0.24, t], [x - 2.4, t], [x, t + 2.4], [x, b], [x - w * 0.15, b]]],
+      ['#e7a3a8', [[-x, t + 2.4], [-x + 2.4, t], [x - 2.4, t], [x, t + 2.4], [x, t + 6.5], ...edge, [-x, t + 6.5]]],
+    ]);
+  }
+  P.line(0, -42.5, 3, -48.5, BROWN, 2);
+  const cherry: Pt[] = Array.from({ length: 6 }, (_, i) => [Math.cos((i * Math.PI) / 3) * 4.6, -38.4 + Math.sin((i * Math.PI) / 3) * 4.6]);
+  part(P, cherry, '#c9584c', [['#e07b6c', [[-4.6, -38.4], [-2.3, -42.4], [2.3, -42.4], [0, -39]]]], 2);
+}
+
+/** A glass tank on a wooden base: water that leans with the truck, sand, weeds and two fish. */
+function aquarium(P: Painter, tilt: number, tick: number): void {
+  const tank: Pt[] = [[-44, -29], [44, -29], [44, 29.5], [-44, 29.5]];
+  P.poly(ring(tank), '#dceef0');
+  P.poly(ring([[-42.5, -16 - tilt * 30], [42.5, -16 + tilt * 30], [42.5, 28], [-42.5, 28]]), '#a6d3de');
+  P.poly(ring([[-42.5, 4 - tilt * 12], [42.5, -4 + tilt * 12], [42.5, 28], [-42.5, 28]]), '#8cc3d2');
+  for (const [x, h, tone] of [[-31, 26, '#7fa05a'], [-24, 17, '#93b56b'], [-17, 21, '#7fa05a'], [27, 15, '#93b56b']] as const) {
+    const sway = Math.sin(tick / 45 + x) * 2.5;
+    P.poly(ring([[x - 2.6, 22], [x - 1.6 + sway * 0.5, 22 - h * 0.55], [x + sway, 22 - h], [x + 2 + sway * 0.5, 22 - h * 0.5], [x + 2.6, 22]]), tone);
+  }
+  P.poly(ring([[-42.5, 28], [-42.5, 21.5], [-27, 19.5], [-9, 23], [9, 20], [27, 22.5], [42.5, 20.5], [42.5, 28]]), '#e0c58f');
+  P.poly(ring([[-9, 23], [9, 20], [27, 22.5], [42.5, 20.5], [42.5, 28], [-2, 28]]), '#cdb07a');
+  for (let i = 0; i < 2; i++) {
+    const t = tick / (80 + i * 20) + i * 2;
+    const x = Math.sin(t) * 24;
+    const y = i * 13 - 6;
+    const d = Math.cos(t) > 0 ? 1 : -1;
+    P.poly(ring([[x - d * 5, y], [x - d * 12, y - 4.5], [x - d * 12, y + 4.5]]), '#d9854a');
+    P.poly(ring([[x + d * 9, y], [x + d * 2, y - 5], [x - d * 7, y], [x + d * 2, y + 5]]), '#eda65c');
+    P.poly(ring([[x + d * 9, y], [x + d * 2, y + 5], [x - d * 7, y]]), '#dc8f4b');
+    P.circle(x + d * 4.5, y - 1.4, 1.1, BROWN);
+  }
+  // The pane catches the light.
+  const alpha = P.alpha;
+  P.alpha = alpha * 0.4;
+  P.poly(ring([[-38, -24], [-27, -24], [-37, 14], [-42.5, 14], [-42.5, -6]]), '#ffffff');
+  P.alpha = alpha;
+  P.poly(ring(tank), null, BROWN, BOLD);
+  part(P, [[-44, -29.4], [44, -29.4], [44, -24], [-44, -24]], '#a98a66', [], 2.4);
+  part(P, [[-47, 30.6], [47, 30.6], [47, 37], [-47, 37]], '#a98a66', [['#8d7152', [[20, 30.6], [47, 30.6], [47, 37], [26, 37]]]], 2.4);
+}
+
+/** An amber bottle with a drop on its label. */
+function oil(P: Painter): void {
+  part(P, [[-17, 34], [-17, -10], [-7, -18.5], [-7, -28.5], [7, -28.5], [7, -18.5], [17, -10], [17, 34]], '#c99a3f', [
+    ['#e0b95c', [[-17, 34], [-17, -10], [-7, -18.5], [-7, -28.5], [-1.5, -28.5], [-1.5, -16], [-9.5, -8], [-9.5, 34]]],
+    ['#a67a2c', [[10.5, 34], [10.5, -4.5], [17, -10], [17, 34]]],
+  ]);
+  part(P, [[-8.2, -34.2], [8.2, -34.2], [8.2, -28], [-8.2, -28]], '#6b5a48', [], 2.4);
+  part(P, [[-11.5, 0], [11.5, 0], [11.5, 23], [-11.5, 23]], CREAM, [[CREAM_SHADE, [[4, 0], [11.5, 0], [11.5, 23], [7, 23]]]], 1.6);
+  P.poly(ring([[0, 3.5], [5.6, 13], [3.6, 18], [0, 19.6], [-3.6, 18], [-5.6, 13]]), '#5b4632');
+  P.poly(ring([[0, 3.5], [0, 19.6], [-3.6, 18], [-5.6, 13]]), '#77603f');
+}
+
+/** A wooden crate with a star cut in facets on its front. */
+function bonus(P: Painter): void {
+  const e = 27.2;
+  part(P, [[-e, -e], [e, -e], [e, e], [-e, e]], TIMBER, [
+    ['#e6bd74', [[-e, -e], [e, -e], [e - 7, -e + 7], [-e + 7, -e + 7], [-e + 7, e - 7], [-e, e]]],
+    [TIMBER_SHADE, [[e, -e], [e, e], [-e, e], [-e + 7, e - 7], [e - 7, e - 7], [e - 7, -e + 7]]],
+  ]);
+  const point = (i: number): Pt => {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const r = i % 2 ? 6.6 : 16;
+    return [Math.cos(a) * r, 1 + Math.sin(a) * r];
+  };
+  const star = Array.from({ length: 10 }, (_, i) => point(i));
+  part(P, star, CREAM, Array.from({ length: 5 }, (_, i): Facet => [CREAM_SHADE, [[0, 1], point(i * 2), point(i * 2 + 1)]]), 2);
 }

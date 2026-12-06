@@ -58,7 +58,7 @@ const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 /** "Toby the giraffe" or "a small carton". */
 const oneOf = (d: PartDef) => (d.pet ? called(d) : withArticle(d.single));
 /** An animal's card title: "Pip the rabbit", or "Duckling" for one without a name. */
-const tipTitle = (d: PartDef) => (d.pet ? cap(called(d)) : cap(d.single));
+export const tipTitle = (d: PartDef) => (d.pet ? cap(called(d)) : cap(d.single));
 /** "small cartons", "wardrobes", "benches": the plural for the middle of a sentence. */
 function pluralOf(d: PartDef): string {
   const name = d.name.toLowerCase();

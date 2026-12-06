@@ -1,4 +1,4 @@
-import { ELEPHANT_NOSTRIL } from './animal-art.ts';
+import { CROCODILE_MOUTH, ELEPHANT_NOSTRIL, SHEEP_WOOL_ZONE, TORTOISE_HEAD_ZONE, TORTOISE_SHELL_PIECES } from './animal-art.ts';
 import { M, clamp, meta, type Body, type Brain, type Pair, type Vec } from './core.ts';
 
 export const REACTIVE_ANIMALS = new Set(['sheep', 'tortoise', 'sloth', 'crocodile', 'elephant']);
@@ -36,8 +36,9 @@ export function recordAnimalImpact(pair: Pair, age: number): void {
     const shape = m.shape;
     const topHit = (shape === 'sheep' || shape === 'sloth') &&
       other.position.y < b.position.y && relative.y > 0.7 * f && local.y < 12 &&
-      speed > 1.5 && (shape !== 'sheep' || (local.x > -55 && local.x < 34));
-    const headHit = shape === 'tortoise' && local.x > 31 && local.y > -5 && local.y < 30 && speed > 0.65;
+      speed > 1.5 && (shape !== 'sheep' || (local.x > SHEEP_WOOL_ZONE.left && local.x < SHEEP_WOOL_ZONE.right));
+    const headHit = shape === 'tortoise' && local.x > TORTOISE_HEAD_ZONE.left && local.y > TORTOISE_HEAD_ZONE.top &&
+      local.y < TORTOISE_HEAD_ZONE.bottom && speed > 0.65;
     if (!(topHit || headHit)) continue;
     if (!q.reaction.hit || q.reaction.hit.speed < speed) q.reaction.hit = { body: other, point: { ...point }, speed, age };
   }
@@ -152,7 +153,7 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
       q.state === 'emerge' ? 0.76 + 0.24 * p : 1;
     compress(b, amount);
     // The shell remains solid while the head and feet withdraw inside it.
-    for (const part of b.parts.slice(3)) part.isSensor = amount < 0.99;
+    for (const part of b.parts.slice(1 + TORTOISE_SHELL_PIECES)) part.isSensor = amount < 0.99;
     if (q.state === 'emerge' && age >= q.until) {
       enter(q, 'look', age, Infinity);
       q.victim = null;
@@ -198,7 +199,7 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
       r.readyAt = age + 30;
     }
     if (q.state === 'sleep' && age >= r.readyAt) {
-      const mouth = reactionPoint(b, 70, 0);
+      const mouth = reactionPoint(b, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y);
       const cargo = atPoint(bodies, b, mouth);
       if (cargo) {
         q.victim = cargo;
@@ -235,7 +236,7 @@ export function createJawLinks(world: ClampWorld) {
         if (meta(owner).shape !== 'crocodile' || meta(owner).dead || meta(owner).lost ||
             q?.state !== 'clamp' || !q.victim || !q.reaction?.gripPoint || links.has(owner) ||
             !bodies.includes(q.victim) || meta(q.victim).dead || meta(q.victim).lost) continue;
-        const pointA = M.Vector.sub(reactionPoint(owner, 70, 0), owner.position);
+        const pointA = M.Vector.sub(reactionPoint(owner, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y), owner.position);
         const pointB = M.Vector.rotate(q.reaction.gripPoint, q.victim.angle);
         const joint = M.Constraint.create({
           bodyA: owner, bodyB: q.victim, pointA, pointB,

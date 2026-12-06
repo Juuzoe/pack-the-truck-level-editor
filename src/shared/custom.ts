@@ -2,6 +2,7 @@ import { ITEM_CATALOG, itemBasePoints, type ItemSettings } from './items.ts';
 import { PEDAL_SECONDS, clockWorth, loadPoints, roadPedals } from './clock.ts';
 import { bonusOf, piecesOf, totalPieces, type CargoDef, type Job, type Passenger, type Stop } from './levels.ts';
 import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
+import { isSceneName, type SceneName } from './scenes.ts';
 
 /**
  * Player levels: deliveries built by players. A player picks a truck, a load, stops and a road
@@ -96,6 +97,8 @@ export type CustomSpec = {
   slower?: number;
   /** Pieces that are not their usual size, weight or strength on this level. */
   balance?: CustomBalance[];
+  /** The world it drives through. Without one it is the green hills. */
+  scene?: SceneName;
   /** The name its author gave it. Without one the level is named after its stops or its road. */
   name?: string;
 };
@@ -121,6 +124,12 @@ export function cleanLevelName(input: unknown): { ok: true; name: string } | { o
 /** The level without its name: a test drive proves the level, whatever it is called. */
 export function unnamed(spec: CustomSpec): CustomSpec {
   const { name: _name, ...rest } = spec;
+  return rest;
+}
+
+/** What a test drive proves: the level without its name and its world, which change nothing about the drive. */
+export function proven(spec: CustomSpec): CustomSpec {
+  const { name: _name, scene: _scene, ...rest } = spec;
   return rest;
 }
 
@@ -221,6 +230,8 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     // Balance for a piece that is not on board, or that changes nothing, says nothing.
     if (!isUsual(entry) && (load.some((c) => c.id === entry.id) || riders.includes(entry.id))) tuned.push(entry);
   }
+  const { scene } = input;
+  if (scene !== undefined && !isSceneName(scene)) return no('The world is not one the game has.');
   const named = input.name === undefined ? { ok: true as const, name: '' } : cleanLevelName(input.name);
   if (!named.ok) return no(named.error);
   return {
@@ -231,6 +242,8 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
       ...(faster === undefined ? {} : { faster }),
       ...(slower === undefined ? {} : { slower }),
       ...(tuned.length ? { balance: tuned } : {}),
+      // The green hills are what a level without a world gets, so they are not written down.
+      ...(scene && scene !== 'meadow' ? { scene } : {}),
       ...(named.name ? { name: named.name } : {}),
     },
   };
@@ -413,6 +426,7 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     h: spec.h,
     faster: spec.faster ?? pedals.faster,
     slower: spec.slower ?? pedals.slower,
+    scene: spec.scene ?? 'meadow',
     ...(spec.roof ? { roof: true } : {}),
     ...(spec.glue ? { glue: spec.glue } : {}),
     ...(animals.length ? { animals } : {}),

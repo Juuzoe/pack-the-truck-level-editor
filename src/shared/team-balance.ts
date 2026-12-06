@@ -2,9 +2,10 @@ import { parsePhysicsPatch, type PhysicsSettings } from './physics.ts';
 import rawBalance from './team-balance.json' with { type: 'json' };
 import type { ItemSettings } from './items.ts';
 import type { GripSettings } from './specials.ts';
+import { isSceneName, type SceneName } from './scenes.ts';
 
 export type PieceBalance = { limit: number; scale: number };
-export type LevelBalance = { name?: string; w?: number; h?: number; roof?: boolean; light?: boolean; glue?: number; faster?: number; slower?: number; pieces?: Record<string, PieceBalance> };
+export type LevelBalance = { name?: string; w?: number; h?: number; roof?: boolean; light?: boolean; glue?: number; faster?: number; slower?: number; scene?: SceneName; pieces?: Record<string, PieceBalance> };
 export type TeamBalance = { version: 1; items: Record<string, Partial<ItemSettings>>; levels: Record<string, LevelBalance>; glue: Partial<GripSettings>; physics?: Partial<PhysicsSettings> };
 export const ITEM_RANGES = {
   weight: [0.001, 200], score: [0, 100000], size: [0.1, 4], maxHealth: [1, 10000], resistance: [0.05, 100],
@@ -39,7 +40,7 @@ export function parseTeamBalance(input: unknown): TeamBalance {
     out.items[id] = item;
   }
   for (const [id, raw] of Object.entries(input.levels)) {
-    if (!/^(0|[1-9][0-9]{0,2})$/.test(id) || !isRecord(raw) || !keysOnly(raw, ['name', 'w', 'h', 'roof', 'light', 'glue', 'faster', 'slower', 'pieces'])) throw new Error('A delivery setting is invalid.');
+    if (!/^(0|[1-9][0-9]{0,2})$/.test(id) || !isRecord(raw) || !keysOnly(raw, ['name', 'w', 'h', 'roof', 'light', 'glue', 'faster', 'slower', 'scene', 'pieces'])) throw new Error('A delivery setting is invalid.');
     const level: LevelBalance = {};
     if (raw.name !== undefined) {
       if (typeof raw.name !== 'string' || raw.name.trim().length < 1 || raw.name.length > 80) throw new Error('A delivery needs a short name.');
@@ -54,6 +55,10 @@ export function parseTeamBalance(input: unknown): TeamBalance {
       if (raw[key] === undefined) continue;
       if (typeof raw[key] !== 'boolean') throw new Error('A truck switch is invalid.');
       level[key] = raw[key];
+    }
+    if (raw.scene !== undefined) {
+      if (!isSceneName(raw.scene)) throw new Error('A delivery names a world the game does not have.');
+      level.scene = raw.scene;
     }
     if (raw.pieces !== undefined) {
       if (!isRecord(raw.pieces)) throw new Error('The delivery cargo is invalid.');

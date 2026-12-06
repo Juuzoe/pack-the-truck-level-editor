@@ -2987,6 +2987,62 @@ button.icon[hidden] {
   gap: 8px;
 }
 
+/* The worlds: a picture card for each, of which one is chosen. */
+.custom-worlds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 8px;
+}
+
+.custom-world {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 5px 5px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.custom-world img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+/* The radio button itself covers the card, unseen: the card shows what it is. */
+.custom-world input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.custom-world:hover {
+  background: #fff;
+}
+
+.custom-world:has(input:checked) {
+  background: var(--sun);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.custom-world:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* The road map: a palette of obstacles, then the road, which scrolls sideways in close-up. */
 .obstacle-palette {
   display: grid;
@@ -3602,6 +3658,13 @@ button.icon[hidden] {
   padding: 0 2px 10px;
 }
 
+.animal-tip > p.tip-lead {
+  padding: 0 2px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
 .animal-tip > p.tip-again {
   font-size: 13px;
   font-weight: 700;
@@ -3676,6 +3739,21 @@ button.icon[hidden] {
   overflow: visible;
 }
 
+/*
+ * An animal whose trick changes how it stands has a picture for each moment of it, one over
+ * the other. Only the first shows unless the loop is running, and each kind times the rest.
+ */
+.tip-animal svg + svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+.tip-animal svg {
+  animation: var(--loop) step-end infinite;
+}
+
 /* The bed of the truck, plank by plank, and the open back as the red dashed line of the game. */
 .tip-bed {
   left: -4px;
@@ -3706,6 +3784,38 @@ button.icon[hidden] {
   bottom: 62%;
   width: 17%;
   animation: tip-land-bounce var(--loop) infinite;
+}
+
+[data-kind='sheep'] .tip-animal svg:nth-child(1) {
+  animation-name: tip-pose-sheep-rest;
+}
+
+[data-kind='sheep'] .tip-animal svg:nth-child(2) {
+  animation-name: tip-pose-sheep-squashed;
+}
+
+@keyframes tip-pose-sheep-rest {
+  0% {
+    opacity: 1;
+  }
+  27% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes tip-pose-sheep-squashed {
+  0% {
+    opacity: 0;
+  }
+  27% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
 }
 
 @keyframes tip-squash {
@@ -3765,21 +3875,50 @@ button.icon[hidden] {
   animation: tip-bump var(--loop) infinite;
 }
 
+[data-kind='tortoise'] .tip-animal svg:nth-child(1) {
+  animation-name: tip-pose-tortoise-out;
+}
+
+[data-kind='tortoise'] .tip-animal svg:nth-child(2) {
+  animation-name: tip-pose-tortoise-in;
+}
+
+@keyframes tip-pose-tortoise-out {
+  0% {
+    opacity: 1;
+  }
+  27% {
+    opacity: 0;
+  }
+  72% {
+    opacity: 1;
+  }
+}
+
+@keyframes tip-pose-tortoise-in {
+  0% {
+    opacity: 0;
+  }
+  27% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 0;
+  }
+}
+
+/* The knock itself: a small jolt as its head goes in. */
 @keyframes tip-hide {
   0%,
   25% {
     transform: none;
-    clip-path: inset(-20% -20% -20% -20%);
   }
-  31%,
-  64% {
-    transform: scaleY(0.76);
-    clip-path: inset(-20% 24% -20% -20%);
+  28% {
+    transform: translateX(-1.5%);
   }
-  80%,
+  33%,
   100% {
     transform: none;
-    clip-path: inset(-20% -20% -20% -20%);
   }
 }
 
@@ -3842,6 +3981,60 @@ button.icon[hidden] {
 .tip-z b:nth-child(3) {
   font-size: 23px;
   animation-delay: 0.6s;
+}
+
+[data-kind='sloth'] .tip-animal svg:nth-child(1) {
+  animation-name: tip-pose-sloth-asleep;
+}
+
+[data-kind='sloth'] .tip-animal svg:nth-child(2) {
+  animation-name: tip-pose-sloth-grumpy;
+}
+
+[data-kind='sloth'] .tip-animal svg:nth-child(3) {
+  animation-name: tip-pose-sloth-throw;
+}
+
+@keyframes tip-pose-sloth-asleep {
+  0% {
+    opacity: 1;
+  }
+  25% {
+    opacity: 0;
+  }
+  76% {
+    opacity: 1;
+  }
+}
+
+@keyframes tip-pose-sloth-grumpy {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  46% {
+    opacity: 0;
+  }
+  62% {
+    opacity: 1;
+  }
+  76% {
+    opacity: 0;
+  }
+}
+
+@keyframes tip-pose-sloth-throw {
+  0% {
+    opacity: 0;
+  }
+  46% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 0;
+  }
 }
 
 @keyframes tip-snore {
@@ -3933,6 +4126,38 @@ button.icon[hidden] {
   bottom: 17%;
   width: 16%;
   animation: tip-held var(--loop) infinite;
+}
+
+[data-kind='crocodile'] .tip-animal svg:nth-child(1) {
+  animation-name: tip-pose-crocodile-open;
+}
+
+[data-kind='crocodile'] .tip-animal svg:nth-child(2) {
+  animation-name: tip-pose-crocodile-shut;
+}
+
+@keyframes tip-pose-crocodile-open {
+  0% {
+    opacity: 1;
+  }
+  33% {
+    opacity: 0;
+  }
+  96% {
+    opacity: 1;
+  }
+}
+
+@keyframes tip-pose-crocodile-shut {
+  0% {
+    opacity: 0;
+  }
+  33% {
+    opacity: 1;
+  }
+  96% {
+    opacity: 0;
+  }
 }
 
 @keyframes tip-tug {
@@ -4039,6 +4264,54 @@ button.icon[hidden] {
 .tip-puff i:nth-child(3) {
   top: 90%;
   transform: rotate(24deg);
+}
+
+[data-kind='elephant'] .tip-animal svg:nth-child(1) {
+  animation-name: tip-pose-elephant-rest;
+}
+
+[data-kind='elephant'] .tip-animal svg:nth-child(2) {
+  animation-name: tip-pose-elephant-inhale;
+}
+
+[data-kind='elephant'] .tip-animal svg:nth-child(3) {
+  animation-name: tip-pose-elephant-sneeze;
+}
+
+@keyframes tip-pose-elephant-rest {
+  0% {
+    opacity: 1;
+  }
+  22% {
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+}
+
+@keyframes tip-pose-elephant-inhale {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  47% {
+    opacity: 0;
+  }
+}
+
+@keyframes tip-pose-elephant-sneeze {
+  0% {
+    opacity: 0;
+  }
+  47% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0;
+  }
 }
 
 @keyframes tip-inhale {

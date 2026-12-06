@@ -12,7 +12,7 @@ Every day at midnight UTC one of the classic deliveries becomes the delivery of 
 
 Three deliveries are special missions: get a wedding cake there in one piece, keep all four of Daisy the duck's ducklings on board, and don't crack a glass aquarium full of fish. Twelve carry animals, from a rabbit to an elephant, and the second carries five at once. The last three bring Bruno the gorilla, who drums his chest on hard bumps and shakes the cargo around him, Gus the goose, who flaps when scared and can flutter right out, and Luna the cat, who pounces up onto the stacks. One carries a bomb that goes off on a hard hit.
 
-An animal with a trick of its own gets a card the first time the player picks it, in the cargo list or in the level editor: a short looping picture of the trick on a truck bed, drawn with the game's own art, and one sentence about it. Resting the pointer on the animal for a second, holding a finger on it, or keeping the keyboard focus on it shows the card again beside it. The rabbit, cat, sheep, tortoise, sloth, crocodile, elephant, gorilla, goose, duck and ducklings have cards; the penguin and the giraffe have no trick, so they have none. The cards are in `src/client/truck/animal-tips.ts`.
+An animal with a trick of its own gets a card: a short looping picture of the trick on a truck bed, drawn with the game's own art, and one sentence about it. A delivery that carries such an animal opens with the card, before the first piece goes in, the first time the player meets that animal; with several new animals aboard the cards come one after the other. In the level editor, and for a card the player closed early, it opens the first time the animal is picked. Resting the pointer on the animal for a second, holding a finger on it, or keeping the keyboard focus on it shows the card again beside it. The rabbit, cat, sheep, tortoise, sloth, crocodile, elephant, gorilla, goose, duck and ducklings have cards; the penguin and the giraffe have no trick, so they have none. The cards are in `src/client/truck/animal-tips.ts`.
 
 Deliveries 17 to 20 bring special cargo. Ice cubes have the lowest friction. Glass panels shatter on their first impact on the road. Statues are compact, weigh 60, and can slide and topple. Gravity orbs pull nearby loose cargo towards them, with a strength of 0.00003, and score no points. Loads grow from delivery 9 on, and deliveries 17 to 20 need 13 to 15 pieces each.
 
@@ -60,7 +60,7 @@ The second tab holds levels built around one idea and played through by hand unt
 
 The Players tab holds the player's own drafts and levels, then the deliveries built by other players. Every player level is labelled as such: the header reads "Player level by u/name" (or "Your level, not published yet" on a test drive), and the list signs each with its author.
 
-**Build a level** opens the editor. The player picks everything from lists: the truck's length and height, a roof, glue, how many of each of 18 kinds of cargo, any of the eight animals, up to three stops (a place, what is unloaded there, and after which part of the road), two to six parts of road (flat, hill, mountain, valley, bumps, washboard), and up to 60 seconds of each speed pedal. Nothing is free text, so a published level carries no words of its author's own; its name is made from its stops ("Post office and vet run").
+**Build a level** opens the editor. The player picks everything from lists: the truck's length and height, a roof, glue, how many of each of 18 kinds of cargo, any of the eight animals, one of the seven worlds, up to three stops (a place, what is unloaded there, and after which part of the road), two to six parts of road (flat, hill, mountain, valley, bumps, washboard), and up to 60 seconds of each speed pedal. Nothing is free text, so a published level carries no words of its author's own; its name is made from its stops ("Post office and vet run").
 
 **Drafts.** Build a level starts a new draft, and a player can have 5 of them, listed under Your drafts with the newest first. Every change is saved in the browser at once. The drafts also go to the server when the editor closes, a test drive starts or the Players tab opens, and the server keeps them under the player's name, so they follow the player to another device. The newest copy of a draft wins, and a draft deleted on one device does not come back from another. Signed out of Reddit, or on a copy with no server, the drafts stay in the browser. Publishing a draft moves it from the drafts to the player's levels. While levels are being made, a draft that is a whole level also has a button in the list that puts it at the end of the New tab, in that browser only, with no server and no test drive. Putting the same draft in again replaces it, and its bin takes it out. On a copy with no server, Publish this level on the result card puts the draft there too and says that it is not online. Publishing and opening the Players tab always ask the site, even in a page that was open before the site had a database. This is a tool for the team, not for players: it is never on in the Reddit post, and `TEAM_LEVELS_IN_NEW` in `src/shared/custom.ts` takes it off the website as well. The clipboard button beside it copies the draft as text. Saved in a file, `node tools/add-level.mjs level.json "Its name"` adds that level to the end of the New tab for everyone, with its own scores, in `src/shared/house-levels.ts`. With `--by "Who built it"` the level goes on the Players tab instead, under Picked levels, signed with that name and played as "Player level by" them. That is how a player's level is shown to everyone where there is no server for player levels, such as a copy before its database is connected. Only ever add to the end of that list: a level's place in it is its number. The code is in `src/client/truck/drafts.ts` and `src/server/core/custom.ts`.
 
@@ -92,17 +92,30 @@ Cargo that falls out is less lucky. Small boxes hop and tumble along the road, w
 
 ## Art
 
-The truck, the cargo and the animals are drawn by the game's own code, as their shapes are the physics shapes. The world around them is art from two free packs by Kenney (https://kenney.nl), both under CC0, New Platformer Pack 1.1 and Background Elements Remastered. Thank you, Kenney.
+The truck, the cargo and the animals are drawn by the game's own code, as their shapes are the physics shapes. The world around them comes from seven free background packs on OpenGameArt, all under CC0: Hills Scenery Background and Background Seaview Parallax by tigitalart, Seamless desert background in parts and Seamless HD landscape in parts by PWL, and the Pyramid, Fence and Free game backgrounds by bevouliin.com. Thank you to all three.
 
-Each delivery drives through one of five countries: meadow, pine forest, autumn, desert and snow. A country has its own sky, hills, trees, houses and field with small animals in it, and it changes nothing about the road or the load. A hot day is always the desert. The countries are in `src/client/truck/biomes.ts` and the drawing in `scenery.ts` and `world-art.ts`.
+Each delivery drives through one of seven worlds: green hills, town, seaside, pine hills at dusk, canyon, mountains and pyramids. A world has its own sky, far picture, roadside and field, and it changes nothing about the road or the load. A delivery can name its world, as `scene` on its `Job`. A player picks it for their level in the level editor, from seven picture cards, and the team picks it for a built-in level under Delivery settings. A delivery that names none gets its turn in a round where the green hills come up most often, and a hot day is always the pyramids. The names are in `src/shared/scenes.ts` and what each world is made of in `src/client/truck/scenes.ts`.
 
-The pictures are in one sheet, `src/client/truck/art/world.png`, with their places in `world-frames.ts`. The home screen has two strips of the same art in `src/client/art`. All of it is written by `tools/build-art.py`, which also gives the trees and houses the game's ink outline. The files it writes are committed, so the script is only needed to change the pictures. Unpack both packs and run it with Pillow installed.
+The far part of a world is its pack's own picture cut into bands, hills behind forest behind the roadside, each passing at its own speed as the truck drives (`backdrop.ts`). Everything near the road is drawn by the game in the pack's colours (`scenery.ts`, `scene-things.ts`), and a world has only what belongs in it: a barn, a windmill and a pasture fence in the green hills, street lamps at even steps in town, a cat on the sea wall and boats on the water, a wind pump and tumbleweed in the canyon, a caravan past the pyramids. Things stand on the ground, come in at an edge of the picture and pass with the road, and nothing stands behind the load while packing.
+
+Each world has one sheet, `src/client/truck/art/scenes/<world>.webp`, with the places of its pictures in `scene-frames.ts`, and a small picture for the level editor's list. `tools/build-scenes.py` writes all of them, with the home screen's clouds and fence, and its header lists each pack's page. `tools/build-home-art.mjs` draws the farm on the home screen with the game's own drawing code. The files they write are committed, so the scripts are only needed to change the pictures. Unpack each pack into a folder of the name the script gives it, all in one folder, and run it with Pillow and numpy installed.
 
 ```
-python tools/build-art.py <new-platformer-pack folder> <background-elements-remastered folder>
+python tools/build-scenes.py <folder with the unpacked packs>
+node tools/build-home-art.mjs
 ```
 
-The game doesn't wait for the sheet. Until it has loaded the scene is drawn without its pictures, and stays that way if the sheet never arrives.
+The game doesn't wait for a sheet. Until it has loaded the world is drawn in its plain colours, and stays that way if the sheet never arrives. The sheets of the last two worlds played are kept, and older ones are let go.
+
+The special pieces (the ice cube, the glass panel, the statue, the gravity orb, the bomb, the wedding cake, the aquarium, the oil bottle, the bonus crate and the glue) are drawn in the manner of the traced animals: flat facets of a few colours inside one brown line (`cargo-art.ts`).
+
+Five animals, the elephant, crocodile, sloth, sheep and tortoise, are traced from the team's own picture of them, `tools/art/animals-still.webp`. `tools/trace-animals.py` turns the picture into flat shapes, cuts each animal into the parts that move (legs, an ear, a trunk, a jaw, a head that hides), and fits a collision body to its outline. It writes all of that to `src/client/truck/art/animal-cutouts.ts`, which is committed, so the script is only needed when the picture or a rig in it changes. It needs Pillow, numpy and shapely.
+
+```
+python tools/trace-animals.py --debug <folder for check pictures>
+```
+
+Standing still, as in the cargo list, each of the five is the picture unchanged. `src/client/truck/animal-art.ts` moves the parts for everything they do: the sloth and the crocodile sleep on the bed, the crocodile with its jaws held open until something gets between them, the elephant's trunk lifts for a sneeze, the tortoise pulls its head and feet into its shell. `node tools/check-cutout-art.mjs` draws them with the game's own code into `test-artifacts` for a look.
 
 ## Scores and leaderboards
 
@@ -166,11 +179,13 @@ src/client/
     item-settings.ts   the Item settings dialog
     shapes.ts          cargo collision shapes, drawing and inventory icons
     animals.ts         animal behaviour and animation
-    painter.ts         canvas-style drawing on Phaser Graphics, and pictures from the art sheet
-    biomes.ts          the five countries a delivery can drive through
-    scenery.ts         trees, buildings, the fence and the field with its animals
-    world-art.ts       the truck, the sky, the hills, the road and the depot
-    art/               the art sheet and where each picture is in it
+    painter.ts         canvas-style drawing on Phaser Graphics, and pictures from a world's sheet
+    scenes.ts          the seven worlds a delivery can drive through, and what each is made of
+    backdrop.ts        a world's far picture: its sky, its bands of hills or sea, the life in its air
+    scenery.ts         the ground behind the road, what stands on it, and the field with its small things
+    scene-things.ts    the buildings, trees and small things themselves
+    world-art.ts       the truck, the road and the depot
+    art/               each world's sheet, where its pictures are in it, and the traced animals
     sound.ts           sound effects and the sound switch
     hud.ts             status, inventory, controls and the result card
     coach.ts           Sam's tips for a new player's first delivery
@@ -181,7 +196,7 @@ src/server/
   core/                leaderboards (all time and by day), streaks, stats and the shared API routes, on a swappable store
   routes/              Devvit routes: the API, post menu, install trigger
   web/                 the web version's API: names, Turso, Upstash, memory store, Vercel entry
-tools/                 local preview server, web API bundle, Vercel output, the art sheet builder
+tools/                 local preview server, web API bundle, Vercel output, the builders of the worlds' sheets and the home screen's farm, the animal tracer
 ```
 
 The game began as a single-file prototype written with HTML and matter-js. Its physics, levels and tuning carry over unchanged.

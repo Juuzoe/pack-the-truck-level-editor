@@ -6,7 +6,8 @@ import { createRotationRing } from './rotation-ring';
 import { animalOutcome, animalPoster } from './animal-posters';
 import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
 import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
-import { biomeFor } from './biomes';
+import { sceneFor } from '../../shared/scenes';
+import { SCENE_LIST } from './scenes';
 import {
   illustratedTruck,
   illustratedTruckSurface,
@@ -91,7 +92,8 @@ import {
   type Tunable,
   type Vec,
 } from './core';
-import { Editor, type PartDef } from './editor';
+import { introduceAnimals } from './animal-tips';
+import { Editor, tipTitle, type PartDef } from './editor';
 import { addBody, buildTruck, type Bed } from './fixtures';
 import * as hud from './hud';
 import {
@@ -406,8 +408,8 @@ export function createDelivery(
 ): Delivery {
   const { world, W, H, visible: view, state: st, level } = env;
   const job = jobAt(level);
-  /** The country this delivery drives through: only its look. */
-  const biome = biomeFor(level, job.heat);
+  /** The world this delivery drives through: only its look. */
+  const scene = SCENE_LIST[sceneFor(level, job)];
   // Each new attempt dresses the animals afresh; a resize mid-packing keeps their looks.
   if (!quiet) rerollAnimalLooks();
   const physics = physicsSettings();
@@ -3703,14 +3705,17 @@ export function createDelivery(
       top: frame.y0,
       room: roadsideRoom,
       ...(depot ? { depot } : {}),
-      biome,
+      scene,
     });
   }
 
   /** Grass with an asphalt road along its top edge. */
   function paintGround(P: Painter, top: Vec[]): void {
-    illustratedGround(P, top, view.y1, zoom, travel, { base: roadsideBase, unit: f * (st.phase === 'plan' ? 1 : zoom) }, biome, reducedMotion() ? 0 : performance.now());
+    illustratedGround(P, top, view.y1, zoom, travel, { base: roadsideBase, unit: f * (st.phase === 'plan' ? 1 : zoom) }, scene, reducedMotion() ? 0 : performance.now());
   }
+
+  /** The paper edge round the words written on the scene itself, so they read over a dark sea or forest as well as a pale sky. */
+  const SIGN_EDGE = '#fff4df';
 
   /** A road sign: a yellow plate with an ink outline on a post. */
   function signPlate(P: Painter, x: number, y: number, label: string, fill: string = C.gold): void {
@@ -3732,20 +3737,20 @@ export function createDelivery(
       P.save();
       P.translate(gate - 8, oy - ch / 2);
       P.rotate(-Math.PI / 2);
-      P.text('OPEN BACK', 0, 0, labelSize, '#a8321e', 'center');
+      P.text('OPEN BACK', 0, 0, labelSize, '#a8321e', 'center', SIGN_EDGE);
       P.restore();
     }
     if (!job.roof) {
       // No height limit, but the wall over the headboard (fixtures.ts) keeps the cab clear.
       const top = Math.min(oy - ch, frame.y0 + 8);
       P.line(right + 5 * f, oy - ch, right + 5 * f, top, '#2b4a5e', 2.5, [8, 6]);
-      if (signs) P.text('NO CARGO OVER THE CAB', right - 6, oy - ch - 8, labelSize, '#2b4a5e', 'right');
+      if (signs) P.text('NO CARGO OVER THE CAB', right - 6, oy - ch - 8, labelSize, '#2b4a5e', 'right', SIGN_EDGE);
     }
     // The lowest thing over the road on the way: anything above this line gets hit.
     if (lowest && lowest.clearance * f < ch + 40 * f) {
       const y = oy - lowest.clearance * f;
       P.line(left, y, right, y, '#c2412b', 2.5, [4, 5]);
-      P.text(OBSTACLES[lowest.kind].label.toUpperCase(), left + 6, y - 8, labelSize, '#a8321e', 'left');
+      P.text(OBSTACLES[lowest.kind].label.toUpperCase(), left + 6, y - 8, labelSize, '#a8321e', 'left', SIGN_EDGE);
     }
     // How far the workers at a stop reach in from the open back: the same line unload() uses.
     // Several stops share the strip, with a line for each reach that differs.
@@ -3753,7 +3758,7 @@ export function createDelivery(
       const far = left + Math.max(...stops.map((s) => s.reach)) * f;
       P.rect(left, oy - ch, far - left, ch, 'rgba(142,187,210,0.22)');
       for (const reach of new Set(stops.map((s) => s.reach))) P.line(left + reach * f, oy, left + reach * f, oy - ch, '#2f6f93', 2.5, [8, 6]);
-      P.text(stops.length > 1 ? 'UNLOADING' : (stops[0]?.sign ?? ''), left + (far - left) / 2, oy - ch - (job.roof ? 8 : 30), labelSize, '#2f6f93', 'center');
+      P.text(stops.length > 1 ? 'UNLOADING' : (stops[0]?.sign ?? ''), left + (far - left) / 2, oy - ch - (job.roof ? 8 : 30), labelSize, '#2f6f93', 'center', SIGN_EDGE);
     }
   }
 
@@ -4035,6 +4040,8 @@ export function createDelivery(
       // View route rather than opening over the truck.
       hud.say(briefing());
     }
+    // An animal with a trick of its own is introduced before the first piece goes in.
+    if (!quiet) introduceAnimals(defs.map((d) => ({ kind: d.shape, title: tipTitle(d) })));
   }
   update();
 

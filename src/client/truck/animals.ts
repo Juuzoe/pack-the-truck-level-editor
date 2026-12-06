@@ -1,4 +1,4 @@
-import { drawApprovedAnimal, ELEPHANT_NOSTRIL } from './animal-art';
+import { CROCODILE_MOUTH, cutoutInk, drawApprovedAnimal, ELEPHANT_NOSTRIL } from './animal-art';
 import { REACTIVE_ANIMALS, reactionPoint, updateAnimalReaction } from './animal-reactions';
 import { INK } from './ink-art';
 import { animalLook, drawOutfit, drawShades } from './garage';
@@ -479,8 +479,11 @@ export function drawAnimal(P: Painter, b: Body): void {
             : m.mood === 7
               ? 'brace'
               : undefined);
+  // A list's picture of an animal has never been on the bed: it is drawn as it was painted.
+  const still = m.animalTime === undefined && !brain && m.mood === undefined;
   const asleep =
     (k === 'sloth' || k === 'crocodile') &&
+    !still &&
     !dancing &&
     !running &&
     !flying &&
@@ -522,10 +525,19 @@ export function drawAnimal(P: Painter, b: Body): void {
         ? Math.min(1, Math.sin((brain.progress ?? 0) * Math.PI) * 2.5)
         : 1
       : 0;
+  // The five animals from the picture have its eyes and its ink. The game draws over them
+  // only when an eye is not simply open.
+  const traced = cutoutInk(k ?? '');
+  const pen = traced ?? '#182b2b';
+  // The elephant screws its eyes shut for the whole of a sneeze.
+  const squeezed = k === 'elephant' && (activity === 'inhale' || activity === 'sneeze');
+  const wide = fear > 0.3 || activity === 'compress';
+  const blinking = !still && t % 4.6 > 4.35;
+  const eyesOpen = cover <= 0 && !asleep && !wide && !dancing && !blinking && !squeezed;
   /** A paw over the eye at (x, y), sliding up from below as `cover` grows. */
   const paw = (x: number, y: number) => {
     const py = y + 1 + (1 - cover) * 9;
-    P.ellipse(x, py, 6, 5.2, col, '#182b2b', 1.3);
+    P.ellipse(x, py, 6, 5.2, col, pen, 1.3);
   };
   // This delivery's look for the animal goes on with the first eye: a hat or ears once, a lens
   // for each eye (garage.ts picks it at random).
@@ -539,15 +551,25 @@ export function drawAnimal(P: Painter, b: Body): void {
   };
   const bareEye = (x: number, y: number) => {
     if (cover > 0) {
-      P.line(x - 3, y, x + 3, y, INK, 2);
+      P.line(x - 3, y, x + 3, y, traced ?? INK, 2);
       paw(x, y);
       return;
     }
 
     // A cross brow, slanting down towards the nose.
     if (sulking || activity === 'windup')
-      P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, '#182b2b', 1.8);
-    if (asleep) {
+      P.line(x - 4.5, y - 7, x + 3.5, y - 4.5, pen, 1.8);
+    if (squeezed) {
+      P.polyline(
+        [
+          { x: x - 4, y: y - 1.5 },
+          { x: x + 1, y: y + 1.5 },
+          { x: x + 5, y: y - 1.5 },
+        ],
+        2,
+        pen
+      );
+    } else if (asleep) {
       P.polyline(
         [
           { x: x - 3, y: y - 1 },
@@ -555,14 +577,15 @@ export function drawAnimal(P: Painter, b: Body): void {
           { x: x + 3, y: y - 1 },
         ],
         1.6,
-        '#182b2b'
+        pen
       );
-    } else if (fear > 0.3 || activity === 'compress') {
+    } else if (wide) {
       // Wide, white-ringed eyes.
-      P.circle(x, y, 4.6 + fear * 2, '#fff8e5', INK, 1.4);
-      P.circle(x + 0.7, y + 0.3, 2.1, INK);
+      P.circle(x, y, 4.6 + fear * 2, '#fff8e5', traced ?? INK, 1.4);
+      P.circle(x + 0.7, y + 0.3, 2.1, traced ?? INK);
       P.circle(x + 1.3, y - 0.8, 0.7, 'white');
-      if (fear > 0.5) P.ellipse(x + 3, y + 10, 3, 4 * fear, '#49352f');
+      // The five animals from the picture open their own mouths (animal-art.ts).
+      if (fear > 0.5 && !traced) P.ellipse(x + 3, y + 10, 3, 4 * fear, '#49352f');
     } else if (dancing) {
       P.polyline(
         [
@@ -571,13 +594,12 @@ export function drawAnimal(P: Painter, b: Body): void {
           { x: x + 3, y: y + 1 },
         ],
         1.8,
-        '#182b2b'
+        pen
       );
-    } else if (t % 4.6 > 4.35) P.line(x - 3, y, x + 3, y, '#182b2b', 2);
-    else {
+    } else if (blinking) P.line(x - 3, y, x + 3, y, pen, 2);
+    else if (!traced) {
       P.ellipse(x, y, 2.5, 3.4, INK);
-      if (!['elephant', 'crocodile', 'sloth', 'sheep', 'tortoise'].includes(k ?? ''))
-        P.line(x - 4, y - 7, x + 3, y - 5, INK, 2.2);
+      P.line(x - 4, y - 7, x + 3, y - 5, INK, 2.2);
     }
   };
   // Where the feet are in drawing units, so squash and dance keep them on the floor.
@@ -657,7 +679,21 @@ export function drawAnimal(P: Painter, b: Body): void {
   P.translate(0, -foot);
   const hidden = activity === 'hide' ? (brain ? clamp(((m.animalTime ?? 0) - brain.started) / 12, 0, 1) : 1) :
     activity === 'emerge' ? 1 - progress : 0;
-  if (!drawApprovedAnimal(P, { kind: k ?? '', activity, t, progress, gait, hidden, eye })) {
+  // What a crocodile holds in its jaws, as its top and bottom at the mouth: the jaws shut on it.
+  let bite: { top: number; bottom: number } | undefined;
+  if (k === 'crocodile' && activity === 'clamp' && brain?.victim) {
+    const ry = m.reactionScaleY ?? 1;
+    const tops: number[] = [];
+    for (const part of partsOf(brain.victim))
+      for (const v of part.vertices ?? []) {
+        const dx = v.x - b.position.x;
+        const dy = v.y - b.position.y;
+        const lx = (dx * Math.cos(-b.angle) - dy * Math.sin(-b.angle) + o.x) / s;
+        if (Math.abs(lx - CROCODILE_MOUTH.x) < 22) tops.push((dx * Math.sin(-b.angle) + dy * Math.cos(-b.angle) + o.y) / (s * ry));
+      }
+    if (tops.length) bite = { top: Math.min(...tops), bottom: Math.max(...tops) };
+  }
+  if (!drawApprovedAnimal(P, { kind: k ?? '', activity, t, progress, gait, hidden, asleep, still, eyesOpen, fear, squash: m.reactionScaleY ?? 1, bite, eye })) {
     if (k === 'rabbit') {
       cut(
         [
@@ -1208,6 +1244,17 @@ export function drawAnimal(P: Painter, b: Body): void {
         (8 + p * 10) * f, (4 + p * 4) * f, 'rgba(235,243,224,0.6)');
     }
     P.restore();
+  }
+  if (asleep && activity !== 'clamp' && m.animalTime !== undefined) {
+    // A sleeper breathes out a z or two.
+    const size = clamp(15 * s, 9, 20);
+    const alpha = P.alpha;
+    for (const i of [0, 1]) {
+      const phase = (t * 0.35 + i * 0.5) % 1;
+      P.alpha = alpha * Math.sin(phase * Math.PI) * 0.85;
+      P.text('z', b.bounds.max.x - (b.bounds.max.x - b.bounds.min.x) * (k === 'sloth' ? 0.2 : 0.42) + phase * 7 * s + i * 3 * s, b.bounds.min.y + 4 * s - phase * 13 * s, size * (0.75 + phase * 0.5), traced ?? C.ink, 'center');
+    }
+    P.alpha = alpha;
   }
   if (dancing) {
     // Two music notes float up beside the dancer.

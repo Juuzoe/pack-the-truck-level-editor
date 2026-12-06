@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { dailyLevel, dayOf } from '../../shared/daily';
-import { levelIndex, stepLevel } from '../../shared/levels';
+import { jobAt, levelIndex, stepLevel } from '../../shared/levels';
+import { sceneFor } from '../../shared/scenes';
 import { bindMatter, type Vec } from './core';
 import { bedFor, createDelivery, moveLoad, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
 import * as hud from './hud';
@@ -8,7 +9,8 @@ import { closeLeaderboard } from './leaderboard';
 import { openCustomEditor } from './custom-editor';
 import { currentCustom } from './custom-play';
 import { openLevelsMenu } from './levels-menu';
-import { loadWorldArt, Painter } from './painter';
+import { loadSceneArt, Painter } from './painter';
+import { SCENE_LIST } from './scenes';
 import { takeOpeningMenu, takeTutorial } from './storage';
 import { startTipsAgain } from './coach';
 
@@ -126,8 +128,10 @@ export class TruckScene extends Phaser.Scene {
     world.engine.enableSleeping = false;
 
     // Draw in game units; the camera maps them onto a device-pixel canvas the size of the stage.
-    this.cameras.main.setBackgroundColor('#56b4ec');
-    loadWorldArt(this);
+    // The colour behind everything is the world's sky, for the moment before the first frame.
+    const look = sceneFor(this.level, jobAt(this.level));
+    this.cameras.main.setBackgroundColor(SCENE_LIST[look].sky[0]?.[1] ?? '#56b4ec');
+    loadSceneArt(this, look);
     Object.assign(this.shown, this.area());
     this.fit();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);

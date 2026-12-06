@@ -1,187 +1,393 @@
+import { CUTOUTS, type CutoutPart } from './art/animal-cutouts.ts';
 import type { Painter } from './painter';
 
-/** Coordinates are traced in each reference animal's own design space.
- * These transforms place the design over its existing cargo body.
+/**
+ * The five animals drawn from their approved picture (tools/trace-animals.py cuts it into
+ * parts). With nothing moved the parts give the picture back, and that is how an animal looks
+ * in a list. Here the parts are turned, stretched and bent for everything it does on the bed.
  */
-export const ELEPHANT_NOSTRIL = { x: 106.2, y: 17.8 } as const;
 
-type Pose = {
+const DEG = Math.PI / 180;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** A smooth step from 0 to 1. */
+const ease = (t: number) => {
+  const c = clamp(t, 0, 1);
+  return c * c * (3 - 2 * c);
+};
+/** A short pulse, 0 most of the time, that rises to 1 and falls again every `every` seconds. */
+const now_and_then = (t: number, every: number, lasts: number, offset = 0) => {
+  const q = (((t + offset) % every) + every) % every;
+  return q < lasts ? Math.sin((q / lasts) * Math.PI) : 0;
+};
+
+export const hasCutout = (kind: string): boolean => Object.hasOwn(CUTOUTS, kind);
+
+/** The ink of an animal's picture, for marks the game draws on it. */
+export const cutoutInk = (kind: string): string | undefined => CUTOUTS[kind]?.colours[0];
+
+const point = (kind: string, name: string) => {
+  const p = CUTOUTS[kind]?.points[name];
+  return { x: p?.[0] ?? 0, y: p?.[1] ?? 0 };
+};
+
+/** Just past the tip of the elephant's trunk: what rests there tickles it. */
+export const ELEPHANT_NOSTRIL = point('elephant', 'nostril');
+
+/** How far the crocodile's jaws stand open while it sleeps in the truck, in radians. */
+const GAPE = { head: (CUTOUTS.crocodile?.pose.head ?? -30) * DEG, jaw: (CUTOUTS.crocodile?.pose.jaw ?? 8) * DEG };
+
+/** Between the crocodile's open jaws: what gets in there is held. */
+export const CROCODILE_MOUTH = (() => {
+  const hinge = point('crocodile', 'hinge');
+  const snout = point('crocodile', 'snout');
+  const reach = Math.hypot(snout.x - hinge.x, snout.y - hinge.y) * 0.62;
+  const angle = (GAPE.head + GAPE.jaw) / 2;
+  return { x: hinge.x + Math.cos(angle) * reach, y: hinge.y + Math.sin(angle) * reach };
+})();
+
+/** How many pieces of the tortoise's collision body are its shell; its head and feet follow. */
+export const TORTOISE_SHELL_PIECES = (CUTOUTS.tortoise?.body.length ?? 0) - (CUTOUTS.tortoise?.lumps ?? 0);
+
+/** A part's box: left, top, right, bottom. */
+function boxOf(kind: string, name: string): [number, number, number, number] {
+  const part = CUTOUTS[kind]?.parts.find((p) => p.name === name);
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const ring of part?.ink ?? [])
+    for (let i = 0; i + 1 < ring.length; i += 2) {
+      const x = ring[i] ?? 0;
+      const y = ring[i + 1] ?? 0;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  return part ? [x0, y0, x1, y1] : [0, 0, 0, 0];
+}
+
+const TORTOISE_HEAD = boxOf('tortoise', 'head');
+/** Where a knock counts as a bump on the tortoise's head: the part of it clear of the shell. */
+export const TORTOISE_HEAD_ZONE = {
+  left: lerp(TORTOISE_HEAD[0], TORTOISE_HEAD[2], 0.3),
+  top: TORTOISE_HEAD[1] - 3,
+  bottom: lerp(TORTOISE_HEAD[1], TORTOISE_HEAD[3], 0.85),
+} as const;
+
+/** The sheep's wool, from its tail to where its face begins: what lands there is bounced. */
+export const SHEEP_WOOL_ZONE = { left: (CUTOUTS.sheep?.box[0] ?? -60) + 2, right: boxOf('sheep', 'face')[0] + 2 } as const;
+
+/** x' = a x + c y + e, y' = b x + d y + f. */
+type Mat = readonly [number, number, number, number, number, number];
+const ID: Mat = [1, 0, 0, 1, 0, 0];
+/** `m` after `n`. */
+const mul = (m: Mat, n: Mat): Mat => [
+  m[0] * n[0] + m[2] * n[1],
+  m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3],
+  m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4],
+  m[1] * n[4] + m[3] * n[5] + m[5],
+];
+const shift = (dx: number, dy: number): Mat => [1, 0, 0, 1, dx, dy];
+/** A turn about (px, py). A positive angle is clockwise on the screen. */
+const turn = (angle: number, px: number, py: number): Mat => {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [c, s, -s, c, px - c * px + s * py, py - s * px - c * py];
+};
+const stretch = (sx: number, sy: number, px: number, py: number): Mat => [sx, 0, 0, sy, px - sx * px, py - sy * py];
+
+type Bend = { joints: (readonly [number, number, number])[]; angle: number };
+type Vec = { x: number; y: number };
+
+/** A ring's points, moved by a part's matrix and, for a part that bends, curled along its spine. */
+function placed(ring: readonly number[], m: Mat, along?: readonly number[], bend?: Bend): Vec[] {
+  const out: Vec[] = [];
+  for (let i = 0; i + 1 < ring.length; i += 2) {
+    let x = ring[i] ?? 0;
+    let y = ring[i + 1] ?? 0;
+    if (bend && along) {
+      const s = along[i / 2] ?? 0;
+      // From the tip inwards: each joint turns what lies beyond it.
+      for (let j = bend.joints.length - 1; j >= 0; j--) {
+        const joint = bend.joints[j];
+        if (!joint || s <= joint[2]) continue;
+        const a = (bend.angle / bend.joints.length) * clamp((s - joint[2]) / 0.12, 0, 1);
+        const c = Math.cos(a);
+        const k = Math.sin(a);
+        const dx = x - joint[0];
+        const dy = y - joint[1];
+        x = joint[0] + dx * c - dy * k;
+        y = joint[1] + dx * k + dy * c;
+      }
+    }
+    out.push({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
+  }
+  return out;
+}
+
+const spines = new Map<CutoutPart, (readonly [number, number, number])[]>();
+
+/** Three joints along a part's spine: where each is, and how far along. */
+function jointsOf(part: CutoutPart): (readonly [number, number, number])[] {
+  const known = spines.get(part);
+  if (known) return known;
+  const spine = part.spine ?? [];
+  const lengths = spine.map((p, i) => (i ? Math.hypot(p[0] - (spine[i - 1]?.[0] ?? 0), p[1] - (spine[i - 1]?.[1] ?? 0)) : 0));
+  const total = lengths.reduce((n, v) => n + v, 0) || 1;
+  const joints = [0.1, 0.38, 0.66].map((at) => {
+    let walked = 0;
+    for (let i = 1; i < spine.length; i++) {
+      const step = lengths[i] ?? 0;
+      if (walked + step >= at * total || i === spine.length - 1) {
+        const k = step ? clamp((at * total - walked) / step, 0, 1) : 0;
+        const a = spine[i - 1] ?? [0, 0];
+        const b = spine[i] ?? a;
+        return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), at] as const;
+      }
+      walked += step;
+    }
+    return [0, 0, at] as const;
+  });
+  spines.set(part, joints);
+  return joints;
+}
+
+export type CutoutPose = {
   kind: string;
   activity: string | undefined;
+  /** The animal's own time, in seconds. */
   t: number;
+  /** How far through what it is doing, 0 to 1. */
   progress: number;
+  /** Its stride, about -3 to 3, and 0 when it stands. */
   gait: number;
+  /** How far a tortoise is inside its shell, 0 to 1. */
   hidden: number;
+  asleep: boolean;
+  /** The picture as it is, for a list: nothing moved, eyes open. */
+  still: boolean;
+  /** The picture's own eyes are drawn. Closed, wide or covered ones are drawn by `eye`. */
+  eyesOpen: boolean;
+  /** How frightened it is, 0 to 1: near the open back, or in the air. */
+  fear: number;
+  /** How far a reaction has squashed the body upright: 1 is not at all. */
+  squash: number;
+  /** For a crocodile with something in its jaws: that thing's top and bottom at the mouth. */
+  bite?: { top: number; bottom: number } | undefined;
+  /** Draws what the game puts on an eye at (0, 0): a lid, a brow, a hat. */
   eye: (x: number, y: number) => void;
 };
 
-/** Approved five-animal cutouts. The caller supplies body, fear, outfit and dance transforms. */
-export function drawApprovedAnimal(P: Painter, pose: Pose): boolean {
-  const { kind, activity, t, progress, gait, hidden, eye } = pose;
-  if (!['elephant', 'sheep', 'sloth', 'crocodile', 'tortoise'].includes(kind)) return false;
-  const ink = '#493527', cream = '#fae8c9';
-  const cut = (points: [number, number][], color: string, edge: string | null = ink, width = 4) =>
-    P.poly(points.map(([x, y]) => ({ x, y })), color, edge, width);
-  const line = (points: [number, number][], color = ink, width = 2) =>
-    P.polyline(points.map(([x, y]) => ({ x, y })), width, color);
-  const stride = gait * 1.7;
+/** How large the game's eye marks are on each animal, against its picture's eyes. */
+const EYE_SIZE: Record<string, number> = { elephant: 1, sheep: 0.85, sloth: 0.68, crocodile: 0.8, tortoise: 0.65 };
+
+type Moves = Record<string, Mat>;
+
+function elephant(pose: CutoutPose, pivot: (name: string) => readonly [number, number]): { moves: Moves; bends: Record<string, number> } {
+  const { activity, t, progress, gait } = pose;
+  const moves: Moves = {};
+  const swing = gait * 0.035;
+  for (const [name, side] of [['nearFront', 1], ['farHind', 1], ['nearHind', -1], ['farFront', -1]] as const) {
+    const p = pivot(name);
+    moves[name] = turn(swing * side, p[0], p[1]);
+  }
+  const still = pose.still ? 0 : 1;
+  const inhale = activity === 'inhale';
+  const sneeze = activity === 'sneeze';
+  // The ear swings like a door on the edge it hangs by: a slow sway, a flap now and then,
+  // and a flutter while the sneeze builds.
+  const ear = pivot('ear');
+  const flap = still * (0.015 * Math.sin(t * 1.1) + 0.08 * now_and_then(t, 5.3, 0.5) + 0.06 * now_and_then(t, 5.3, 0.45, -0.55)) +
+    (inhale ? 0.025 * Math.sin(t * 24) + 0.03 : 0) + (sneeze ? 0.06 * Math.sin(progress * Math.PI) : 0);
+  moves.ear = stretch(1 - flap, 1, ear[0], ear[1]);
+  const tail = pivot('tail');
+  moves.tail = turn(still * (0.12 * Math.sin(t * 1.7) + 0.25 * now_and_then(t, 7.1, 0.6)) + gait * 0.03, tail[0], tail[1]);
+  // The trunk sways as it hangs, lifts and trembles on the breath in, and whips on the sneeze.
+  let trunk = still * 0.07 * Math.sin(t * 0.9);
+  if (inhale) trunk = -0.32 * ease(progress * 2.5) + 0.03 * Math.sin(t * 22);
+  if (sneeze) trunk = lerp(-0.32, 0.3, ease(progress * 3)) * (1 - ease((progress - 0.5) * 2));
+  if (gait) trunk += gait * 0.02;
+  // Frightened, the trunk goes up and the ears out.
+  if (pose.fear > 0.5) {
+    trunk -= 0.3 * pose.fear;
+    moves.ear = stretch(1.05, 1, ear[0], ear[1]);
+  }
+  return { moves, bends: { trunk } };
+}
+
+function sheep(pose: CutoutPose, pivot: (name: string) => readonly [number, number]): Moves {
+  const { activity, t, progress, gait } = pose;
+  const moves: Moves = {};
+  const swing = gait * 0.042;
+  for (const [name, side] of [['nearFront', 1], ['farHind', 1], ['nearHind', -1], ['farFront', -1]] as const) {
+    const p = pivot(name);
+    moves[name] = turn(swing * side, p[0], p[1]);
+  }
+  const still = pose.still ? 0 : 1;
+  const squashed = activity === 'compress' ? Math.sin((progress * Math.PI) / 2) : activity === 'rebound' ? 1 - progress : 0;
+  const sprung = activity === 'rebound' ? Math.sin(progress * Math.PI) : 0;
+  // Ears flick now and then, splay under a weight and fly up as the wool springs back.
+  const flick = still * now_and_then(t, 3.7, 0.35);
+  const near = pivot('nearEar');
+  moves.nearEar = turn(0.18 * flick + 0.3 * squashed - 0.3 * sprung + gait * 0.02, near[0], near[1]);
+  const far = pivot('farEar');
+  moves.farEar = turn(-0.12 * still * now_and_then(t, 3.7, 0.35, 0.2) + 0.35 * squashed - 0.3 * sprung, far[0], far[1]);
+  const face = pivot('face');
+  moves.face = turn(still * 0.025 * Math.sin(t * 1.1) + 0.07 * squashed - 0.05 * sprung + gait * 0.008, face[0], face[1]);
+  return moves;
+}
+
+function sloth(pose: CutoutPose, pivot: (name: string) => readonly [number, number]): Moves {
+  const { activity, t, progress, gait } = pose;
+  const moves: Moves = {};
+  const near = pivot('nearArm');
+  const far = pivot('farArm');
+  const hind = pivot('farHind');
+  // The arm up on its head, 108 degrees round from where it stands.
+  const up = -108 * DEG;
+  let arm = gait * 0.06;
+  let other = -gait * 0.06;
+  if (activity === 'grumpy') {
+    // Up to the bump, then rubbing it.
+    arm = up * ease(progress / 0.3) + (progress > 0.3 ? 0.11 * Math.sin(t * 12) : 0);
+    other = -0.06 * ease(progress / 0.3);
+  } else if (activity === 'throw') {
+    // Back over its shoulder with the culprit, then down again.
+    const back = -205 * DEG;
+    arm = progress < 0.45 ? lerp(up, back, ease(progress / 0.45)) : lerp(back, 0, ease((progress - 0.45) / 0.55));
+    other = -0.06 * (1 - ease((progress - 0.45) / 0.55));
+  }
+  moves.nearArm = turn(arm, near[0], near[1]);
+  moves.farArm = turn(other, far[0], far[1]);
+  moves.farHind = turn(gait * 0.05, hind[0], hind[1]);
+  return moves;
+}
+
+function crocodile(pose: CutoutPose, pivot: (name: string) => readonly [number, number]): Moves {
+  const { activity, t, gait, bite } = pose;
+  const moves: Moves = {};
+  const swing = gait * 0.05;
+  for (const [name, side] of [['nearFront', 1], ['farHind', 1], ['nearHind', -1], ['farFront', -1]] as const) {
+    const p = pivot(name);
+    moves[name] = turn(swing * side, p[0], p[1]);
+  }
+  const hinge = pivot('head');
+  let head = 0;
+  let jaw = 0;
+  if (activity === 'clamp') {
+    // Shut on what it holds, as far as that lets the jaws close.
+    const reach = Math.abs(CROCODILE_MOUTH.x - hinge[0]) || 1;
+    head = bite ? clamp(Math.atan2(bite.top - hinge[1], reach), GAPE.head, -3 * DEG) : -7 * DEG;
+    jaw = bite ? clamp(Math.atan2(bite.bottom - hinge[1], reach), 0, GAPE.jaw) : 2 * DEG;
+  } else if (pose.asleep) {
+    // Asleep with its mouth wide open, breathing.
+    head = GAPE.head + 1.5 * DEG * Math.sin(t * 0.8);
+    jaw = GAPE.jaw;
+  } else if (pose.fear > 0.5) {
+    // Frightened: jaws wide.
+    head = -18 * DEG * pose.fear;
+    jaw = 5 * DEG * pose.fear;
+  } else if (!pose.still && gait) {
+    // Awake and on the move: snapping at the air.
+    const snap = Math.abs(Math.sin(t * 5));
+    head = -16 * DEG * snap;
+    jaw = 4 * DEG * snap;
+  }
+  moves.head = turn(head, hinge[0], hinge[1]);
+  moves.jaw = turn(jaw, hinge[0], hinge[1]);
+  const tail = pivot('tail');
+  moves.tail = turn(pose.still ? 0 : 0.03 * Math.sin(t * (pose.asleep ? 0.6 : 1.6)) + gait * 0.025, tail[0], tail[1]);
+  return moves;
+}
+
+function tortoise(pose: CutoutPose, pivot: (name: string) => readonly [number, number]): Moves {
+  const { t, gait, hidden } = pose;
+  const moves: Moves = {};
+  const still = pose.still ? 0 : 1;
+  const out = 1 - hidden;
+  // The near feet fold up flat under the rim; the far ones and the tail slide in behind the shell.
+  for (const [name, side] of [['nearFront', 1], ['nearHind', -1]] as const) {
+    const p = pivot(name);
+    moves[name] = mul(stretch(1, lerp(0.06, 1, out), p[0], p[1]), turn(gait * 0.04 * side * out, p[0], p[1]));
+  }
+  // The far front foot stands clear of the shell, so it has further to go.
+  for (const [name, side, dx] of [['farFront', -1, -17], ['farHind', 1, 2]] as const) {
+    const p = pivot(name);
+    moves[name] = mul(shift(dx * hidden, -15 * hidden), turn(gait * 0.04 * side * out, p[0], p[1]));
+  }
+  const tail = pivot('tail');
+  moves.tail = mul(shift(11 * hidden, -2 * hidden), turn(still * 0.1 * Math.sin(t * 1.3) * out, tail[0], tail[1]));
+  // The head pulls straight back into the shell, growing smaller as it goes.
+  const head = pivot('head');
+  const size = lerp(1, 0.72, hidden);
+  moves.head = mul(shift(-25 * hidden, 1.5 * hidden), mul(stretch(size, size, head[0], head[1]), turn(still * out * (0.035 * Math.sin(t * 0.7) + gait * 0.012), head[0], head[1])));
+  return moves;
+}
+
+/**
+ * Draws one of the five animals in its pose. The caller has placed the painter on the animal:
+ * its body, its tilt, its squash and its dance. Returns false for any other animal.
+ */
+export function drawApprovedAnimal(P: Painter, pose: CutoutPose): boolean {
+  const c = CUTOUTS[pose.kind];
+  if (!c) return false;
+  const pivot = (name: string): readonly [number, number] => c.parts.find((p) => p.name === name)?.pivot ?? [0, 0];
+  let moves: Moves = {};
+  let bends: Record<string, number> = {};
+  if (pose.kind === 'elephant') ({ moves, bends } = elephant(pose, pivot));
+  else if (pose.kind === 'sheep') moves = sheep(pose, pivot);
+  else if (pose.kind === 'sloth') moves = sloth(pose, pivot);
+  else if (pose.kind === 'crocodile') moves = crocodile(pose, pivot);
+  else if (pose.kind === 'tortoise') moves = tortoise(pose, pivot);
+
   P.save();
-  if (kind === 'elephant') {
-    P.translate(-65, -45);
-    P.scale(0.8, 0.73);
-    const blue = '#9ca3b0', shade = '#838d9d';
-    // Tail and all four closed feet are behind the body; no unfinished limb roots.
-    cut([[20, 62], [12, 78], [7, 100], [1, 110], [5, 116], [12, 105], [16, 82], [26, 68]], shade);
-    cut([[60, 85], [76, 88], [79 + stride, 143], [61 + stride, 143], [56, 118]], shade);
-    cut([[123, 85], [138, 83], [146 - stride, 143], [127 - stride, 143]], shade);
-    // A real curled trunk, drawn behind the head so its root has no cross seam.
-    const sniff = activity === 'inhale' ? Math.sin(t * 22) * 1.1 : 0;
-    cut([[171, 49], [183, 60], [187, 83], [194, 100], [201, 103],
-      [209, 97], [211 + sniff, 85], [218 + sniff, 83], [223, 89], [221, 104],
-      [211, 117], [196, 122], [183, 119], [174, 110], [167, 93], [161, 69]], blue);
-    cut([[18, 61], [35, 39], [70, 29], [88, 10], [112, 0], [138, 10], [143, 20],
-      [158, 18], [175, 30], [183, 48], [182, 63], [173, 75], [157, 70], [149, 81],
-      [147, 108], [154 + stride, 145], [117 + stride, 145], [111, 108], [101, 98],
-      [75, 98], [66, 118], [65 - stride, 145], [24 - stride, 145], [32, 111], [24, 92], [17, 81]], blue);
-    cut([[24, 89], [39, 87], [52, 79], [51, 104], [38, 117], [31, 137], [25, 142], [32, 111]], shade, null);
-    cut([[54, 81], [71, 87], [92, 86], [110, 89], [105, 96], [76, 96], [63, 94]], '#dacbb8', null);
-    // The dominant ear is a broad hanging plane, not the old tiny inset ring.
-    P.save();
-    P.translate(108, 44);
-    P.rotate(activity === 'inhale' ? Math.sin(t * 13) * 0.025 : 0);
-    P.translate(-108, -44);
-    cut([[91, 12], [113, 9], [140, 19], [146, 41], [139, 69], [124, 91], [100, 103], [80, 83], [69, 51], [75, 29]], '#a5acb7');
-    cut([[92, 26], [116, 25], [133, 32], [131, 58], [120, 81], [103, 91], [88, 74], [80, 48]], '#ddcbbd', null);
-    P.restore();
-    cut([[154, 72], [165, 75], [174, 73], [171, 82], [163, 86], [150, 81]], cream);
-    if (activity === 'inhale' || activity === 'sneeze') {
-      line([[153, 48], [159, 51], [164, 48]], ink, 2.5);
-      if (activity === 'inhale') P.ellipse(158, 65, 6 + progress * 4, 5 + progress * 3, '#b5bbc3');
-    } else eye(157, 48);
-    line([[175, 59], [179, 62]], shade, 2);
-    line([[180, 69], [183, 72]], shade, 2);
-    line([[211, 86], [216, 88]], ink, 2);
-    for (const [x, y] of [[31 - stride, 142], [47 - stride, 142], [124 + stride, 142], [140 + stride, 142], [68 + stride, 140], [134 - stride, 140]] as const)
-      P.ellipse(x, y, 3.2, 4, cream);
-  } else if (kind === 'sheep') {
-    P.translate(-55, -42);
-    P.scale(0.65);
-    const fleece = '#fae9c9', woolShade = '#e9d4a8', hoof = '#77604e';
-    cut([[63, 95], [77, 94], [81 + stride, 136], [65 + stride, 136]], '#90765c');
-    cut([[129, 93], [142, 93], [148 - stride, 136], [133 - stride, 136]], '#90765c');
-    cut([[38, 93], [59, 95], [60 - stride, 140], [39 - stride, 140]], hoof);
-    cut([[109, 96], [130, 94], [135 + stride, 140], [113 + stride, 140]], hoof);
-    // Broad irregular fleece lobes and a low, rounded belly match the chosen sheet.
-    cut([[4, 57], [13, 39], [32, 32], [40, 17], [60, 20], [74, 8], [94, 12],
-      [106, 1], [125, 3], [139, 18], [154, 21], [161, 37], [157, 57], [161, 75],
-      [149, 90], [146, 108], [128, 110], [116, 123], [99, 115], [81, 125],
-      [67, 114], [48, 122], [37, 109], [20, 109], [14, 96], [2, 85], [6, 72]], fleece);
-    cut([[8, 79], [25, 91], [45, 91], [59, 99], [79, 95], [98, 104], [116, 98],
-      [132, 103], [149, 90], [146, 108], [128, 110], [116, 123], [99, 115],
-      [81, 125], [67, 114], [48, 122], [37, 109], [20, 109], [14, 96], [2, 85]], woolShade, null);
-    cut([[139, 31], [160, 25], [178, 35], [187, 49], [185, 64], [171, 77], [151, 75], [137, 61]], '#8c715a');
-    cut([[135, 27], [122, 26], [118, 40], [127, 50], [141, 37]], '#a38668');
-    cut([[163, 27], [176, 27], [182, 36], [174, 40]], '#9a7c60', null);
-    eye(166, 46);
-    cut([[182, 53], [188, 55], [184, 59]], ink, null);
-    if (activity === 'compress' || activity === 'rebound') P.ellipse(178, 68, 4, 5, '#574333');
-    else line([[176, 67], [181, 65]], ink, 1.8);
-    cut([[69, 38], [64, 54], [72, 64], [67, 48]], '#e2c99b', null);
-  } else if (kind === 'sloth') {
-    P.translate(-41, -38);
-    P.scale(0.56);
-    const fur = '#b2997d', shade = '#8f795f', face = '#f2dbb5';
-    // Four-limbed, forward-reaching stance; the old compact bean body is gone.
-    cut([[46, 82], [64, 84], [77 + stride, 123], [59 + stride, 127], [43, 111]], shade);
-    cut([[116, 65], [139, 73], [164 - stride, 98], [190 - stride, 121], [178 - stride, 128], [148, 112], [126, 99]], '#a68b6d');
-    cut([[18, 79], [24, 52], [45, 26], [71, 16], [93, 17], [114, 9],
-      [132, 15], [142, 37], [137, 58], [122, 77], [108, 96], [96, 122],
-      [78, 124], [73, 106], [53, 99], [43 - stride, 127], [20 - stride, 127], [25, 104]], fur);
-    cut([[26, 73], [42, 50], [62, 43], [69, 65], [60, 86], [70, 101], [49, 96], [36, 112], [23, 111]], shade, null);
-    // Large cream face and broad diagonal masks preserve the original character.
-    cut([[112, 15], [128, 5], [148, 7], [155, 3], [176, 12], [184, 29],
-      [179, 47], [163, 57], [140, 56], [120, 45], [111, 30]], fur);
-    cut([[126, 18], [143, 13], [160, 16], [171, 13], [178, 28],
-      [171, 44], [153, 49], [134, 45], [121, 34]], face, null);
-    cut([[125, 26], [139, 20], [150, 25], [143, 35], [128, 38]], '#80694f', null);
-    cut([[157, 24], [168, 21], [178, 28], [171, 38], [158, 35]], '#80694f', null);
-    eye(140, 27); eye(166, 28);
-    cut([[149, 38], [158, 38], [161, 42], [156, 46], [150, 44]], ink, null);
-    line([[150, 49], [157, 49]], ink, 1.8);
-    const raised = activity === 'grumpy' || activity === 'throw' || activity === 'climb';
-    const handX = raised ? (activity === 'grumpy' ? 139 : 166 - Math.max(0, progress - 0.35) * 130) : 146 + stride;
-    const handY = raised ? (activity === 'grumpy' ? 13 + Math.sin(t * 12) * 5 : 1 - Math.sin(progress * Math.PI) * 37) : 128;
-    const elbowX = raised ? 104 : 112, elbowY = raised ? 38 : 100;
-    cut([[91, 54], [106, 57], [elbowX + 10, elbowY - 3], [handX + 10, handY - 7],
-      [handX + 15, handY + 5], [handX - 5, handY + 10], [elbowX - 9, elbowY + 12], [83, 73]], fur);
-    const claws = (x: number, y: number, lift: boolean) => {
-      for (const dx of [-6, 1, 8])
-        cut(lift ? [[x + dx, y + 2], [x + dx - 2, y - 9], [x + dx + 3, y - 14], [x + dx + 6, y - 2]] :
-          [[x + dx, y - 5], [x + dx + 5, y - 1], [x + dx + 6, y + 10], [x + dx, y + 6]], face, ink, 1.5);
-    };
-    claws(29 - stride, 125, false);
-    claws(181 - stride, 123, false);
-    claws(handX, handY + 3, raised);
-  } else if (kind === 'crocodile') {
-    P.translate(-97, -23);
-    P.scale(0.62);
-    const green = '#97a560', shadow = '#798647', belly = '#d3d5a0';
-    for (const [x, g] of [[126, stride], [226, -stride]] as const)
-      cut([[x, 59], [x + 22, 59], [x + 33 + g, 87], [x + 8 + g, 88]], shadow);
-    // The dorsal contour continues through the brow and upper snout, avoiding detached jaw bars.
-    cut([[0, 58], [49, 41], [65, 23], [87, 25], [100, 8], [117, 23],
-      [137, 8], [153, 23], [173, 8], [190, 24], [210, 12], [225, 25],
-      [241, 18], [249, 3], [261, 5], [266, 15], [290, 13], [300, 20],
-      [299, 30], [247, 35], [236, 69], [211, 71], [219 + stride, 93],
-      [188 + stride, 93], [179, 71], [122, 71], [125 - stride, 94],
-      [95 - stride, 94], [88, 73], [42, 68]], green);
-    cut([[12, 59], [88, 64], [127, 61], [181, 61], [232, 57], [241, 67],
-      [211, 71], [179, 71], [122, 71], [88, 73], [42, 68]], belly, null);
-    const jawY = activity === 'clamp' ? 53 : 73;
-    cut([[232, 42], [247, 42], [297, jawY - 9], [299, jawY - 3], [290, jawY + 3], [243, jawY + 3], [230, 63]], green);
-    cut([[247, 56], [293, jawY - 5], [290, jawY], [246, jawY]], belly, null);
-    // Three teeth are enough to read at actual game size.
-    for (const x of [254, 271, 287])
-      cut([[x - 4, 31], [x + 4, 31], [x, activity === 'clamp' ? 36 : 42]], cream, ink, 1.4);
-    eye(252, 14);
-    P.circle(291, 22, 2.1, ink);
-    for (const x of [101 - stride, 194 + stride]) {
-      line([[x, 85], [x + 2, 92]], shadow, 1.6);
-      line([[x + 9, 86], [x + 11, 92]], shadow, 1.6);
-    }
-  } else if (kind === 'tortoise') {
-    P.translate(-42, -32);
-    P.scale(0.55);
-    const shell = '#858b4d', scute = '#a3a765', skin = '#b8be78';
-    // Neck, head and feet retract behind a complete shell rather than shrinking the shell drawing.
-    if (hidden < 0.98) {
+  if (pose.kind === 'tortoise' && pose.squash < 0.999) {
+    // The game squashes the whole drawing as the shell comes down. The shell keeps more of
+    // its height here: it drops onto its belly first, as its feet are gone from under it.
+    const foot = c.box[3];
+    const height = c.box[3] - c.box[1];
+    const drop = Math.min(5.3, (5.3 * (1 - pose.squash)) / 0.24);
+    P.translate(0, foot);
+    P.scale(1, height / (height - drop));
+    P.translate(0, drop - foot);
+  }
+  const ink = c.colours[0] ?? '#433027';
+  for (const part of c.parts) {
+    const m = moves[part.name] ?? ID;
+    // A foot folded flat has nothing left to show.
+    if (Math.abs(m[0] * m[3] - m[1] * m[2]) < 0.08) continue;
+    const angle = bends[part.name];
+    const bend = angle && part.spine ? { joints: jointsOf(part), angle } : undefined;
+    part.ink.forEach((ring, i) => P.poly(placed(ring, m, part.along?.ink[i], bend), ink));
+    part.fills.forEach(([colour, ring], i) => P.poly(placed(ring, m, part.along?.fills[i], bend), c.colours[colour] ?? ink));
+    if (pose.eyesOpen) for (const ring of part.eyes) P.poly(placed(ring, m), ink);
+  }
+
+  // What the game draws on the face goes where the face has moved to.
+  const faceOf = c.parts.find((p) => p.eyes.length);
+  const face = moves[faceOf?.name ?? ''] ?? ID;
+  const size = (EYE_SIZE[pose.kind] ?? 1) * Math.hypot(face[0], face[1]);
+  // A tortoise deep in its shell has no face to draw on.
+  if (!(pose.kind === 'tortoise' && pose.hidden > 0.5)) {
+    for (const e of c.eyes) {
       P.save();
-      P.translate(48 * hidden, 0);
-      P.scale(1 - hidden * 0.8, 1);
-      cut([[50, 83], [70, 84], [78 + stride, 120], [54 + stride, 120]], '#8e995b');
-      cut([[137, 84], [151, 83], [173 - stride, 119], [151 - stride, 122]], '#8e995b');
-      cut([[22, 79], [48, 82], [45 - stride, 129], [14 - stride, 129]], skin);
-      cut([[122, 80], [144, 72], [140, 77], [145, 59], [160, 53], [175, 57],
-        [182, 68], [181, 90], [173, 97], [163, 95], [150, 100], [148, 93],
-        [159 + stride, 129], [127 + stride, 129]], skin);
-      eye(167, 71);
-      line([[173, 90], [181, 90]], ink, 2);
-      for (const x of [21 - stride, 133 + stride])
-        for (const dx of [0, 9]) P.ellipse(x + dx, 126, 3.3, 5, cream);
+      P.translate(face[0] * e[0] + face[2] * e[1] + face[4], face[1] * e[0] + face[3] * e[1] + face[5]);
+      P.rotate(Math.atan2(face[1], face[0]));
+      P.scale(size);
+      pose.eye(0, 0);
       P.restore();
     }
-    cut([[0, 83], [7, 49], [25, 23], [53, 7], [84, 0], [112, 10],
-      [138, 33], [151, 62], [153, 92], [127, 105], [32, 105], [10, 99]], shell);
-    cut([[28, 27], [54, 11], [78, 7], [79, 31], [60, 45], [34, 40]], scute, null);
-    cut([[87, 8], [109, 16], [132, 36], [116, 48], [87, 32]], scute, null);
-    cut([[14, 52], [31, 46], [55, 51], [55, 77], [32, 93], [7, 83]], scute, null);
-    cut([[64, 52], [85, 39], [110, 53], [111, 80], [89, 98], [61, 83]], scute, null);
-    cut([[121, 53], [139, 43], [148, 65], [148, 85], [122, 97], [117, 81]], scute, null);
-    line([[14, 99], [43, 104], [123, 104], [149, 93]], '#606637', 3);
-    if (hidden > 0.8) {
-      line([[126, 90], [132, 85]], ink, 2.5);
-      line([[138, 85], [144, 91]], ink, 2.5);
-    }
+  }
+  const startled = pose.fear > 0.5 || pose.activity === 'compress' || pose.activity === 'rebound';
+  if (startled && (pose.kind === 'sheep' || pose.kind === 'tortoise') && pose.hidden < 0.5) {
+    // A startled mouth, open.
+    const mouth = c.points.mouth ?? [0, 0];
+    const wide = pose.kind === 'sheep' ? 1 : 0.7;
+    P.ellipse(face[0] * mouth[0] + face[2] * mouth[1] + face[4] - 2.6 * wide, face[1] * mouth[0] + face[3] * mouth[1] + face[5] + 1.5 * wide, 1.7 * wide, 2.2 * wide, ink);
   }
   P.restore();
   return true;

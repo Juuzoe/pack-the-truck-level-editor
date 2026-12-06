@@ -8,7 +8,7 @@ import ts from 'typescript';
 const meta = b => b.plugin;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const modules = {
-  './core': { meta, clamp, lerp: (a, b, t) => a + (b - a) * t },
+  './core': { meta, clamp, lerp: (a, b, t) => a + (b - a) * t, partsOf: b => b.parts ?? [b], C: { ink: '#17132b', gold: '#ffcb47' } },
   './ink-art': { INK: '#302b29' },
   './animal-reactions': { REACTIVE_ANIMALS: new Set(), reactionPoint: (b, x, y) => ({ x, y }), updateAnimalReaction() {} },
   './garage': { currentOutfit: () => 'none', animalLook: () => 'none', drawOutfit() {}, drawShades() {} },
@@ -24,9 +24,11 @@ function load(path) {
   }, performance: { now: () => 1000 }, console, Math, Set, Map }, { filename: path });
   return exports;
 }
+modules['./art/animal-cutouts.ts'] = load('src/client/truck/art/animal-cutouts.ts');
 modules['./animal-art'] = load('src/client/truck/animal-art.ts');
 const { drawIllustratedCargo } = load('src/client/truck/cargo-art.ts');
 const { drawAnimal } = load('src/client/truck/animals.ts');
+const { CUTOUTS } = modules['./art/animal-cutouts.ts'];
 const { SvgArt, glueArtIcon } = load('src/client/truck/svg-art.ts');
 const kinds = ['box', 'suitcase', 'barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug', 'lamp', 'plant', 'oil', 'ice', 'glass', 'statue', 'gravityorb', 'bomb', 'cake', 'aquarium', 'bonus'];
 function body(shape) {
@@ -120,21 +122,17 @@ console.log('Cutout art checks passed: 22 cargo skins, matching SVGs and all fiv
 
 const portraitCells = [];
 const portraits = ['elephant', 'crocodile', 'sloth', 'sheep', 'tortoise'];
-const portraitViews = {
-  elephant: [-72, -52, 190, 125],
-  crocodile: [-100, -29, 195, 76],
-  sloth: [-43, -43, 125, 95],
-  sheep: [-58, -45, 130, 105],
-  tortoise: [-46, -37, 120, 86],
-};
 for (const [i, kind] of portraits.entries()) {
+  // As in a list: never on the bed, so drawn as it was painted.
   const b = body(kind);
-  b.plugin.brain.state = 'look';
+  delete b.plugin.brain;
+  delete b.plugin.animalTime;
   const svg = new SvgArt(); drawAnimal(svg.pen(), b);
+  const [left, top, right, bottom] = CUTOUTS[kind].box;
   const x = i < 3 ? i * 512 : (i - 3) * 512 + 256;
   const y = i < 3 ? 0 : 512;
   portraitCells.push('<g transform="translate(' + x + ' ' + y + ')">' +
-    svg.svg(portraitViews[kind]).replace('<svg ', '<svg x="12" y="24" width="488" height="420" ') +
+    svg.svg([left - 6, top - 6, right - left + 12, bottom - top + 12]).replace('<svg ', '<svg x="12" y="24" width="488" height="420" ') +
     '<text x="256" y="477" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="bold" fill="#493527">' +
     kind.toUpperCase() + '</text></g>');
 }

@@ -1,4 +1,4 @@
-import { MAX_DRAFTS, afterDraftSync, customLevel, isDraftId, mergeDrafts, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, unnamed, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom';
+import { MAX_DRAFTS, afterDraftSync, customLevel, isDraftId, mergeDrafts, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, proven, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom';
 import { sendDrafts, type Failure } from './api';
 import { madeUpName, setWebPlayerName } from './storage';
 
@@ -139,7 +139,7 @@ function readProofs(): Record<string, unknown> {
 export function saveProof(id: string, spec: CustomSpec, run: CustomRun): void {
   const alive = new Set(read().drafts.map((d) => d.id));
   const next = Object.fromEntries(Object.entries(readProofs()).filter(([k]) => alive.has(k)));
-  next[id] = { spec: JSON.stringify(unnamed(spec)), run };
+  next[id] = { spec: JSON.stringify(proven(spec)), run };
   proofs = next;
   try {
     localStorage.setItem(PROOFS_KEY, JSON.stringify(next));
@@ -150,12 +150,12 @@ export function saveProof(id: string, spec: CustomSpec, run: CustomRun): void {
 
 /**
  * The run that proves this draft as it is now, or null: any change to it asks for a new test
- * drive, except a new name.
+ * drive, except a new name or another world.
  */
 export function proofOf(draft: CustomDraft): { spec: CustomSpec; run: CustomRun } | null {
   const held = readProofs()[draft.id];
   const level = parseCustomSpec(draft.spec);
-  if (!level.ok || !isRecord(held) || held.spec !== JSON.stringify(unnamed(level.spec))) return null;
+  if (!level.ok || !isRecord(held) || held.spec !== JSON.stringify(proven(level.spec))) return null;
   const { job } = customLevel(level.spec);
   const run = parseCustomRun(held.run, job);
   return run.ok && provesLevel(run.run, job) ? { spec: level.spec, run: run.run } : null;

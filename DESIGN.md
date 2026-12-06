@@ -15,7 +15,7 @@ tracking: display -0.02em, body 0
 leading: display 0.95, body 1.45
 
 ## Color
-bg:        #1c2142 indigo night (game chrome)   scene: sky #56b4ec to #bfe7f3, hills #a9d8c9 and #7fbf9c, road #5b5563, grass #79b55a
+bg:        #1c2142 indigo night (game chrome)   scene: the green hills, sky #92d7e7 to #f4fbfd, hills #4f9f2f, road #5b5563, grass #5cab39
 surface:   #fff4df paper (cards, the docket)
 text:      #fff8ee on night, #17132b ink on paper and sky   muted: #c6cae8 on night, #5d5470 on paper
 accent:    #ffcb47 sun, from the in-game sun
@@ -23,21 +23,26 @@ border:    #17132b ink
 success / error: #84d977 leaf / #ff7b5c coral
 place:     #5cc8ff sky, the leaderboard place sticker beside the score on the result card
 accent appears only in: primary buttons, the score sticker, the second word of the title, earned stars
-body contrast: ink on sky 7.9:1, ink on paper 16:1, ink on sun 12:1
+body contrast: ink on sky 11.2:1, ink on paper 16:1, ink on sun 12:1
 
 ## World art
-The world around the truck is art from two CC0 packs by Kenney, built into one sheet by `tools/build-art.py`. The truck, the cargo and the animals stay drawn by the game, as their shapes are the physics shapes.
-Depth sets the outline. Things in the field in front of the road keep the pack's thick dark outline. Trees and houses beside the road get the game's ink outline when the sheet is built, so they sit with the truck as stickers. Clouds have no outline, and trees on the two nearer ridges are plain shapes a shade darker than their ridge.
-Nothing stands behind the load on the packing screen.
-Each delivery drives through one of five countries, set in `src/client/truck/biomes.ts`. A country changes the look and nothing else. The meadow is the home screen's day and comes round most often, and a hot day is always the desert.
+The world around the truck comes from seven CC0 background packs, cut into one sheet for each world by `tools/build-scenes.py`. The truck, the cargo and the animals stay drawn by the game, as their shapes are the physics shapes.
+The elephant, crocodile, sloth, sheep and tortoise come from the team's own picture: flat facets of a few colours inside one brown ink line, each animal with its own ink. `tools/trace-animals.py` cuts the picture into parts (a leg, an ear, a jaw) that the game turns and bends. An animal standing still, as in the cargo list, is that picture unchanged; on the bed the sloth and the crocodile sleep, the crocodile with its jaws open. New animals follow that manner.
+The special pieces follow the animals' manner: flat facets of three or four tones inside one brown line (#433027), each drawn on its collision shape.
+Depth sets the line. The truck, the cargo and the animals carry ink. The far picture has no lines at all, as its packs have none. What the game draws by the road has a soft brown line, lighter than ink (#5b4636 in the green hills and the town, #6b5540 by the pyramids), so the scenery stays behind what the player packs. In a world of plain dark shapes (the pine hills, the canyon, the mountains, the sea wall) the roadside is drawn in one colour, a shade darker than the nearest band.
+Each world has only what belongs in it, standing on the ground. Things come in at an edge of the picture and pass with the road. Lamps stand at even steps. Nothing stands behind the load on the packing screen.
+The words written on the scene itself (OPEN BACK and the like) have a paper edge, so they read over a dark sea or forest as well as a pale sky.
+Each delivery drives through one of seven worlds, set in `src/client/truck/scenes.ts`. A world changes the look and nothing else. The green hills are the home screen's day and come round most often, a hot day is always the pyramids, and a level can name its world.
 
-| Country | Sky, top to horizon | Ridges, far to near | Meadow | Field |
+| World | Sky, top to horizon | Far picture, far to near | Ground behind the road | Field |
 | --- | --- | --- | --- | --- |
-| Meadow | #56b4ec, #bfe7f3 | #a9d8c9, #93cdb2, #7fbf9c | #8ecb74 | #79b55a |
-| Pine forest | #4ba9e2, #c8ebf0 | #a5d5d0, #82c4b6, #5fb19e | #7fcfa3 | #63b77f |
-| Autumn | #62b3e6, #f7e6c8 | #f2d6ab, #ecbd84, #e2a362 | #eebf6a | #dcb455 |
-| Desert | #56b4ec, #fbe8c4 | #f5dcb6, #eec896, #e4b079 | #f3d4a0 | #efc88f |
-| Snow | #69b3e6, #e4f2f9 | #e8f1f6, #d5e6f0, #c1d8e6 | #f4f9fc | #eef5f9 |
+| Green hills | #92d7e7, #f4fbfd | soft clouds, two rows of pale blue hills, green hills | #4f9f2f with a #83cf65 crest | #5cab39 |
+| Town | #00ccee | cloud bank and city skyline, green hills | #d9d3c6 pavement | #5cab39 |
+| Seaside | #8db4cc | clouds, the far coast, the sea | #676767 sea wall | #dccb9c sand |
+| Pine hills at dusk | #e9cfc0, #e9d9bb, #d7d3c4, #e9e3b6 | clouds, mauve hills, grey hills with trees | #231a18 | #2a1f1c |
+| Canyon | #e7e5e2 | two rows of haze, a mesa, buttes, near buttes | #41362d | #4a3d33 |
+| Mountains | #eef1f4 | clouds, peaks, three rows of pine forest | #3b4f61 | #42586b |
+| Pyramids | #f1e8bb | cloud bank, three rows of pyramids | #ecdcc2 sand | #e6d4b2 |
 
 ## Geometry
 radius:  12px controls, 16 to 18px cards
@@ -68,14 +73,14 @@ Each pedal is its own tank: sky for Slower and leaf for Faster, draining towards
 On the Players tab the player's own things come first, in groups under small ink-soft headings: Your drafts, Your levels, then By other players. Each row of your own is a white sticker for the level itself, with paper icon buttons of the same height beside it: a bin to delete, and on a published level two sheets to edit a copy. Deleting turns the row into a dashed-edged question with a coral Delete button and a white Keep button, and a line under the tabs says what was deleted.
 
 ## Animal tips
-Each card is a paper card with a sky-blue picture framed in ink: the animal on plank-brown truck bed, with small cartons where the trick needs them and the red dashed line of the open back when the trick sends something out of it. The picture loops every 3.2 seconds and stands still under reduced motion. Under it come the animal's name and one sentence, then the sun Got it button. Shown again beside the animal, it is the same card without the button.
+Each card is a paper card with a sky-blue picture framed in ink: the animal on plank-brown truck bed, with small cartons where the trick needs them and the red dashed line of the open back when the trick sends something out of it. The picture loops every 3.2 seconds and stands still under reduced motion. An animal whose trick changes how it stands steps through the game's own drawings of it: the tortoise inside its shell, the sloth rubbing its head and throwing, the crocodile's jaws open and shut. Before a delivery the card opens for each animal aboard the player has not met, with a line above the picture that says so, and Start packing in place of Got it. Under it come the animal's name and one sentence, then the sun Got it button. Shown again beside the animal, it is the same card without the button.
 
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
 banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless
 
 ## Life in the scene
-Trees lean a degree or so in the wind, chimneys smoke and the windmill turns. In the field snails, ladybirds and mice walk to and fro, a frog hops on the spot, and bees and flies beat their wings under three times a second. Reduced motion stills all of it.
+Trees lean a degree or so in the wind, chimneys smoke, and the windmill and the wind pump turn. Each world has its own life: sheep on the green hills with a balloon over them, sailing boats and a lighthouse that glows and fades by the sea, bats and fireflies at dusk, vultures and a tumbleweed in the canyon, an eagle over the mountains, a caravan of camels past the pyramids. In the field butterflies, a crab or a beetle keep to their spots, and wings beat under three times a second. Reduced motion stills all of it.
 
 ## Home screen commitments
 1. FOCAL POINT: the truck, drawn large on the road, loaded far past its load limit.

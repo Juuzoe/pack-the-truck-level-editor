@@ -5,6 +5,7 @@ import { JOBS, ORIGINAL_JOBS, applyLevelBalance, getPreviewLevels, setPreviewLev
 import { ITEM_CATALOG, defaultItemSettings, type ItemSettings } from '../../shared/items';
 import { DEFAULT_GRIP, type GripSettings } from '../../shared/specials';
 import { gitlabBalanceRequest } from './api';
+import { SCENES, SCENE_LABELS, isSceneName, sceneFor } from '../../shared/scenes';
 
 export const LEVEL_DRAFT_KEY = 'pack-the-truck:level-draft:' + BALANCE_REVISION;
 let connection: { token: string; branch: string; revision: string; baseline: TeamBalance } | null = null;
@@ -48,6 +49,13 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
     for (const [key, text] of [['roof', 'Roof over the truck'], ['light', 'Traffic light on the route']] as const) {
       const input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!job[key]; input.onchange = () => { draftLevel()[key] = input.checked; }; body.append(label(text, input));
     }
+    // The world: the one this delivery names, or the one its number gives it.
+    const world = document.createElement('select');
+    world.add(new Option('By its number: ' + SCENE_LABELS[sceneFor(index, { ...(base.heat ? { heat: true } : {}) })], ''));
+    for (const name of SCENES) world.add(new Option(SCENE_LABELS[name], name));
+    world.value = patch?.scene ?? '';
+    world.onchange = () => { const target = draftLevel(); if (isSceneName(world.value)) target.scene = world.value; else delete target.scene; };
+    body.append(label('World', world));
     const hint = document.createElement('p'); hint.textContent = 'Cargo sizes below affect only this delivery. Item physics above apply to every delivery. A quantity of zero removes a piece. The optional bonus is selected automatically.'; body.append(hint);
     const originals = piecesOf(ORIGINAL_JOBS[index]!).filter(d => !d.bonus);
     const effective = new Map(piecesOf(job).map(d => [d.id, d]));

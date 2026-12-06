@@ -13,12 +13,12 @@
   --sun-hover: #ffd96f;
   --coral: #ff7b5c;
   --leaf: #84d977;
-  --sky-top: #56b4ec;
-  --sky-low: #bfe7f3;
+  --sky-top: #92d7e7;
+  --sky-low: #f4fbfd;
   --road: #5b5563;
   --road-line: #e9dfc4;
-  --grass: #79b55a;
-  --grass-low: #6aa64d;
+  --grass: #5cab39;
+  --grass-low: #519c31;
   --focus-on-paper: #1f5fc4;
   --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Arial Rounded MT Bold', 'Segoe UI', system-ui, -apple-system, Roboto,
     sans-serif;
@@ -78,13 +78,12 @@ p {
   right: 7%;
   width: clamp(48px, 8vw, 92px);
   aspect-ratio: 1;
-  border: 3px solid var(--ink);
   border-radius: 50%;
   background: #ffd45c;
-  box-shadow: 0 0 0 clamp(8px, 1.4vw, 16px) rgb(255 243 196 / 0.45);
+  box-shadow: 0 0 0 clamp(8px, 1.4vw, 16px) rgb(255 255 255 / 0.4);
 }
 
-/* Art from the game's own sheet, as two strips made by tools/build-art.py. */
+/* The clouds of the green hills, the game's first world, on a strip made by tools/build-scenes.py. */
 .clouds {
   position: absolute;
   inset: 0 0 auto;
@@ -102,8 +101,9 @@ p {
 }
 
 /*
- * Trees, houses and a fence along the far side of the road, behind the truck. The strip is
- * 2600 by 232 and repeats, so its width follows from the height of the row.
+ * The farm of the green hills along the far side of the road, behind the truck, and the fence
+ * in front of it. The farm's strip is 2600 by 232 and repeats, so its width follows from the
+ * height of the row; tools/build-home-art.mjs draws it and tools/build-scenes.py makes the fence.
  */
 .roadside {
   --row: clamp(64px, 17vw, 150px);
@@ -112,7 +112,9 @@ p {
   grid-row: art;
   align-self: end;
   height: var(--row);
-  background: url('./art/home-roadside.png') 0 100% / var(--strip) 100% repeat-x;
+  background:
+    url('./art/home-fence.png') 0 100% / auto 24% repeat-x,
+    url('./art/home-roadside.svg') 0 100% / var(--strip) 100% repeat-x;
 }
 
 .copy {

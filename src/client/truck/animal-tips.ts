@@ -1,12 +1,14 @@
 import { hasKeyboard } from './hud';
-import { shapeIcon } from './shapes';
+import { shapeIcon, type IconPose } from './shapes';
 
 /**
  * A card for each animal with a trick of its own: a little looping picture of the trick, drawn
- * with the game's own art, and one sentence about it. It opens the first time the player picks
- * that animal, in the cargo list or in the level editor. After that, resting the pointer on the
- * animal for a second (or holding a finger on it, or keeping the keyboard focus on it) shows it
- * again beside the animal. Penguins and giraffes have nothing of their own, so they have none.
+ * with the game's own art, and one sentence about it. A delivery that carries such an animal
+ * opens with its card, before the first piece goes in, the first time the player meets it. In
+ * the level editor, and for a card the player closed early, it opens the first time that animal
+ * is picked. After that, resting the pointer on the animal for a second (or holding a finger on
+ * it, or keeping the keyboard focus on it) shows it again beside the animal. Penguins and
+ * giraffes have nothing of their own, so they have none.
  */
 const SEEN_KEY = 'pack-the-truck:animal-tips:v1';
 const DWELL_MS = 1000;
@@ -29,6 +31,24 @@ const TIPS: Readonly<Record<string, Tip>> = {
   goose: { says: 'A startled goose flaps and half lifts off, so keep it away from the open back.', props: [] },
   duck: { says: 'Daisy’s ducklings follow her around the bed, and she calls out if one falls off.', props: ['duckling', 'duckling2'] },
   duckling: { says: 'Ducklings stay close to Daisy the duck and waddle after her when she moves away.', props: ['duck', 'duckling2'] },
+};
+
+/**
+ * The moments of a trick that the picture steps through, for the animals whose trick changes
+ * how they stand: the first is how the animal waits, and game.css times the rest to the loop.
+ * `undefined` is the animal as it is painted.
+ */
+const POSES: Readonly<Record<string, readonly (IconPose | undefined)[]>> = {
+  // Compressed under the carton.
+  sheep: [undefined, { mood: 28 }],
+  // Inside its shell, down on its belly.
+  tortoise: [undefined, { mood: 49, squash: 0.76 }],
+  // Asleep, rubbing the bump, throwing.
+  sloth: [{ mood: 3 }, { mood: 106 }, { mood: 94 }],
+  // Asleep with its jaws open, jaws shut on the carton.
+  crocodile: [{ mood: 3 }, { mood: 80 }],
+  // The deep breath, the sneeze.
+  elephant: [undefined, { mood: 67 }, { mood: 73 }],
 };
 
 /** The pictures that show the open back of the truck: the trick sends something out of it. */
@@ -82,7 +102,7 @@ function scene(kind: string, tip: Tip): HTMLDivElement {
     else if (prop === 'puff') parts.push(actor('tip-puff', '<i></i><i></i><i></i>'));
     else parts.push(actor(`tip-${prop}`, shapeIcon(PROP_SHAPE[prop] ?? 'box')));
   }
-  parts.push(actor('tip-animal', shapeIcon(kind)));
+  parts.push(actor('tip-animal', (POSES[kind] ?? [undefined]).map((pose) => shapeIcon(kind, pose)).join('')));
   stage.append(...parts);
   return stage;
 }
@@ -138,6 +158,58 @@ export function showAnimalTip(kind: string, title: string): void {
   dialog.showModal();
   ok.focus({ preventScroll: true });
   markSeen(kind);
+}
+
+/**
+ * Before a delivery: the cards of the animals aboard that the player has not met yet, one
+ * after the other in one dialog, so their tricks are known before the first piece goes in.
+ * Closing it early leaves the rest for when those animals are picked.
+ */
+export function introduceAnimals(aboard: readonly { kind: string; title: string }[]): void {
+  const kinds = new Set<string>();
+  const fresh = aboard.filter((a) => hasAnimalTip(a.kind) && !hasSeen(a.kind) && !kinds.has(a.kind) && kinds.add(a.kind));
+  if (!fresh.length) return;
+  hideAnimalPeek();
+  document.getElementById('animal-tip')?.remove();
+  const opener = document.activeElement;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'animal-tip';
+  dialog.className = 'animal-tip';
+  dialog.setAttribute('aria-labelledby', 'animal-tip-title');
+  const finish = () => {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  };
+  dialog.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    finish();
+  });
+  const show = (at: number) => {
+    const animal = fresh[at];
+    if (!animal) {
+      finish();
+      return;
+    }
+    const last = at === fresh.length - 1;
+    const lead = document.createElement('p');
+    lead.className = 'tip-lead';
+    lead.textContent = fresh.length > 1 ? `On this delivery, passenger ${at + 1} of ${fresh.length}.` : 'On this delivery.';
+    const hint = document.createElement('p');
+    hint.className = 'tip-again';
+    hint.textContent = againHint();
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'primary';
+    ok.textContent = last ? 'Start packing' : 'Next passenger';
+    ok.onclick = () => show(at + 1);
+    dialog.replaceChildren(lead, ...cardBody(animal.kind, animal.title, 'animal-tip'), hint, ok);
+    ok.focus({ preventScroll: true });
+    markSeen(animal.kind);
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  show(0);
 }
 
 /** Opens the card the first time this kind of animal is picked, and never again by itself. */

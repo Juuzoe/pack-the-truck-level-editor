@@ -1,5 +1,6 @@
 import { HOUSE_LEVELS } from './house-levels.ts';
 import { TEAM_BALANCE, type LevelBalance } from './team-balance.ts';
+import type { SceneName } from './scenes.ts';
 
 export type CargoDef = {
   id: string;
@@ -71,6 +72,8 @@ export type Job = {
   par?: number;
   /** A hot day: ice melts on the way, losing condition and dripping. */
   heat?: boolean;
+  /** The world it drives through (scenes.ts). Without one it gets the world its number gives it. */
+  scene?: SceneName;
   /** Climbing a hill too slowly strains the engine, which shakes the load towards the open back. */
   slowClimbSpills?: boolean;
   /** The bed's own fixtures, in place of the ones a level gets from its number. */
@@ -323,7 +326,7 @@ const BASE_JOBS: readonly Job[] = [
     },
     cargo: [aquarium(0.8), cartons(5, 0.52), mediums(3, 0.7), suitcases(2, 0.62), furniture('rug', 1, 0.65)],
   },
-  { name: 'Cold delivery', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(5), suitcases(3), mediums(2, 0.72), furniture('basket', 1, 0.65), furniture('rug', 1, 0.7)] },
+  { name: 'Cold delivery', scene: 'mountains', glue: 3, w: 260, h: 165, cargo: [item('ice', 'ice', 'Ice cubes', 'ice cube', 2, 0.7, 0.18), cartons(5), suitcases(3), mediums(2, 0.72), furniture('basket', 1, 0.65), furniture('rug', 1, 0.7)] },
   { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(5), furniture('rug', 2, 0.7), mediums(2, 0.72), suitcases(2, 0.62), furniture('basket', 1, 0.65)] },
   { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.58, 60), cartons(5), furniture('basket', 2, 0.65), mediums(3, 0.72), suitcases(2, 0.65), furniture('barrel', 1, 0.65)] },
   { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(6), furniture('barrel', 2, 0.75), suitcases(3), mediums(2, 0.72), furniture('rug', 1, 0.7)] },
@@ -448,6 +451,7 @@ const BASE_JOBS: readonly Job[] = [
   },
   {
     name: 'Museum night',
+    scene: 'dusk',
     w: 330,
     h: 190,
     light: true,
@@ -483,6 +487,7 @@ const BASE_JOBS: readonly Job[] = [
   },
   {
     name: 'Garage sale',
+    scene: 'town',
     w: 340,
     h: 150,
     glue: 2,
@@ -689,6 +694,7 @@ const BASE_JOBS: readonly Job[] = [
   // stars on desktop.
   {
     name: 'Auction on the pass',
+    scene: 'mountains',
     w: 290,
     h: 170,
     par: 5400,

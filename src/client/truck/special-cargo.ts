@@ -58,7 +58,8 @@ export function drawSpecialEffects(P: Painter, b: Body, tick: number, f: number)
 
 const GLUE = '#ffc137';
 const GLUE_SHINE = '#fff1bf';
-const INK = '#17132b';
+/** The warm brown line of the glue bottle and the other special pieces. */
+const INK = '#433027';
 
 /**
  * A coat of glue: glossy amber bands where the piece rests, on whichever of its sides faces
