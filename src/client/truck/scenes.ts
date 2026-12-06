@@ -14,10 +14,15 @@ export type Roadside =
   | 'hay'
   | 'farmhouse'
   | 'house'
+  | 'terrace'
   | 'shop'
+  | 'bakery'
+  | 'cafe'
   | 'flats'
   | 'streetlamp'
   | 'busstop'
+  | 'postbox'
+  | 'planter'
   | 'bench'
   | 'bollards'
   | 'kiosk'
@@ -43,7 +48,7 @@ export type Roadside =
 export type Prop = 'stone' | 'tuft' | 'flowers' | 'daisies' | 'mushroom' | 'shell' | 'starfish' | 'driftwood' | 'fern' | 'drybush' | 'skull' | 'jar' | 'cactus' | 'log';
 
 /** Something alive, in the air or in the field. */
-export type Life = 'balloon' | 'birds' | 'gulls' | 'vultures' | 'eagle' | 'bats' | 'butterflies' | 'fireflies' | 'tumbleweed' | 'crab' | 'beetle' | 'caravan';
+export type Life = 'balloon' | 'plane' | 'birds' | 'gulls' | 'vultures' | 'eagle' | 'bats' | 'butterflies' | 'fireflies' | 'tumbleweed' | 'crab' | 'beetle' | 'caravan';
 
 /** What is behind the roadside, one layer of it: a band of the pack's picture, or something drawn on it. */
 export type Layer =
@@ -84,8 +89,13 @@ export type Scene = {
   trees: readonly Roadside[];
   /** Small ones of these stand along the far edge of the roadside. */
   backs: readonly Roadside[];
-  /** Something that stands along the kerb at even steps, a lamp, and how many road units apart. */
-  posts?: { item: Roadside; every: number };
+  /** The share of the usual space between two neighbours by the road: the houses of a street stand close. */
+  gap?: number;
+  /**
+   * Something that stands along the kerb at even steps, a lamp, and how many road units apart.
+   * `between` are the things of the pavement, one of them halfway from each lamp to the next.
+   */
+  posts?: { item: Roadside; every: number; between?: readonly Roadside[] };
   /** A fence along the road, from the sheet. */
   fence?: string;
   props: readonly Prop[];
@@ -121,24 +131,36 @@ export const SCENE_LIST: Readonly<Record<SceneName, Scene>> = {
     props: ['tuft', 'flowers', 'stone', 'daisies', 'mushroom'],
     life: ['balloon', 'birds', 'butterflies'],
   },
-  // The edge of town: houses and shops along a pavement, the city behind the hills.
+  // A street in town on a clear day: houses and shops side by side, the back streets behind a
+  // hedge, and the city far off.
   town: {
     name: 'town',
-    sky: [[432, '#00ccee']],
+    sky: [
+      [432, '#8dc8ec'],
+      [200, '#c4e4f4'],
+      [60, '#f4f1e3'],
+    ],
     sun: { colour: '#ffd45c', glow: 'rgba(255,255,255,0.45)' },
-    layers: [{ band: 'back', depth: 0.051 }, { draw: 'sun' }, { band: 'hills', depth: 0.131 }],
+    layers: [
+      { draw: 'sun' },
+      { band: 'clouds', depth: 0.016, drift: 1.2, open: true },
+      { band: 'far', depth: 0.032 },
+      { band: 'mid', depth: 0.065 },
+      { band: 'near', depth: 0.116 },
+    ],
     ground: '#d9d3c6',
     groundEdge: '#b9b1a1',
     straight: true,
     field: ['#5cab39', '#519c31', '#418728'],
     tuft: '#35771f',
     line: '#5b4636',
-    buildings: ['house', 'shop', 'flats', 'house', 'busstop', 'farmhouse'],
-    trees: ['round', 'poplar', 'bush'],
+    buildings: ['terrace', 'bakery', 'flats', 'house', 'cafe', 'terrace', 'shop'],
+    trees: ['round', 'bush', 'poplar'],
     backs: [],
-    posts: { item: 'streetlamp', every: 250 },
+    gap: 0.3,
+    posts: { item: 'streetlamp', every: 250, between: ['busstop', 'bench', 'postbox', 'planter'] },
     props: ['tuft', 'daisies', 'stone', 'flowers'],
-    life: ['birds', 'butterflies'],
+    life: ['plane', 'birds', 'butterflies'],
   },
   // A coast road along a sea wall: lamps, a cat on the wall, boats out on the water.
   seaside: {

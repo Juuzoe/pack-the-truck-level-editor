@@ -303,80 +303,313 @@ function shop(B: Brush): void {
   B.detail((P) => {
     P.rect(-28, -24, 28, 17, GLASS);
     P.rect(8, -22, 14, 22, '#6f8f9f');
-    // The awning: six stripes that hang out over the pavement.
-    for (let i = 0; i < 6; i++) {
-      const x = -34 + i * (68 / 6);
-      P.poly(
+    awning(P, -34, -36, 68);
+  });
+}
+
+const WALLS = ['#fbe6b8', '#f4cdbb', '#d5e6e2', '#f1dfc8'];
+const ROOFS = ['#c8553d', '#6f8f9f', '#b9785a'];
+const DOORS = [CORAL, '#6f8f9f', '#8a5a3c', '#5f8f6f'];
+
+/** Three town houses in a row, each its own height and colour, with a step up to every door. */
+function terrace(B: Brush, clock: number, k: number): void {
+  const n = Math.abs(k);
+  // Each house: its left edge, its width and its height.
+  const houses = [
+    [-55, 36, 58],
+    [-19, 38, 68],
+    [19, 36, 54],
+  ] as const;
+  houses.forEach(([x, w, h], j) => {
+    const gable = j === 1;
+    B.box(x + (gable ? 5 : w - 13), -h - 21, 6, 16, '#b9785a');
+    B.box(x, -h, w, h, WALLS[(n + j) % WALLS.length] ?? PAPER);
+    const roof = ROOFS[(n + j * 2) % ROOFS.length] ?? CORAL;
+    if (gable)
+      B.shape(
         [
-          { x, y: -36 },
-          { x: x + 68 / 6, y: -36 },
-          { x: x + 68 / 6 + 1.5, y: -27 },
-          { x: x - 1.5, y: -27 },
+          [x - 2.5, -h + 1],
+          [x + w / 2, -h - 19],
+          [x + w + 2.5, -h + 1],
         ],
-        i % 2 ? PAPER : CORAL
+        roof
       );
-    }
+    else
+      B.shape(
+        [
+          [x - 2.5, -h + 1],
+          [x + 5, -h - 13],
+          [x + w - 5, -h - 13],
+          [x + w + 2.5, -h + 1],
+        ],
+        roof
+      );
+    B.detail((P) => {
+      const door = j % 2 ? x + w - 15 : x + 6;
+      P.rect(door - 2, -2.6, 13, 2.6, STONE);
+      P.rect(door, -20, 9, 17.4, DOORS[(n + j) % DOORS.length] ?? CORAL);
+      P.rect(door + 2, -17.5, 5, 4.6, GLASS);
+      const low = j % 2 ? x + 6 : x + w - 16;
+      P.rect(low, -19.5, 10, 10.5, GLASS);
+      P.rect(low - 1, -9, 12, 1.6, '#fffaf1');
+      for (const up of [x + 6, x + w - 15]) {
+        P.rect(up, -43, 9, 11.5, GLASS);
+        P.rect(up - 1, -31.5, 11, 1.6, '#fffaf1');
+      }
+      if (gable) P.circle(x + w / 2, -h - 5, 3.2, GLASS);
+    });
   });
-}
-
-function flats(B: Brush): void {
-  B.box(-28, -92, 56, 92, '#e3ddd0');
-  B.box(-30, -98, 60, 7, SLATE);
+  // A window box on the first house.
   B.detail((P) => {
-    for (const y of [-84, -64, -44]) for (const x of [-20, -5, 10]) P.rect(x, y, 10, 12, GLASS);
-    P.rect(-6, -19, 12, 19, '#8a5a3c');
+    P.rect(-50, -31.5, 11, 3, '#8a5a3c');
+    P.circle(-48, -33, 1.7, CORAL);
+    P.circle(-44.5, -33.6, 1.7, SUN);
+    P.circle(-41, -33, 1.7, CORAL);
   });
+  smoke(B.P, -11, -90, clock);
 }
 
-function streetlamp(B: Brush): void {
+/** The six stripes of a shop's awning, hanging out over the pavement. */
+function awning(P: Painter, x: number, y: number, w: number): void {
+  for (let i = 0; i < 6; i++) {
+    const left = x + (i * w) / 6;
+    P.poly(
+      [
+        { x: left, y },
+        { x: left + w / 6, y },
+        { x: left + w / 6 + 1.5, y: y + 9 },
+        { x: left - 1.5, y: y + 9 },
+      ],
+      i % 2 ? PAPER : CORAL
+    );
+  }
+}
+
+/** A baker's: loaves in the window under a striped awning, and its sign out over the pavement. */
+function bakery(B: Brush): void {
+  B.box(-36, -70, 72, 70, '#f6dcc2');
+  B.box(-39, -77, 78, 8, '#b9785a');
+  B.detail((P) => {
+    for (const x of [-27, -5.5, 16]) {
+      P.rect(x, -62, 11, 13, GLASS);
+      P.rect(x - 1, -49, 13, 1.6, '#fffaf1');
+    }
+    P.rect(-30, -26, 35, 19, GLASS);
+    P.rect(-30, -9, 35, 2.4, '#8a5a3c');
+    for (const x of [-23, -12.5, -2]) P.ellipse(x, -11.6, 4.2, 2.8, '#e2a45c');
+    P.rect(12, -24, 14, 24, '#6f8f9f');
+    P.rect(14.5, -21, 9, 9, GLASS);
+    awning(P, -34, -38, 68);
+  });
   B.bar(
     [
-      [0, 0],
-      [0, -60],
-      [9, -65],
+      [36, -53],
+      [46, -53],
     ],
     SLATE,
-    2.6
+    1.6
+  );
+  B.disc(46, -46.5, 5.6, SUN);
+  B.detail((P) => {
+    P.circle(46, -46.5, 2.6, null, '#b9785a', 1.4);
+  });
+}
+
+/** A café: a low front with a wide window, and a table out under a parasol. */
+function cafe(B: Brush): void {
+  B.box(-41, -44, 50, 44, '#d5e6e2');
+  B.box(-44, -51, 56, 8, '#6f8f9f');
+  B.detail((P) => {
+    P.rect(-35, -40, 38, 4.6, '#fffaf1');
+    P.rect(-35, -31, 22, 19, GLASS);
+    P.line(-24, -31, -24, -12, '#fffaf1', 1.2);
+    P.rect(-7, -26, 10, 26, '#8a5a3c');
+    P.rect(-5, -23, 6, 8, GLASS);
+  });
+  // Two chairs at a table, and the parasol over them.
+  for (const [x, back] of [
+    [15, 12.5],
+    [38, 40.5],
+  ] as const) {
+    B.bar(
+      [
+        [back, -17],
+        [back, 0],
+      ],
+      SLATE,
+      1.5
+    );
+    B.bar(
+      [
+        [x - 2.5, -8.5],
+        [x + 2.5, -8.5],
+      ],
+      SLATE,
+      1.5
+    );
+    B.bar(
+      [
+        [x + (x < 26 ? 2.5 : -2.5), -8.5],
+        [x + (x < 26 ? 2.5 : -2.5), 0],
+      ],
+      SLATE,
+      1.5
+    );
+  }
+  B.bar(
+    [
+      [26.5, 0],
+      [26.5, -42],
+    ],
+    SLATE,
+    1.6
+  );
+  B.box(20, -13.5, 13, 2.4, WOOD);
+  B.flat(
+    [
+      [8, -31],
+      [26.5, -44],
+      [45, -31],
+    ],
+    CORAL
+  );
+  B.flat(
+    [
+      [20.5, -31],
+      [26.5, -44],
+      [32.5, -31],
+    ],
+    PAPER
+  );
+}
+
+/** A block of flats: four floors with a balcony on each, a canopy over the door, the stair's hut and an aerial on the roof. */
+function flats(B: Brush): void {
+  B.box(7, -114, 13, 10, '#d9d0bf');
+  B.bar(
+    [
+      [-15, -106],
+      [-15, -121],
+    ],
+    SLATE,
+    1.2
+  );
+  B.box(-32, -104, 64, 104, '#e9e2d3');
+  B.box(-34, -108, 68, 6, SLATE);
+  B.detail((P) => {
+    P.rect(-32, -22, 64, 22, '#d9d0bf');
+    for (const y of [-97, -78, -59, -40]) {
+      for (const x of [-25, -5, 15]) P.rect(x, y, 10, 12, GLASS);
+      P.rect(-8.5, y + 6.5, 17, 6.5, '#a9a4ad');
+      P.rect(-8.5, y + 6.5, 17, 1.4, SLATE);
+    }
+    P.rect(-7, -19, 14, 19, '#6f8f9f');
+    P.rect(-4.5, -16, 9, 8, GLASS);
+    P.rect(-12, -23, 24, 3.2, SLATE);
+  });
+}
+
+/** A street lamp: its arm reaches out over the road. */
+function streetlamp(B: Brush): void {
+  B.box(-2.6, -7, 5.2, 7, SLATE);
+  B.bar(
+    [
+      [0, -6],
+      [0, -66],
+      [3, -73],
+      [9, -76],
+      [14, -75],
+    ],
+    SLATE,
+    2.2
   );
   B.light(
     [
-      [5, -65],
-      [15, -65],
-      [13, -59],
-      [7, -59],
+      [10, -75],
+      [19, -75],
+      [17, -69],
+      [12, -69],
     ],
     '#ffe9a8'
   );
+  B.bar(
+    [
+      [9.5, -75.5],
+      [19.5, -75.5],
+    ],
+    SLATE,
+    1.6
+  );
 }
 
+/** A bus shelter: a roof on two posts, glass behind the bench, and the stop's sign beside it. */
 function busstop(B: Brush): void {
+  B.light(rectangle(-22, -41, 44, 31), 'rgba(191,231,243,0.62)');
+  for (const x of [-22, 22]) {
+    B.bar(
+      [
+        [x, 0],
+        [x, -42],
+      ],
+      SLATE,
+      2.2
+    );
+  }
+  B.box(-27, -47, 54, 5, '#6f8f9f');
+  B.box(-15, -14, 30, 3, WOOD);
+  for (const x of [-11, 11]) {
+    B.bar(
+      [
+        [x, 0],
+        [x, -11],
+      ],
+      SLATE,
+      1.8
+    );
+  }
   B.bar(
     [
-      [-18, 0],
-      [-18, -38],
-    ],
-    SLATE,
-    2.2
-  );
-  B.bar(
-    [
-      [14, 0],
-      [14, -38],
-    ],
-    SLATE,
-    2.2
-  );
-  B.box(-22, -42, 40, 5, '#6f8f9f');
-  B.box(-13, -14, 22, 3, WOOD);
-  B.bar(
-    [
-      [24, 0],
-      [24, -46],
+      [34, 0],
+      [34, -50],
     ],
     SLATE,
     2
   );
-  B.disc(24, -50, 6, SUN);
+  B.disc(34, -55, 6.5, '#3f7fbf');
+  B.detail((P) => {
+    P.rect(30.4, -56.2, 7.2, 2.4, PAPER);
+  });
+}
+
+/** A pillar box. */
+function postbox(B: Brush): void {
+  B.box(-5.6, -3, 11.2, 3, '#9c3527');
+  B.box(-4.7, -22, 9.4, 19, '#d94f3d');
+  B.oval(0, -22, 5.7, 3, '#c04433');
+  B.detail((P) => {
+    P.rect(-3, -17.5, 6, 1.5, '#5b2018');
+    P.rect(-2.2, -13, 4.4, 4.6, PAPER);
+  });
+}
+
+/** A wooden tub of flowers. */
+function planter(B: Brush): void {
+  B.blob(
+    [
+      [-7, -13, 6],
+      [1, -16, 7.5],
+      [9, -13, 6],
+    ],
+    LEAF
+  );
+  B.box(-14, -9, 28, 9, WOOD);
+  B.detail((P) => {
+    P.circle(-8, -16, 2, CORAL);
+    P.circle(-1, -21, 2, SUN);
+    P.circle(5, -17, 2, PAPER);
+    P.circle(11, -15, 2, CORAL);
+    P.line(-14, -4.5, 14, -4.5, '#a8743f', 1);
+  });
 }
 
 function bench(B: Brush): void {
@@ -895,10 +1128,15 @@ const DRAWN: Readonly<Partial<Record<Roadside, Item>>> = {
   farmhouse: { w: 76, draw: farmhouse },
   hay: { w: 78, draw: hay },
   house: { w: 64, draw: house },
+  terrace: { w: 118, draw: terrace },
   shop: { w: 78, draw: shop },
-  flats: { w: 62, draw: flats },
-  streetlamp: { w: 20, drop: 34, draw: streetlamp },
-  busstop: { w: 52, drop: 30, draw: busstop },
+  bakery: { w: 90, draw: bakery },
+  cafe: { w: 92, draw: cafe },
+  flats: { w: 70, draw: flats },
+  streetlamp: { w: 26, drop: 34, draw: streetlamp },
+  busstop: { w: 72, drop: 31, draw: busstop },
+  postbox: { w: 14, drop: 32, draw: postbox },
+  planter: { w: 30, drop: 32, draw: planter },
   bench: { w: 40, drop: 34, draw: bench },
   bollards: { w: 44, drop: 36, draw: bollards },
   kiosk: { w: 50, drop: 30, draw: kiosk },

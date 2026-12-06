@@ -230,7 +230,7 @@ function wings(P: Painter, x: number, y: number, span: number, beat: number, col
 }
 
 /**
- * What is in the air of a world. Birds cross in a loose V about once a minute, coming in at
+ * What is in the air of a world. An aeroplane passes high over the town. Birds cross in a loose V about once a minute, coming in at
  * one edge of the picture and leaving at the other; gulls do the same in white; vultures and
  * an eagle wheel high up; bats flit over the pines.
  */
@@ -246,6 +246,38 @@ function air(P: Painter, f: Frame, W: number, H: number, kind: Life): void {
     let x = x0 + Math.max(vw * 0.1, 130);
     if (y + 50 > scenery.top && x + 40 > scenery.clear[0]) x = Math.max(x0 + 35, Math.min(x, scenery.clear[0] - 45));
     balloon(P, x + Math.sin(clock / 7000) * 14 - travel * 0.003, y, clock);
+    return;
+  }
+  if (kind === 'plane') {
+    // An aeroplane high over the town, crossing about every two minutes, its trail thinning behind it.
+    const span = vw + 2600;
+    const x = x0 - 400 + wrap(seed * 173 + vw * 0.3 + clock * 0.03 - travel * 0.02, span);
+    const y = Math.max(y0 + 58, H * 0.13);
+    const alpha = P.alpha;
+    for (let j = 0; j < 4; j++) {
+      P.alpha = alpha * (0.55 - j * 0.13);
+      P.line(x - 13 - j * 34, y, x - 13 - (j + 1) * 34, y, '#ffffff', 2 + j * 0.6);
+    }
+    P.alpha = alpha;
+    P.line(x - 11, y, x + 10, y, '#f6f8fa', 3.4);
+    P.poly(
+      [
+        { x: x + 1, y },
+        { x: x - 7, y: y + 6 },
+        { x: x - 3.5, y: y + 6 },
+        { x: x + 5, y },
+      ],
+      '#dde5ec'
+    );
+    P.poly(
+      [
+        { x: x - 11.5, y: y + 0.5 },
+        { x: x - 14.5, y: y - 6 },
+        { x: x - 11.5, y: y - 6 },
+        { x: x - 7.5, y: y + 0.5 },
+      ],
+      '#dde5ec'
+    );
     return;
   }
   if (kind === 'birds' || kind === 'gulls') {

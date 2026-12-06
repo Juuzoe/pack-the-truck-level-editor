@@ -17,6 +17,9 @@ released under CC0:
   city       Free game background, by bevouliin.com
              https://opengameart.org/content/bevouliin-free-game-background-for-game-developers
 
+None of them has a town, so the town's far picture is drawn here, by this script, in the manner
+of the others: plain shapes, one behind another, the further off the paler.
+
 Unpack each zip into a folder of that name, all in one folder, then:
 
   python tools/build-scenes.py <that folder>
@@ -34,11 +37,14 @@ Every band keeps the place it has in its pack's picture: `rise` is how far its t
 above the pack's own ground line, where the game puts the far edge of the roadside.
 """
 
+import functools
+import math
 import os
+import random
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 SHEET_W = 2048
 # A band is this wide in its sheet, with its own two ends repeated beside it, so that a copy
@@ -263,12 +269,352 @@ def meadow(src):
     return s
 
 
+# The town on a clear day, further off the paler: sky, far towers, the town's blocks, the roofs behind the street.
+TOWN_HAZE = (244, 241, 227)
+TOWN_FAR = ((198, 215, 232), (185, 205, 226))
+TOWN_MID = ((176, 198, 220), (166, 190, 214))
+TOWN_MID_ROOF = (141, 169, 199)
+TOWN_MID_GLASS = (214, 228, 240)
+TOWN_NEAR = ((139, 166, 196), (128, 157, 189))
+TOWN_NEAR_ROOF = (101, 132, 168)
+TOWN_NEAR_GLASS = (203, 220, 236)
+TOWN_TREE = ((112, 160, 150), (128, 174, 160))
+TOWN_HEDGE = (104, 152, 143)
+
+
+class Strip:
+    """
+    A picture that repeats sideways, drawn in road units: x along it and y above the far edge
+    of the roadside. What crosses one end comes in again at the other. It is drawn three times
+    the size it has in the sheet, which smooths its edges when it is made smaller. `size` is
+    how large the game shows it: a strip at 0.8 stands that much smaller, and so further back.
+    """
+
+    def __init__(self, length, top, bottom=-14, size=1.0):
+        self.length, self.top, self.size = length, top, size
+        self.k = 3 * 2040 / length
+        self.im = Image.new('RGBA', (round(length * self.k), round((top - bottom) * self.k)), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.im)
+
+    def at(self, x, y):
+        return (x * self.k, (self.top - y) * self.k)
+
+    def turns(self, x0, x1):
+        return [dx for dx in (-self.length, 0, self.length) if x1 + dx > 0 and x0 + dx < self.length]
+
+    def poly(self, pts, fill):
+        xs = [x for x, _ in pts]
+        for dx in self.turns(min(xs), max(xs)):
+            self.d.polygon([self.at(x + dx, y) for x, y in pts], fill=fill)
+
+    def box(self, x, y, w, h, fill):
+        self.poly([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], fill)
+
+    def disc(self, x, y, r, fill, ry=None):
+        ry = ry or r
+        for dx in self.turns(x - r, x + r):
+            cx, cy = self.at(x + dx, y)
+            self.d.ellipse([cx - r * self.k, cy - ry * self.k, cx + r * self.k, cy + ry * self.k], fill=fill)
+
+    def ring(self, x, y, r, width, fill):
+        for dx in self.turns(x - r, x + r):
+            cx, cy = self.at(x + dx, y)
+            self.d.ellipse([cx - r * self.k, cy - r * self.k, cx + r * self.k, cy + r * self.k], outline=fill, width=max(1, round(width * self.k)))
+
+    def line(self, pts, width, fill):
+        xs = [x for x, _ in pts]
+        for dx in self.turns(min(xs) - width, max(xs) + width):
+            self.d.line([self.at(x + dx, y) for x, y in pts], fill=fill, width=max(1, round(width * self.k)))
+
+    def hazed(self, start, strength):
+        """The picture as numbers, paler towards the ground from `start` road units up: mist at the foot of a town."""
+        a = np.asarray(self.im).astype(np.float32)
+        y = self.top - np.arange(a.shape[0]) / self.k
+        t = (np.clip((start - y) / start, 0, 1) * strength)[:, None, None]
+        a[..., :3] = a[..., :3] * (1 - t) + np.array(TOWN_HAZE, np.float32) * t
+        return a
+
+    def band(self, sheet, name, a):
+        sheet.band(name, a, (0, a.shape[0]), self.top * self.k, self.size / self.k, tops=False)
+
+
+def town_clouds():
+    """Clouds with flat feet: a long rounded base with a few puffs on it, the largest near the middle."""
+    s = Strip(1700, 400, 268)
+    white = (255, 255, 255, 255)
+    for x, base, w, puffs in (
+        (150, 316, 176, ((0.22, 0.13), (0.45, 0.22), (0.7, 0.16))),
+        (455, 288, 104, ((0.34, 0.2), (0.64, 0.15))),
+        (790, 322, 190, ((0.2, 0.12), (0.4, 0.19), (0.6, 0.23), (0.8, 0.13))),
+        (1120, 296, 132, ((0.3, 0.17), (0.58, 0.22), (0.8, 0.12))),
+        (1395, 334, 112, ((0.36, 0.21), (0.66, 0.15))),
+        (1590, 284, 88, ((0.4, 0.2), (0.68, 0.14))),
+    ):
+        h = w * 0.15
+        left = x - w / 2
+        s.box(left + h / 2, base, w - h, h, white)
+        s.disc(left + h / 2, base + h / 2, h / 2, white)
+        s.disc(left + w - h / 2, base + h / 2, h / 2, white)
+        for share, r in puffs:
+            s.disc(left + share * w, base + h * 0.5 + r * w * 0.42, r * w, white)
+    a = np.asarray(s.im).astype(np.float32)
+    a[..., 3] *= 0.95
+    return s, a
+
+
+def town_far():
+    """The middle of the city, a long way off: towers standing in three groups, with a television tower among them."""
+    s = Strip(1400, 304)
+    rng = random.Random(11)
+    groups = ((0.2, 62, 70), (0.56, 92, 100), (0.86, 50, 60))
+
+    def lift(x):
+        total = 0
+        for share, height, spread in groups:
+            d = abs(x / s.length - share)
+            total += height * math.exp(-((min(d, 1 - d) * s.length / spread) ** 2))
+        return total
+
+    for tone, base, gain in ((TOWN_FAR[0], 150, 1.0), (TOWN_FAR[1], 136, 0.72)):
+        if tone == TOWN_FAR[0]:
+            # The television tower stands behind the nearer row.
+            x = 0.56 * s.length - 58
+            s.poly([(x - 4.5, 0), (x + 4.5, 0), (x + 1.6, 262), (x - 1.6, 262)], tone)
+            s.disc(x, 232, 11, tone, 5.5)
+            s.box(x - 6, 240, 12, 4, tone)
+            s.box(x - 0.8, 262, 1.6, 30, tone)
+        x = -rng.uniform(0, 30)
+        while x < s.length:
+            w = rng.uniform(24, 50)
+            h = base + gain * lift(x + w / 2) + rng.uniform(-13, 13)
+            s.box(x, 0, w, h, tone)
+            kind = rng.random()
+            if kind < 0.28:
+                inset = w * rng.uniform(0.15, 0.25)
+                up = rng.uniform(8, 17)
+                s.box(x + inset, h, w - 2 * inset, up, tone)
+                if rng.random() < 0.5:
+                    s.box(x + w / 2 - 0.8, h + up, 1.6, rng.uniform(10, 20), tone)
+            elif kind < 0.42:
+                up = rng.uniform(7, 14)
+                s.poly([(x, h), (x + w, h), (x + w, h + up)] if rng.random() < 0.5 else [(x, h), (x + w, h), (x, h + up)], tone)
+            elif kind < 0.56:
+                s.box(x + w * rng.uniform(0.3, 0.7), h, 1.6, rng.uniform(12, 24), tone)
+            elif kind < 0.68:
+                s.box(x + w * 0.2, h, w * 0.6, 6, tone)
+                s.box(x + w * 0.36, h + 6, w * 0.28, 6, tone)
+            elif kind < 0.8:
+                s.box(x + w * rng.uniform(0.12, 0.6), h, 9, 6, tone)
+            x += w + rng.choice((-8, -4, 0, 0, 3))
+        s.box(0, -14, s.length, base + 4, tone)
+    return s, s.hazed(180, 0.36)
+
+
+def town_block(s, rng, x, w, h, wall):
+    """A block of flats or offices in the town: its roof, what stands on it, and its windows."""
+    s.box(x, 0, w, h, wall)
+    roof = rng.random()
+    if roof < 0.42:
+        s.box(x - 1.5, h, w + 3, 3.2, TOWN_MID_ROOF)
+        if rng.random() < 0.7:
+            s.box(x + w * rng.uniform(0.12, 0.6), h + 3.2, 11, 7.5, wall)
+        if rng.random() < 0.45:
+            s.box(x + w * rng.uniform(0.2, 0.8), h + 3.2, 1.3, rng.uniform(10, 18), TOWN_MID_ROOF)
+        elif rng.random() < 0.4:
+            # A water tank on legs.
+            tx = x + w * rng.uniform(0.25, 0.7)
+            s.box(tx - 4, h + 3.2, 1.2, 7, TOWN_MID_ROOF)
+            s.box(tx + 2.8, h + 3.2, 1.2, 7, TOWN_MID_ROOF)
+            s.box(tx - 5.5, h + 9.5, 11, 8, TOWN_MID_ROOF)
+            s.poly([(tx - 6.5, h + 17.5), (tx + 6.5, h + 17.5), (tx, h + 22)], TOWN_MID_ROOF)
+    elif roof < 0.8:
+        up = rng.uniform(12, 17)
+        s.poly([(x - 2, h), (x + w + 2, h), (x + w - up * 0.9, h + up), (x + up * 0.9, h + up)], TOWN_MID_ROOF)
+        for share in rng.sample((0.24, 0.5, 0.74), rng.choice((1, 2))):
+            s.box(x + w * share - 2.2, h + up - 4, 4.4, 9.5, TOWN_MID_ROOF)
+    else:
+        s.poly([(x - 1.5, h), (x + w + 1.5, h), (x + w - 4, h + 11), (x + 4, h + 11)], TOWN_MID_ROOF)
+        dormers = max(2, int(w // 16))
+        for i in range(dormers):
+            s.box(x + (i + 0.5) * w / dormers - 2.2, h + 2.2, 4.4, 5.6, TOWN_MID_GLASS)
+    cols = max(2, int((w - 9) // 11.5))
+    pitch = (w - 9) / cols
+    y = h - 13.5
+    while y > 34:
+        for c in range(cols):
+            s.box(x + 4.5 + c * pitch + (pitch - 5.2) / 2, y, 5.2, 7.6, TOWN_MID_GLASS)
+        y -= 14.5
+
+
+def town_church(s, x, wall):
+    s.box(x + 20, 0, 60, 118, wall)
+    s.poly([(x + 18, 118), (x + 82, 118), (x + 74, 137), (x + 26, 137)], TOWN_MID_ROOF)
+    for i in range(4):
+        wx = x + 29 + i * 12.6
+        s.box(wx, 82, 5.6, 19, TOWN_MID_GLASS)
+        s.disc(wx + 2.8, 101, 2.8, TOWN_MID_GLASS)
+    # The tower: a clock, the bell's opening, a spire.
+    s.box(x, 0, 22, 166, wall)
+    s.box(x - 1.5, 166, 25, 3, TOWN_MID_ROOF)
+    s.poly([(x - 1, 169), (x + 23, 169), (x + 11, 214)], TOWN_MID_ROOF)
+    s.box(x + 10.3, 212, 1.4, 10, TOWN_MID_ROOF)
+    s.box(x + 7, 146, 8, 12, TOWN_MID_GLASS)
+    s.disc(x + 11, 153 + 5, 4, TOWN_MID_GLASS)
+    s.disc(x + 11, 130, 5.4, TOWN_MID_GLASS)
+
+
+def town_hall(s, x, wall):
+    s.box(x, 0, 96, 122, wall)
+    s.box(x - 2, 122, 100, 3.6, TOWN_MID_ROOF)
+    # The dome on its drum, a lantern on top and a flag.
+    s.disc(x + 48, 150, 15, TOWN_MID_ROOF)
+    s.box(x + 30, 122, 36, 20, wall)
+    s.box(x + 33, 142, 30, 8, wall)
+    s.box(x + 28.5, 141, 39, 2.4, TOWN_MID_ROOF)
+    s.box(x + 46.2, 164, 3.6, 6, TOWN_MID_ROOF)
+    s.box(x + 47.4, 170, 1.2, 17, TOWN_MID_ROOF)
+    s.box(x + 48.6, 180, 8.5, 5.5, TOWN_MID_ROOF)
+    for i in range(7):
+        wx = x + 8.5 + i * 12.4
+        s.box(wx, 86, 5.4, 22, TOWN_MID_GLASS)
+        s.disc(wx + 2.7, 108, 2.7, TOWN_MID_GLASS)
+        s.box(wx, 52, 5.4, 16, TOWN_MID_GLASS)
+    s.box(x + 37, 128, 5, 8, TOWN_MID_GLASS)
+    s.box(x + 45.5, 128, 5, 8, TOWN_MID_GLASS)
+    s.box(x + 54, 128, 5, 8, TOWN_MID_GLASS)
+
+
+def town_wheel(s, x, y, r):
+    """The big wheel at the fair, standing behind the blocks."""
+    tone = TOWN_MID_ROOF
+    s.line([(x - r * 0.5, 40), (x, y), (x + r * 0.5, 40)], 2.6, tone)
+    s.ring(x, y, r, 2.2, tone)
+    s.ring(x, y, r - 7, 1, tone)
+    for i in range(12):
+        a = i * math.pi / 6 + 0.16
+        px, py = x + math.cos(a) * r, y + math.sin(a) * r
+        s.line([(x, y), (px, py)], 0.9, tone)
+        s.box(px - 3.4, py - 7.6, 6.8, 6.2, tone)
+        s.box(px - 2.2, py - 6.4, 4.4, 2.4, TOWN_MID_GLASS)
+    s.disc(x, y, 4.2, tone)
+
+
+def town_mid():
+    """The town itself: blocks with their windows, a church, the town hall under its dome, the big wheel."""
+    s = Strip(1300, 236)
+    rng = random.Random(23)
+    town_wheel(s, 668, 164, 46)
+    sights = [(150, 82, town_church), (980, 96, town_hall)]
+    x = -10
+    turn = 0
+    while x < s.length - 20:
+        wall = TOWN_MID[turn % 2]
+        turn += 1
+        if sights and x >= sights[0][0]:
+            _, w, draw = sights.pop(0)
+            draw(s, x, wall)
+            x += w
+            continue
+        w = rng.uniform(46, 80)
+        low = 600 < x + w / 2 < 740
+        town_block(s, rng, x, w, rng.uniform(104, 116) if low else rng.uniform(120, 158), wall)
+        x += w + rng.choice((-3, 0, 0, 2))
+    s.box(0, -14, s.length, 100, TOWN_MID[1])
+    return s, s.hazed(150, 0.42)
+
+
+def town_near():
+    """The street behind this one: its houses and treetops, and a hedge along its foot."""
+    s = Strip(1500, 152, -50, 0.8)
+    rng = random.Random(5)
+    s.box(0, -50, s.length, 110, TOWN_NEAR[1])
+    x = -8
+    turn = 0
+    while x < s.length - 12:
+        if rng.random() < 0.2:
+            w = rng.uniform(44, 66)
+            s.box(x - 2, 0, w + 4, 76, TOWN_NEAR[1])
+            for share, y, r, tone in ((0.24, 86, 15, 0), (0.78, 84, 14, 0), (0.52, 96, 18, 0), (0.44, 103, 8, 1), (0.74, 90, 5.5, 1)):
+                s.disc(x + w * share, y, r, TOWN_TREE[tone])
+            x += w - 8
+            continue
+        wall = TOWN_NEAR[turn % 2]
+        turn += 1
+        w = rng.uniform(34, 54)
+        eave = rng.uniform(72, 94)
+        s.box(x, 0, w, eave, wall)
+        chimney = x + w * rng.choice((0.2, 0.74))
+        if rng.random() < 0.45:
+            # Its gable to the street.
+            peak = eave + w * rng.uniform(0.34, 0.42)
+            s.box(chimney, eave + 2, 5.6, (peak - eave) * 0.55 + 9, TOWN_NEAR_ROOF)
+            s.poly([(x - 2.5, eave), (x + w + 2.5, eave), (x + w / 2, peak)], TOWN_NEAR_ROOF)
+            s.disc(x + w / 2, eave + (peak - eave) * 0.34, 3, TOWN_NEAR_GLASS)
+        else:
+            up = rng.uniform(13, 18)
+            s.box(chimney, eave + up - 4, 5.6, 11, TOWN_NEAR_ROOF)
+            s.box(chimney - 0.8, eave + up + 6.4, 7.2, 1.8, TOWN_NEAR_ROOF)
+            s.poly([(x - 2.5, eave), (x + w + 2.5, eave), (x + w - 5, eave + up), (x + 5, eave + up)], TOWN_NEAR_ROOF)
+            if rng.random() < 0.6:
+                dx = x + w * rng.choice((0.36, 0.6))
+                s.box(dx - 4, eave + 1.5, 8, 8, wall)
+                s.poly([(dx - 5.4, eave + 9.5), (dx + 5.4, eave + 9.5), (dx, eave + 14)], TOWN_NEAR_ROOF)
+                s.box(dx - 2, eave + 3, 4, 5, TOWN_NEAR_GLASS)
+        panes = 3 if w > 46 else 2
+        for row in (eave - 15, eave - 33, eave - 51):
+            for i in range(panes):
+                s.box(x + (i + 0.5) * w / panes - 3.1, row, 6.2, 9, TOWN_NEAR_GLASS)
+        x += w + rng.choice((-1, 0, 0, 0, 4))
+    # The hedge: rows of rounded bushes, close together, with a lighter leaf here and there. It
+    # goes on below the roadside's far edge, which shows when the camera pulls back on the road.
+    s.box(0, -50, s.length, 66, TOWN_TREE[0])
+    for height, tone in ((16, TOWN_TREE[0]), (0, TOWN_HEDGE), (-17, TOWN_TREE[0]), (-34, TOWN_HEDGE)):
+        x = -rng.uniform(0, 8)
+        while x < s.length:
+            r = rng.uniform(8.5, 13.5)
+            y = height + rng.uniform(-3, 3)
+            s.disc(x, y, r, tone)
+            if rng.random() < 0.3:
+                s.disc(x + rng.uniform(-3, 3), y + r * 0.45, r * 0.34, TOWN_TREE[1])
+            x += r * rng.uniform(0.9, 1.25)
+    return s, s.hazed(60, 0.16)
+
+
+@functools.lru_cache(maxsize=None)
+def town_layers():
+    """The town's bands, the furthest first: each with the strip it was drawn on."""
+    return [('clouds', *town_clouds()), ('far', *town_far()), ('mid', *town_mid()), ('near', *town_near())]
+
+
+def town_view(layers, width, height, per_unit, line, start=0.13):
+    """The town as the game shows it, `per_unit` pixels to a road unit, its roadside's far edge on row `line`."""
+    stops = ((432, (141, 200, 236)), (200, (196, 228, 244)), (60, TOWN_HAZE))
+    rows = line / per_unit - np.arange(height) / per_unit
+    sky = np.zeros((height, width, 3), np.float32)
+    for (r1, c1), (r0, c0) in zip(stops, stops[1:]):
+        t = np.clip((rows - r0) / (r1 - r0), 0, 1)[:, None]
+        part = np.array(c0, np.float32) * (1 - t) + np.array(c1, np.float32) * t
+        mask = (rows <= r1) & (rows >= r0)
+        sky[mask] = part[mask][:, None, :]
+    sky[rows > stops[0][0]] = stops[0][1]
+    sky[rows < stops[-1][0]] = stops[-1][1]
+    out = Image.fromarray(sky.astype(np.uint8), 'RGB').convert('RGBA')
+    for i, (_, s, a) in enumerate(layers):
+        scale = per_unit * s.size / s.k
+        im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA').convert('RGBa')
+        im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS).convert('RGBA')
+        top = round(line - s.top * s.size * per_unit)
+        x = -round(im.width * ((start + 0.21 * i) % 1))
+        while x < width:
+            out.alpha_composite(im, (x, top)) if x >= 0 else out.alpha_composite(im.crop((-x, 0, im.width, im.height)), (0, top))
+            x += im.width
+    return out
+
+
 def town(src):
     s = Sheet('town')
-    unit, ground = 1000 / 3072, 1328
-    city = rgba(os.path.join(src, 'city'), 'layer-1.png')
-    s.band('back', city, (0, 1210), ground, unit, tops=False)
-    s.band('hills', green_hills(city), (940, 1536), ground, unit, stretch=0.9)
+    for name, strip, a in town_layers():
+        strip.band(s, name, a)
     return s
 
 
@@ -375,7 +721,7 @@ def thumbs(src, out):
     city = rgba(os.path.join(src, 'city'), 'layer-1.png')
     whole = {
         'meadow': (over(rgba(fence, 'layer-1.png'), rgba(fence, 'layer-6.png'), rgba(fence, 'layer-2.png'), rgba(fence, 'layer-3.png'), green_hills(city)), (400, 100)),
-        'town': (city, (300, 60)),
+        'town': (np.asarray(town_view(town_layers(), 960, 540, 1.6, 530, 0.672).convert('RGB')).astype(np.float32), (0, 0, 540)),
         'seaside': (rgba(os.path.join(src, 'seaview'), 'seaview_complete.png'), (818, 0, 1700)),
         'dusk': (rgba(os.path.join(src, 'hills'), 'scenery_complete.png'), (160, 0, 1260)),
         'canyon': (rgba(os.path.join(src, 'canyon'), 'desert.png'), (400, 300, 1700)),

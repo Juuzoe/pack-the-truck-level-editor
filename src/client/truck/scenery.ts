@@ -42,7 +42,7 @@ const FOOT = 44;
 /** The far edge of that ground, in road units above the road: where the far picture begins. */
 export const EDGE = FOOT + 5;
 
-type Row = { buildings: Item[]; trees: Item[]; backs: Item[]; posts: Item | undefined };
+type Row = { buildings: Item[]; trees: Item[]; backs: Item[]; posts: Item | undefined; between: Item[] };
 const rows = new Map<Scene, Row>();
 
 /** Trees standing together, alone, in twos and in threes: `sizes` gives each one's size and place. */
@@ -87,7 +87,13 @@ function rowOf(scene: Scene): Row {
         grove([...from(0), ...from(1), ...from(2)], [[0.68, -30], [1, 0], [0.76, 29]]),
         grove([...from(1), ...from(2)], [[0.92, -13], [0.7, 17]]),
       ];
-  const row = { buildings, trees, backs: roadsideItems(scene, scene.backs), posts: scene.posts ? roadsideItems(scene, [scene.posts.item])[0] : undefined };
+  const row = {
+    buildings,
+    trees,
+    backs: roadsideItems(scene, scene.backs),
+    posts: scene.posts ? roadsideItems(scene, [scene.posts.item])[0] : undefined,
+    between: roadsideItems(scene, scene.posts?.between ?? []),
+  };
   rows.set(scene, row);
   return row;
 }
@@ -206,7 +212,12 @@ export function drawGround(P: Painter, x0: number, x1: number, bottom: number, s
   );
   if (scene.name === 'seaside') seaWall(P, x0, x1, top, scenery, travel, seed);
   else if (scene.name === 'town') {
-    // The kerb: a paler strip along the pavement's far edge, and a line where it meets the road.
+    // The pavement: a paler step along its far edge, under the houses, and the joints of its
+    // slabs, which pass with the houses.
+    const slab = 46 * scenery.scale;
+    const shift = travel * DEPTH;
+    for (let c = Math.floor((x0 - slab + shift) / slab); c * slab - shift < x1 + slab; c++) P.line(c * slab - shift, top, c * slab - shift, bottom, '#cbc4b5', 1);
+    P.line(x0 - 40, top + 26 * u, x1 + 40, top + 26 * u, '#cbc4b5', 1);
     P.rect(x0 - 40, top, x1 - x0 + 80, 4 * u, '#e9e4d9');
     P.line(x0 - 40, top + 4 * u, x1 + 40, top + 4 * u, scene.groundEdge, 1.2);
   } else P.polyline(edge, scene.name === 'meadow' ? 2.6 * u : 1.2, scene.groundEdge);
@@ -252,7 +263,7 @@ function seaWall(P: Painter, x0: number, x1: number, top: number, scenery: Scene
 export function drawRoadside(P: Painter, x0: number, x1: number, scenery: Scenery, travel: number, clock: number, seed: number): void {
   const mix = Math.imul(seed + 1, 2654435761) >>> 0;
   const at = scenery.scale * SIZE;
-  const { buildings, trees, posts } = rowOf(scenery.scene);
+  const { buildings, trees, posts, between } = rowOf(scenery.scene);
   const B = brushOf(P, scenery.scene);
   const shift = travel * DEPTH;
   const u = scenery.scale * scenery.zoom;
@@ -296,7 +307,7 @@ export function drawRoadside(P: Painter, x0: number, x1: number, scenery: Scener
       return building ? from(first, j + mix + turn) : from(second, j + (mix >>> 5));
     };
     /** Space between two neighbours, in screen units, different from slot to slot. */
-    const gap = (k: number) => (34 + ((Math.imul(k + mix, 40503) >>> 7) % 120)) * (scenery.scale / 2);
+    const gap = (k: number) => (34 + ((Math.imul(k + mix, 40503) >>> 7) % 120)) * (scenery.scale / 2) * (scenery.scene.gap ?? 1);
     // Behind the open back, and further back down the road. Each of the two beside the truck
     // stands a little off it where there is room to spare.
     const off = (it: Item, room: number) => Math.max(18, Math.min(56, (room - it.w * at) / 2));
@@ -312,14 +323,18 @@ export function drawRoadside(P: Painter, x0: number, x1: number, scenery: Scener
       right += ((item(k).w + item(k + 1).w) / 2) * at + gap(k + 1);
     }
   }
-  // Lamps stand along the kerb at even steps, as lamps do. None stands behind the load.
+  // Lamps stand along the kerb at even steps, as lamps do, and halfway from one to the next
+  // something of the pavement: a bench, a bus stop. None stands behind the load.
   const every = (scenery.scene.posts?.every ?? 0) * scenery.scale;
   if (posts && every > 0) {
-    const margin = 14 * scenery.scale;
-    for (let c = Math.floor((x0 - every + shift) / every); c * every - shift < x1 + every; c++) {
-      const centre = c * every + every * 0.31;
-      if (centre > scenery.clear[0] - margin && centre < scenery.clear[1] + margin) continue;
-      put(posts, c, centre);
+    const clearOf = (centre: number, it: Item) => {
+      const margin = (it.w / 2) * at + 8 * scenery.scale;
+      return centre < scenery.clear[0] - margin || centre > scenery.clear[1] + margin;
+    };
+    for (let c = Math.floor((x0 - every + shift) / every) - 1; c * every - shift < x1 + every; c++) {
+      const thing = between[(Math.imul(c + mix, 40503) >>> 6) % Math.max(1, between.length)];
+      if (thing && clearOf(c * every + every * 0.81, thing)) put(thing, c, c * every + every * 0.81);
+      if (clearOf(c * every + every * 0.31, posts)) put(posts, c, c * every + every * 0.31);
     }
   }
 }
