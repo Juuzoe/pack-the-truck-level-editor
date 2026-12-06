@@ -60,7 +60,7 @@ import {
   heftOf,
   updateCargoBrains,
 } from './animals';
-import { LEVEL_NAME_MAX, balanceHints, balancedSettings, cleanLevelName, customTitle, provesLevel, unnamed, type CustomRun } from '../../shared/custom';
+import { LEVEL_NAME_MAX, STAR_SHARES, balanceHints, balancedSettings, cleanLevelName, customTitle, provesLevel, unnamed, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, notPublished, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished, nameDraft, publishedAs } from './custom-play';
 import { saveProof } from './drafts';
@@ -2008,14 +2008,14 @@ export function createDelivery(
     // A failed mission caps them at one.
     const starScale = job.par ?? requiredMaximum;
     const share = (load - bonus) / Math.max(1, starScale);
-    const STAR_AT = [0.35, 0.65, 0.9];
+    const STAR_AT = STAR_SHARES;
     const earned = STAR_AT.filter((at) => share >= at).length;
     // A completed mission is worth at least one star; a failed one at most one.
     const stars = mission ? (missionDone ? Math.max(1, earned) : Math.min(earned, 1)) : earned;
     wentWell = stars > 0 && (!mission || missionDone);
     playStars(stars);
     if (custom) {
-      const run: CustomRun = { delivered: delivered.length, broken, lost, missed, points, mission: !mission || missionDone, ...(time ? { time } : {}) };
+      const run: CustomRun = { delivered: delivered.length, broken, lost, missed, points, mission: !mission || missionDone, ...(time ? { time } : {}), stars };
       playerRun = { run, proven: provesLevel(run, job) };
       // Remembered with the draft, so it can be published from the list of drafts later.
       if (custom.draft && playerRun.proven && !customRun) saveProof(custom.draft, custom.spec, run);

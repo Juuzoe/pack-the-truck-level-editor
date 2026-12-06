@@ -104,10 +104,11 @@ export function showPlayerLevels(tab: PlayerTab): void {
     return b;
   };
 
-  /** A level's name and what it holds, in the style of the other rows. */
-  const what = (title: string, details: string): HTMLSpanElement => {
+  /** A level's name and what it holds, in the style of the other rows, and a line under them if given. */
+  const what = (title: string, details: string, more = ''): HTMLSpanElement => {
     const span = make('span', '', 'what');
     span.append(make('b', title), make('small', details));
+    if (more) span.append(make('small', more));
     return span;
   };
 
@@ -455,6 +456,16 @@ export function showPlayerLevels(tab: PlayerTab): void {
 
   const wrecked = (level: CustomSummary): string => (level.plays === 0 ? 'New' : `${level.wrecks} of ${level.plays} wrecked`);
 
+  /**
+   * How many times other players drove a level, every run and not every player, and what share
+   * of those runs got three stars.
+   */
+  const runs = (level: CustomSummary, nobody: string): string => {
+    if (level.plays === 0) return nobody;
+    const times = level.plays === 1 ? 'Played once' : `Played ${level.plays.toLocaleString('en-US')} times`;
+    return `${times}. ${Math.round((100 * level.threes) / level.plays)}% of runs got three stars.`;
+  };
+
   const mineRow = (level: CustomSummary): HTMLLIElement => {
     const key = `level:${level.id}`;
     if (confirming === key || deleting === key) {
@@ -482,9 +493,10 @@ export function showPlayerLevels(tab: PlayerTab): void {
     }
     if (renaming?.id === level.id) return renameRow(level, renaming);
     const details = `${level.pieces} pieces, ${stopsOf(level.stops)}.`;
-    const tally = level.plays === 0 ? 'Nobody else has driven it yet.' : `It wrecked ${level.wrecks} of ${level.plays} trucks.`;
-    const open = button(key, `Play ${level.title}, your level. ${details} ${tally}`, () => play(level, open), 'player-level');
-    open.append(what(level.title, details), make('span', wrecked(level), 'best'));
+    const played = runs(level, 'Nobody else has played it yet.');
+    const tally = level.plays === 0 ? '' : ` It wrecked ${level.wrecks} of ${level.plays} trucks.`;
+    const open = button(key, `Play ${level.title}, your level. ${details} ${played}${tally}`, () => play(level, open), 'player-level');
+    open.append(what(level.title, details, played), make('span', wrecked(level), 'best'));
     const named = iconButton(`name-edit:${key}`, `Rename ${level.title}`, RENAME, () => {
       renaming = { id: level.id, typed: level.title, note: '' };
       render(`name:${key}`);
@@ -503,9 +515,10 @@ export function showPlayerLevels(tab: PlayerTab): void {
   const otherRow = (level: CustomSummary, site: 'web' | undefined): HTMLLIElement => {
     const by = handleOf(level.author, site);
     const details = `By ${by}. ${level.pieces} pieces, ${stopsOf(level.stops)}.`;
-    const tally = level.plays === 0 ? 'Nobody else has driven it yet.' : `It wrecked ${level.wrecks} of ${level.plays} trucks.`;
-    const open = button(`other:${level.id}`, `${level.title}, a player level by ${by}. ${level.pieces} pieces, ${stopsOf(level.stops)}. ${tally}`, () => play(level, open), 'player-level');
-    open.append(what(level.title, details), make('span', wrecked(level), 'best'));
+    const played = runs(level, 'Nobody has played it yet.');
+    const tally = level.plays === 0 ? '' : ` It wrecked ${level.wrecks} of ${level.plays} trucks.`;
+    const open = button(`other:${level.id}`, `${level.title}, a player level by ${by}. ${level.pieces} pieces, ${stopsOf(level.stops)}. ${played}${tally}`, () => play(level, open), 'player-level');
+    open.append(what(level.title, details, played), make('span', wrecked(level), 'best'));
     const item = make('li');
     item.append(open);
     return item;

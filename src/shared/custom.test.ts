@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PEDAL_SECONDS, TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
+import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -195,6 +195,24 @@ void test('a run is checked against the level, and counts as a wreck or as proof
   assert.equal(provesLevel(lossy, job), false, 'too few points');
   assert.equal(isWreck({ ...clean, mission: false }), true);
   assert.equal(provesLevel({ ...clean, mission: false }, job), false, 'the mission must be complete');
+});
+
+void test('a run counts as three stars when the game showed three and the score allows them', () => {
+  const { job } = customLevel(SPEC);
+  const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, points: customRequired(job), mission: true };
+  const three = parseCustomRun({ ...clean, stars: 3 }, job);
+  assert.ok(three.ok);
+  assert.equal(three.run.stars, 3);
+  assert.equal(threeStars(three.run, job), true);
+  assert.equal(threeStars({ ...clean, stars: 2 }, job), false, 'the card showed two');
+  assert.equal(threeStars({ ...clean, points: 10, stars: 3 }, job), false, 'too few points for three');
+  assert.equal(threeStars({ ...clean, mission: false, stars: 3 }, job), false, 'a failed mission caps the stars');
+  assert.equal(threeStars(clean, job), true, 'a game that sent no stars is judged by its score');
+  assert.equal(parseCustomRun({ ...clean, stars: 4 }, job).ok, false);
+  assert.equal(parseCustomRun({ ...clean, stars: 1.5 }, job).ok, false);
+  const plain = parseCustomRun(clean, job);
+  assert.ok(plain.ok);
+  assert.equal(plain.run.stars, undefined);
 });
 
 const DRAFT_SPEC: CustomSpec = { v: 1, w: 300, h: 160, roof: false, glue: 0, cargo: [{ id: 'parcel', count: 3 }, { id: 'carton', count: 4 }], animals: [], stops: [{ place: 'post', piece: 'parcel', after: 0 }], road: ['bumps', 'hill'] };

@@ -469,8 +469,14 @@ export function balanceHints(spec: CustomSpec): string[] {
   });
 }
 
-/** A finished run of a player level, as the game reports it. */
-export type CustomRun = { delivered: number; broken: number; lost: number; missed: number; points: number; mission: boolean; time?: number };
+/**
+ * A finished run of a player level, as the game reports it. `stars` is what the result card
+ * showed; games from before it was sent leave it out.
+ */
+export type CustomRun = { delivered: number; broken: number; lost: number; missed: number; points: number; mission: boolean; time?: number; stars?: number };
+
+/** The share of the required load each star asks for, as the result card counts them. */
+export const STAR_SHARES = [0.35, 0.65, 0.9] as const;
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
@@ -487,7 +493,9 @@ export function parseCustomRun(input: unknown, job: Job): { ok: true; run: Custo
   if (typeof time !== 'number' || !Number.isInteger(time) || Math.abs(time) > worth) return { ok: false, error: 'The result is not valid.' };
   if (delivered + broken + lost + missed !== totalPieces(job)) return { ok: false, error: 'The result does not add up to this delivery’s pieces.' };
   if (loadPoints(points, time) > customMaximum(job)) return { ok: false, error: 'The score is higher than this delivery is worth.' };
-  return { ok: true, run: { delivered, broken, lost, missed, points, mission, ...(time ? { time } : {}) } };
+  const { stars } = input;
+  if (stars !== undefined && (!isCount(stars) || stars > 3)) return { ok: false, error: 'The result is not valid.' };
+  return { ok: true, run: { delivered, broken, lost, missed, points, mission, ...(time ? { time } : {}), ...(stars === undefined ? {} : { stars }) } };
 }
 
 /** Everything a level's load is worth, the bonus piece included. */
@@ -503,4 +511,12 @@ export const isWreck = (run: CustomRun): boolean => run.broken + run.lost + run.
  * Whether a run proves the level can be done, which publishing asks of its author: the
  * mission complete, and two stars' worth of the load delivered, whatever the clock said.
  */
-export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && loadPoints(run.points, run.time ?? 0) >= 0.65 * customRequired(job);
+export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[1] * customRequired(job);
+
+/**
+ * Whether a run got three stars. The game says how many it showed, and the score has to allow
+ * three: the mission complete and the load worth the third star, so a run can't claim them. A
+ * game that sent no stars is judged by its score alone, which counts a bonus piece in.
+ */
+export const threeStars = (run: CustomRun, job: Job): boolean =>
+  (run.stars === undefined || run.stars === 3) && run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[2] * customRequired(job);

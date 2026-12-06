@@ -214,9 +214,13 @@ export type CustomSummary = {
   title: string;
   pieces: number;
   stops: number;
-  /** Runs by players other than the author, and how many of them lost something or failed the mission. */
+  /**
+   * Runs by players other than the author, every run and not every player, how many of them
+   * lost something or failed the mission, and how many got three stars.
+   */
   plays: number;
   wrecks: number;
+  threes: number;
 };
 
 export type CustomListResponse = { type: 'custom-list'; levels: CustomSummary[]; site?: 'web' };
@@ -236,7 +240,8 @@ const isCustomSummary = (v: unknown): v is CustomSummary =>
   isNumber(v.pieces) &&
   isNumber(v.stops) &&
   isNumber(v.plays) &&
-  isNumber(v.wrecks);
+  isNumber(v.wrecks) &&
+  isNumber(v.threes);
 
 const isSite = (v: unknown): boolean => v === undefined || v === 'web';
 

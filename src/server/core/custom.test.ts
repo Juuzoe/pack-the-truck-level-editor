@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { CustomDraft, CustomSpec } from '../../shared/custom.ts';
+import { customLevel, customRequired, type CustomDraft, type CustomSpec } from '../../shared/custom.ts';
 import { memoryStore } from '../web/memory.ts';
 import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, renameCustom, syncDrafts, updateCustom } from './custom.ts';
 
@@ -50,6 +50,31 @@ void test('other players’ runs count as plays and wrecks; the author’s own d
   assert.deepEqual(again, { rank: 1, players: 3, best: 700, plays: 3, wrecks: 2 });
   assert.deepEqual((await listCustom(store)).map((l) => [l.plays, l.wrecks]), [[3, 2]]);
   assert.equal(await recordCustomRun(store, 'nothere1', 'bob', clean, 1), null);
+});
+
+void test('every run by another player counts, not every player, and so does every run with three stars', async () => {
+  const store = memoryStore();
+  const made = await publishCustom(store, 'ann', SPEC, 1_000_000);
+  assert.ok(made.ok);
+  const { job } = customLevel(SPEC);
+  const full = { ...clean, points: customRequired(job), stars: 3 };
+  // The author's own run counts for nothing.
+  await recordCustomRun(store, made.id, 'ann', full, 1_000_000);
+  // Bob drives it three times: twice with three stars, once with two.
+  await recordCustomRun(store, made.id, 'bob', full, 1_001_000);
+  await recordCustomRun(store, made.id, 'bob', full, 1_002_000);
+  await recordCustomRun(store, made.id, 'bob', { ...full, stars: 2 }, 1_003_000);
+  // Three stars claimed on a poor score don't count, and an older game's run is judged by its score.
+  await recordCustomRun(store, made.id, 'cat', { ...clean, points: 10, stars: 3 }, 1_004_000);
+  const { stars: _stars, ...older } = full;
+  await recordCustomRun(store, made.id, 'cat', older, 1_005_000);
+  const read = await readCustom(store, made.id);
+  assert.deepEqual([read?.level.plays, read?.level.threes], [5, 3]);
+  assert.deepEqual((await listCustom(store)).map((l) => l.threes), [3]);
+  assert.deepEqual((await listMine(store, 'ann')).map((l) => l.threes), [3]);
+  // Changes to the level start the count again.
+  assert.deepEqual(await updateCustom(store, 'ann', made.id, { ...SPEC, road: ['mountain', 'hill'] }), { ok: true });
+  assert.equal((await readCustom(store, made.id))?.level.threes, 0);
 });
 
 void test('one player can publish only so many levels', async () => {

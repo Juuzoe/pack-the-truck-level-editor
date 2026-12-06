@@ -1,13 +1,14 @@
 import type { CustomSummary } from '../../shared/api.ts';
-import { customLevel, customTitle, isCustomId, isWreck, mergeDrafts, parseCustomDraft, parseCustomSpec, unnamed, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
+import { customLevel, customTitle, isCustomId, isWreck, mergeDrafts, parseCustomDraft, parseCustomSpec, threeStars, unnamed, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom.ts';
 import { totalPieces } from '../../shared/levels.ts';
 import { pointsFromRankScore, rankScore } from '../../shared/score.ts';
 import type { Ranked, Store } from './store.ts';
 
 /**
  * Player levels on the server. Each is its description as JSON under an id, listed newest
- * first. Runs by players other than the author are counted, and those that lost something or
- * failed the mission count as wrecks, which is what an author builds a level for. Every
+ * first. Runs by players other than the author are counted, every run and not every player, and
+ * those that lost something or failed the mission count as wrecks, which is what an author
+ * builds a level for. Those that got three stars are counted too. Every
  * level has a small board of its own: each player's best score on it. Each author also has a
  * list of their own levels, and a hash of the drafts they are still building.
  */
@@ -15,6 +16,8 @@ const RECENT = 'custom:recent';
 const SPECS = 'custom:specs';
 const PLAYS = 'custom:plays';
 const WRECKS = 'custom:wrecks';
+/** Of the plays, how many got three stars. */
+const THREES = 'custom:threes';
 /** How many levels each author has published. */
 const PUBLISHED = 'custom:published';
 const boardOf = (id: string) => `custom:board:${id}`;
@@ -61,16 +64,23 @@ function parseStored(raw: string | null | undefined): Stored | null {
 
 const count = (raw: string | null | undefined): number => Math.max(0, Number(raw ?? 0) || 0);
 
-function summary(id: string, stored: Stored, plays: number, wrecks: number): CustomSummary {
+type Tally = { plays: number; wrecks: number; threes: number };
+
+function summary(id: string, stored: Stored, tally: Tally): CustomSummary {
   return {
     id,
     author: stored.author,
     title: customTitle(stored.spec),
     pieces: totalPieces(customLevel(stored.spec).job),
     stops: stored.spec.stops.length,
-    plays,
-    wrecks,
+    ...tally,
   };
+}
+
+/** The counts of runs of these levels, in the same order. */
+async function talliesOf(store: Store, ids: string[]): Promise<Tally[]> {
+  const [plays, wrecks, threes] = await Promise.all([store.hMGet(PLAYS, ids), store.hMGet(WRECKS, ids), store.hMGet(THREES, ids)]);
+  return ids.map((_, i) => ({ plays: count(plays[i]), wrecks: count(wrecks[i]), threes: count(threes[i]) }));
 }
 
 export type Published = { ok: true; id: string } | { ok: false; error: string };
@@ -106,6 +116,7 @@ export async function updateCustom(store: Store, author: string, id: string, spe
     store.hSet(SPECS, { [id]: JSON.stringify({ author, spec }) }),
     store.hDel(PLAYS, [id]),
     store.hDel(WRECKS, [id]),
+    store.hDel(THREES, [id]),
     // Row by row: the key itself goes on being used.
     ...rows.map((r) => store.zRem(board, r.member)),
   ]);
@@ -163,10 +174,11 @@ export async function listMine(store: Store, author: string): Promise<CustomSumm
   const ranked = listed.length === count(made) ? listed : await rebuildMine(store, author);
   const ids = ranked.map((r) => r.member);
   if (!ids.length) return [];
-  const [specs, plays, wrecks] = await Promise.all([store.hMGet(SPECS, ids), store.hMGet(PLAYS, ids), store.hMGet(WRECKS, ids)]);
+  const [specs, tallies] = await Promise.all([store.hMGet(SPECS, ids), talliesOf(store, ids)]);
   return ids.flatMap((id, i) => {
     const stored = parseStored(specs[i]);
-    return stored?.author === author ? [summary(id, stored, count(plays[i]), count(wrecks[i]))] : [];
+    const tally = tallies[i];
+    return stored?.author === author && tally ? [summary(id, stored, tally)] : [];
   });
 }
 
@@ -183,6 +195,7 @@ export async function deleteCustom(store: Store, author: string, id: string): Pr
     store.zRem(mineOf(author), id),
     store.hDel(PLAYS, [id]),
     store.hDel(WRECKS, [id]),
+    store.hDel(THREES, [id]),
     store.hIncrBy(PUBLISHED, author, -1),
     // The board has no other use; it goes by itself a moment later.
     store.expire(boardOf(id), 1),
@@ -240,18 +253,19 @@ async function moveDrafts(store: Store, from: string, to: string): Promise<void>
 export async function listCustom(store: Store): Promise<CustomSummary[]> {
   const ids = (await store.zTop(RECENT, LISTED)).map((r) => r.member);
   if (!ids.length) return [];
-  const [specs, plays, wrecks] = await Promise.all([store.hMGet(SPECS, ids), store.hMGet(PLAYS, ids), store.hMGet(WRECKS, ids)]);
+  const [specs, tallies] = await Promise.all([store.hMGet(SPECS, ids), talliesOf(store, ids)]);
   return ids.flatMap((id, i) => {
     const stored = parseStored(specs[i]);
-    return stored ? [summary(id, stored, count(plays[i]), count(wrecks[i]))] : [];
+    const tally = tallies[i];
+    return stored && tally ? [summary(id, stored, tally)] : [];
   });
 }
 
 /** One level, to play it. */
 export async function readCustom(store: Store, id: string): Promise<{ level: CustomSummary; spec: CustomSpec } | null> {
-  const [raw, plays, wrecks] = await Promise.all([store.hGet(SPECS, id), store.hGet(PLAYS, id), store.hGet(WRECKS, id)]);
+  const [raw, [tally]] = await Promise.all([store.hGet(SPECS, id), talliesOf(store, [id])]);
   const stored = parseStored(raw);
-  return stored ? { level: summary(id, stored, count(plays), count(wrecks)), spec: stored.spec } : null;
+  return stored && tally ? { level: summary(id, stored, tally), spec: stored.spec } : null;
 }
 
 async function moveBoardRow(store: Store, board: string, from: string, to: string): Promise<void> {
@@ -310,6 +324,7 @@ export async function recordCustomRun(store: Store, id: string, username: string
   if (username !== stored.author) {
     writes.push(store.hIncrBy(PLAYS, id, 1));
     if (isWreck(run)) writes.push(store.hIncrBy(WRECKS, id, 1));
+    if (threeStars(run, customLevel(stored.spec).job)) writes.push(store.hIncrBy(THREES, id, 1));
   }
   await Promise.all(writes);
   const [players, fromLowest, plays, wrecks] = await Promise.all([store.zCard(board), store.zRank(board, username), store.hGet(PLAYS, id), store.hGet(WRECKS, id)]);
