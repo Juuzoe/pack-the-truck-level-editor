@@ -1129,6 +1129,8 @@ export function hideNameForm(): void {
 
 /** A plain card for the end of a replay: title, one line and actions, no scores. */
 export function showMessageCard(title: string, detail: string, actions: Control[]): void {
+  // A message is not a delivery: no fact under it.
+  factExtras = [];
   showResult({ title, lead: detail, detail: '', points: '', best: '', note: '', stats: [], reviews: [], actions });
   el('result-scores').hidden = true;
   el('result-more').hidden = true;
