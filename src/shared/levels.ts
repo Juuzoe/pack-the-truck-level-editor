@@ -88,6 +88,10 @@ export type Job = {
    * fixtures its draft had, in place of the ones its number would give it.
    */
   fromDraft?: boolean;
+  /** No optional bonus piece: the tutorial's truck carries only what it teaches with. */
+  noBonus?: true;
+  /** The tutorial's own truck, played in the player level's slot but nobody's level. */
+  tutorial?: true;
   /**
    * A level from the level editor that is kept for everyone and listed on the Players tab: the
    * name of the player who built it, as it is shown.
@@ -964,7 +968,7 @@ export function bonusOf(job: Job = JOBS[0]!): CargoDef {
 }
 
 /** Cargo, passengers and that route's unique bonus. */
-export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job), bonusOf(job)];
+export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job), ...(job.noBonus ? [] : [bonusOf(job)])];
 
 /** How a piece is named in a sentence: "Toby the giraffe" or "the small carton". */
 export const called = (d: Pick<CargoDef, 'single' | 'pet'>): string => (d.pet ? `${d.pet} the ${d.single}` : `the ${d.single}`);

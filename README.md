@@ -2,7 +2,7 @@
 
 A physics packing game for Reddit, built with Devvit Web for Reddit's Game of the Day hackathon.
 
-Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 23 classic deliveries uses a different truck, and New levels adds ten longer, harder ones. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Today's truck button. Tutorial beside it opens the first delivery with Sam's tips from the start, and Levels opens the list of levels.
+Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. Each of the 23 classic deliveries uses a different truck, and New levels adds ten longer, harder ones. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Today's truck button. Tutorial beside it opens a short truck of its own, with Sam's tips from the start: three different pieces, a carton, a suitcase and a bench, and a short road with one gentle hill, to learn putting pieces in, moving them and turning them before the first real delivery. Levels opens the list of levels.
 
 ## The delivery of the day
 

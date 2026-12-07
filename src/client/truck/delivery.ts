@@ -63,7 +63,7 @@ import {
 } from './animals';
 import { LEVEL_NAME_MAX, STAR_SHARES, balanceHints, balancedSettings, cleanLevelName, customTitle, provesLevel, unnamed, type CustomRun } from '../../shared/custom';
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, notPublished, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
-import { currentCustom, markPublished, nameDraft, publishedAs } from './custom-play';
+import { currentCustom, markPublished, nameDraft, playingTutorial, publishedAs } from './custom-play';
 import { saveProof } from './drafts';
 import { factsFor } from './fun-facts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
@@ -126,6 +126,7 @@ import {
   localBest,
   localStreak,
   madeUpName,
+  markTutorialDone,
   newId,
   recordLocalBest,
   recordLocalDaily,
@@ -485,6 +486,8 @@ export function createDelivery(
   /** "New level" or "Normal level" for a level outside the classic deliveries. */
   /** The player level in the slot, when this delivery is one: a published one or the player's draft. */
   const custom = level === CUSTOM_LEVEL ? currentCustom() : null;
+  /** The tutorial, which plays in the player level's slot but is nobody's level and has no board. */
+  const tutorial = level === CUSTOM_LEVEL && !custom && playingTutorial();
   /** What kind of level this is, said in the header: a level outside the classic deliveries is always labelled. */
   const setLabel = custom
     ? custom.id
@@ -494,7 +497,9 @@ export function createDelivery(
       : custom.of
         ? 'Changes to your level, not published yet'
         : 'Your level, not published yet'
-    : set.id === 'picked'
+    : tutorial
+      ? 'Tutorial'
+      : set.id === 'picked'
       ? `Player level by ${job.by ?? 'a player'}`
       : set.id === 'new'
       ? 'New level'
@@ -1014,7 +1019,7 @@ export function createDelivery(
     spot = st.phase === 'plan' && !watching && coachWantsOutline() ? ed.freeSpot() : null;
     // A piece still in hand (from the keyboard, until Enter drops it) is not placed yet.
     const placed = ed.bodies.filter((b) => b !== ed.held).length;
-    coachUpdate({ phase: st.phase, watching, placed, loaded: loadedRequired(), total, piece: ed.chosenName(), wentWell });
+    coachUpdate({ phase: st.phase, watching, placed, loaded: loadedRequired(), total, piece: ed.chosenName(), wentWell, tutorial });
   }
 
   const required = (b: Body) => !ed.isOptional(b);
@@ -1201,7 +1206,7 @@ export function createDelivery(
           { key: 'again', label: 'Watch again', primary: true, onClick: () => env.restart(level, undefined, watch) },
           { key: 'back', label: 'Back to packing', onClick: () => env.restart(level, watch.back) },
           // A player level has no leaderboard dialog.
-          ...(custom ? [] : [{ key: 'board', label: 'Leaderboard', onClick: showBoard }]),
+          ...(custom || tutorial ? [] : [{ key: 'board', label: 'Leaderboard', onClick: showBoard }]),
         ]);
       },
       dancers.length ? DANCE_MS : 0
@@ -1246,8 +1251,8 @@ export function createDelivery(
   }
 
   function showBoard(): void {
-    // A player level's board is the line on its result card.
-    if (custom) return;
+    // A player level's board is the line on its result card, and the tutorial has none.
+    if (custom || tutorial) return;
     // The board covers the truck: a drive stops until the player resumes it.
     if (st.phase === 'run' && st.sim) togglePause();
     openLeaderboard(level, board, watchPlayer, daily === null ? undefined : { board: dayBoard, onCrash: watchCrash });
@@ -1275,9 +1280,10 @@ export function createDelivery(
       { key: 'route', label: 'View route', group: 'level', icon: ICONS.route, onClick: showRoute },
       { key: 'reset', label: 'Reset delivery', group: 'level', icon: svg('M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5'), onClick: () => env.restart(level) },
       ...(showSettings ? [{ key: 'settings', label: 'Level tools', group: 'level' as const, icon: ICONS.settings, onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
-      { key: 'pack', label: 'Auto-pack', group: 'main', icon: ICONS.pack, onClick: pack },
+      // The tutorial teaches putting pieces in and turning them: no Auto-pack and no Garage there.
+      ...(tutorial ? [] : [{ key: 'pack', label: 'Auto-pack', group: 'main' as const, icon: ICONS.pack, onClick: pack }]),
       { key: 'start', label: 'Drive', group: 'main', icon: ICONS.drive, primary: true, onClick: start },
-      { key: 'garage', label: 'Garage', icon: ICONS.garage, menu: true, onClick: openGarage },
+      ...(tutorial ? [] : [{ key: 'garage', label: 'Garage', icon: ICONS.garage, menu: true as const, onClick: openGarage }]),
     ]);
     syncTools();
   }
@@ -1945,9 +1951,11 @@ export function createDelivery(
     const stayed = total - loadedAtStart;
     const missed = pastStop + stayed;
     const result: DeliveryResult = { level, delivered: delivered.length, broken, lost, points, bonus, losses: [...losses.values()], ...(missed ? { missed } : {}), ...(time ? { time } : {}) };
-    // A player level keeps no best in this browser: its board is on the server.
-    const previous = custom ? null : localBest(level);
-    const improved = custom ? false : recordLocalBest(level, { points, delivered: delivered.length });
+    // A player level keeps no best in this browser: its board is on the server. The tutorial
+    // keeps none either; finishing it is noted on its own, so Play moves on to delivery 1.
+    const previous = custom || tutorial ? null : localBest(level);
+    const improved = custom || tutorial ? false : recordLocalBest(level, { points, delivered: delivered.length });
+    if (tutorial) markTutorialDone();
     // Any finished run of the delivery of the day keeps the streak going, whatever arrived.
     const streak = daily !== null && !customRun ? currentStreak(recordLocalDaily(daily), daily) : 0;
 
@@ -2039,7 +2047,7 @@ export function createDelivery(
     const unlocked = customRun
       ? []
       : recordGarageRun({
-          level: custom ? null : level,
+          level: custom || tutorial ? null : level,
           stars,
           mission: !!mission && missionDone,
           animals: delivered.filter((b) => meta(b).animal && !meta(b).bomb).length,
@@ -2179,6 +2187,13 @@ export function createDelivery(
         { key: 'next', label: 'More levels', onClick: env.openLevels },
       ];
     }
+    // The tutorial has no board: its card leads on to the first delivery.
+    if (tutorial) {
+      return [
+        { key: 'again', label: 'Try again', primary: true, onClick: retry },
+        { key: 'next', label: 'First delivery', lead: true, onClick: () => env.restart(0) },
+      ];
+    }
     return [
       { key: 'board', label: 'Leaderboard', onClick: showBoard },
       { key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry },
@@ -2314,6 +2329,11 @@ export function createDelivery(
    * they can change; a score that can't be sent now waits in this browser and goes later.
    */
   async function submit(result: DeliveryResult): Promise<void> {
+    // The tutorial is nobody's level: nothing is saved, and its card leads on to the first delivery.
+    if (tutorial) {
+      hud.showStanding(null);
+      return;
+    }
     // A draft is saved nowhere, and its card says whether this run can publish it.
     if (custom && !publishedId()) {
       await submitCustom();

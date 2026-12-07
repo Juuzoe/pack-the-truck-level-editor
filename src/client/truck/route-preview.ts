@@ -100,13 +100,16 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   tips.className = 'route-tips';
   tips.textContent = missionGoal && tipsText.startsWith(missionGoal) ? tipsText.slice(missionGoal.length).trim() : tipsText;
   const note = document.createElement('p');
-  const extra = job.glue
-    ? 'Bonus glue is optional and scores no points. Pick it in the cargo list, then tap a piece or the truck floor to make it grip. With the keyboard, select a piece, press G, then Enter.'
-    : `${bonus} is optional. You can drive without it.`;
+  // A truck with no bonus piece (the tutorial's) says nothing about one.
+  const extra = job.noBonus
+    ? ''
+    : job.glue
+      ? 'Bonus glue is optional and scores no points. Pick it in the cargo list, then tap a piece or the truck floor to make it grip. With the keyboard, select a piece, press G, then Enter.'
+      : `${bonus} is optional. You can drive without it.`;
   // The tips already name the mission and the traffic light; without them the note does.
   const light = !tipsText && job.light ? 'The traffic light makes the truck brake hard and pull away fast. ' : '';
   const mission = !tipsText && job.mission ? `${job.mission.goal} ` : '';
-  note.textContent = mission + light + extra;
+  note.textContent = (mission + light + extra).trim();
   // The button and Escape both end here, not on the close event, which can come late. Focus goes
   // back where it was, or to the truck.
   const close = () => {

@@ -23,6 +23,8 @@ export type CoachView = {
   piece: string;
   /** On the result card: whether the run earned a star and kept its mission. */
   wentWell: boolean;
+  /** Whether this is the tutorial's own truck, rather than a first real delivery. */
+  tutorial: boolean;
 };
 
 /** A box on the page, in CSS pixels. */
@@ -95,12 +97,13 @@ const STEPS: Step[] = [
   },
   {
     id: 'more',
-    anchor: () => control('pack'),
+    // The tutorial has no Auto-pack button, so the tip then points at Drive.
+    anchor: () => control('pack') ?? control('start'),
     side: 'top',
     say: () =>
       keyboard
-        ? 'Hold R and move the mouse to rotate the piece in the air. Release R to move it again. Auto-pack can load the rest.'
-        : 'Drag any piece to move it, or drag its ring to rotate it. Auto-pack can load the rest.',
+        ? 'Hold R and move the mouse to turn the piece in the air. Release R to move it again.'
+        : 'Drag any piece to move it, or drag its ring to turn it. A long piece often fits better turned.',
     // After a few more pieces the player has the hang of it, and the tip steps aside.
     shows: (v) => v.phase === 'plan' && v.placed < 5,
     over: (v) => v.loaded >= v.total,
@@ -134,9 +137,13 @@ const STEPS: Step[] = [
     side: 'top',
     inside: true,
     say: (v) =>
-      v.wentWell
-        ? 'That’s your first delivery done! A new truck comes every day, so come back tomorrow.'
-        : 'That’s your first delivery done. Try again to bring more home, or come back tomorrow for a new truck.',
+      v.tutorial
+        ? v.wentWell
+          ? 'That’s the tutorial done! Your first real delivery is next, and a new truck comes every day.'
+          : 'Not bad for a first go. Try again, or move on to your first real delivery.'
+        : v.wentWell
+          ? 'That’s your first delivery done! A new truck comes every day, so come back tomorrow.'
+          : 'That’s your first delivery done. Try again to bring more home, or come back tomorrow for a new truck.',
     shows: (v) => v.phase === 'result',
     over: (v) => finishShown && v.phase !== 'result',
   },

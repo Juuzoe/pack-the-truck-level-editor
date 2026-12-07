@@ -77,7 +77,7 @@ function nextPlay(): { level: number | null; tutorial: boolean } {
 const play = nextPlay();
 const playLink = document.getElementById('play');
 if (play.level !== null) {
-  fill('play-next', `Next: ${jobAt(play.level).name}`);
+  fill('play-next', play.tutorial ? 'Next: the tutorial' : `Next: ${jobAt(play.level).name}`);
   if (playLink instanceof HTMLAnchorElement) playLink.href = play.tutorial ? 'game.html?tutorial' : `game.html?level=${play.level}`;
 } else {
   fill('play-next', 'Next: today’s truck');
