@@ -535,7 +535,7 @@ export type ResultView = {
   /** A special mission's outcome: under the title when it failed, else first under More about this run. */
   mission?: { done: boolean; text: string };
   /** What the passengers thought of the ride, out of five stars. */
-  reviews?: { who: string; stars: number; quote: string }[];
+  reviews?: { who: string; stars: number; quote: string; kind?: string }[];
   /** The score as numbers, so it can count up. `points` is used when this is missing. */
   score?: { points: number; max: number };
   /** How long the drive took, and what the clock added or took away. */
@@ -602,7 +602,9 @@ export function showResult(view: ResultView): void {
   // one waits under More about this run.
   if (view.mission && !view.mission.done) el('result-title').after(mission);
   else el('result-more').querySelector('.more-body')?.prepend(mission);
-  renderReviews(view.reviews ?? []);
+  shownReviews = view.reviews ?? [];
+  fact = null;
+  factRoll = Math.random();
   el('result-unlock').hidden = !view.unlock;
   el('result-unlock-text').textContent = view.unlock ?? '';
   el('result-unlock-open').onclick = openGarage;
@@ -686,16 +688,7 @@ export function updateResult(view: ResultUpdate): void {
   if (view.best !== undefined) best = view.best;
   if (view.scope !== undefined || view.best !== undefined) showSecond();
   if (view.note !== undefined) el('result-note').textContent = view.note;
-  if (view.stats !== undefined) {
-    el('result-stats').replaceChildren(
-      ...view.stats.map((s) => {
-        const li = document.createElement('li');
-        li.textContent = s;
-        return li;
-      })
-    );
-    el('result-facts').hidden = !view.stats.length;
-  }
+  if (view.stats !== undefined) showFact(view.stats);
   syncResultScroll();
 }
 
@@ -928,41 +921,58 @@ function reviewStars(n: number): string {
   ).join('');
 }
 
-function renderReviews(reviews: NonNullable<ResultView['reviews']>): void {
-  const host = el('result-reviews');
-  host.hidden = !reviews.length;
-  const list = host.querySelector('ul');
-  if (!list) return;
-  list.replaceChildren(
-    ...reviews.map((r) => {
-      const li = document.createElement('li');
-      const head = document.createElement('div');
-      head.className = 'review-head';
-      const who = document.createElement('b');
-      who.textContent = r.who;
-      const stars = document.createElement('span');
-      stars.className = 'review-stars';
-      stars.setAttribute('role', 'img');
-      stars.setAttribute('aria-label', `${r.stars} of 5 stars`);
-      stars.innerHTML = reviewStars(Math.max(0, Math.min(5, Math.round(r.stars))));
-      head.append(who, stars);
-      const quote = document.createElement('q');
-      quote.textContent = r.quote;
-      li.append(head, quote);
-      return li;
-    })
-  );
+/** The reviews of the card being shown; each goes beside its animal's poster. */
+let shownReviews: NonNullable<ResultView['reviews']> = [];
+
+/** One review: five stars and a quote, with the name when it has no poster to sit beside. */
+function reviewNote(r: NonNullable<ResultView['reviews']>[number], named: boolean): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'review';
+  if (named) {
+    const who = document.createElement('b');
+    who.textContent = r.who;
+    box.append(who);
+  }
+  const stars = document.createElement('span');
+  stars.className = 'review-stars';
+  stars.setAttribute('role', 'img');
+  stars.setAttribute('aria-label', `${r.who}: ${r.stars} of 5 stars`);
+  stars.innerHTML = reviewStars(Math.max(0, Math.min(5, Math.round(r.stars))));
+  const quote = document.createElement('q');
+  quote.textContent = r.quote;
+  box.append(stars, quote);
+  return box;
+}
+
+/**
+ * One fact under the score, picked at random from the lines about this run and the other
+ * drivers, and the facts about the animals aboard. It stays put while the server's lines come in.
+ */
+let fact: string | null = null;
+let factRoll = 0;
+let factExtras: string[] = [];
+
+export function setFactExtras(lines: string[]): void {
+  factExtras = lines;
+}
+
+function showFact(stats: string[]): void {
+  const pool = [...stats, ...factExtras];
+  if (fact === null || !pool.includes(fact)) fact = pool[Math.floor(factRoll * pool.length)] ?? null;
+  const host = el('result-fact');
+  host.hidden = !fact;
+  el('result-fact-text').textContent = fact ?? '';
 }
 
 /** A kind of piece that didn't arrive whole: its cargo icon and "Two small cartons fell out." */
-export type TripLoss = { icon: string; text: string };
+export type TripLoss = { icon: string; text: string; count: number };
 
 /** The before-and-after photos (image addresses) and what was lost on the way. */
 export type TripView = {
   before: string | null;
   after: string | null;
   /** Each passenger's result; completePoster artwork already contains tape and tabs. */
-  animals: { name: string; art: string; paper: string; outcome?: 'arrived' | 'lost'; completePoster?: boolean }[];
+  animals: { name: string; kind?: string; art: string; paper: string; outcome?: 'arrived' | 'lost'; completePoster?: boolean }[];
   losses: TripLoss[];
 };
 
@@ -1003,11 +1013,14 @@ export function showTrip(view: TripView | null): void {
     if (view.after) photos.append(photoCard(view.after, 'The truck as it reached the depot.', 'Finish'));
     parts.push(heading('Before and after'), photos);
   }
-  if (view?.animals.length) {
+  // Each animal's poster with its review beside it; a review whose animal has no poster stands alone.
+  const reviews = view ? shownReviews : [];
+  if (view?.animals.length || reviews.length) {
     parts.push(heading('Animal passengers'));
-    const row = document.createElement('div');
-    row.className = 'trip-animals trip-animal-results';
-    for (const a of view.animals) {
+    const list = document.createElement('div');
+    list.className = 'trip-animals trip-animal-results';
+    const placed = new Set<number>();
+    for (const a of view?.animals ?? []) {
       const card = document.createElement('figure');
       card.className = a.completePoster ? 'flyer flyer-illustrated' : 'flyer';
       card.dataset.outcome = a.outcome ?? 'lost';
@@ -1017,20 +1030,38 @@ export function showTrip(view: TripView | null): void {
       }`;
       const arrived = a.outcome === 'arrived';
       card.querySelector('.flyer-art')?.setAttribute('aria-label',
-        `${arrived ? 'An arrived' : 'A lost'} poster for ${a.name}. ${arrived ? 'Arrived safely.' : 'Lost on the way.'}`);
+        `${arrived ? 'An arrived' : 'A lost'} poster for ${a.name}. ${arrived ? 'Arrived safely.' : 'Lost.'}`);
       const caption = card.querySelector('figcaption');
       if (caption) caption.textContent = a.name;
+      const row = document.createElement('div');
+      row.className = 'trip-animal';
       row.append(card);
+      const at = reviews.findIndex((r, i) => !placed.has(i) && (r.kind ? r.kind === a.kind : r.who === a.name));
+      const r = reviews[at];
+      if (r) {
+        placed.add(at);
+        row.append(reviewNote(r, false));
+      }
+      list.append(row);
     }
-    parts.push(row);
+    reviews.forEach((r, i) => {
+      if (placed.has(i)) return;
+      const row = document.createElement('div');
+      row.className = 'trip-animal';
+      row.append(reviewNote(r, true));
+      list.append(row);
+    });
+    parts.push(list);
   }
+  // A picture of each kind of piece lost, with how many: the sentence is there for screen readers.
   if (view?.losses.length) {
-    parts.push(heading('Lost on the way'));
+    parts.push(heading('Lost'));
     const list = document.createElement('ul');
     list.className = 'trip-lost';
     for (const loss of view.losses) {
       const li = document.createElement('li');
-      li.innerHTML = `<span class="trip-icon" aria-hidden="true">${loss.icon}</span><span></span>`;
+      li.title = loss.text;
+      li.innerHTML = `<span class="trip-icon" aria-hidden="true">${loss.icon}</span><b aria-hidden="true">×${loss.count}</b><span class="visually-hidden"></span>`;
       const text = li.lastElementChild;
       if (text) text.textContent = loss.text;
       list.append(li);

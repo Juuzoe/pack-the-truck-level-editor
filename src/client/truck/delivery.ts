@@ -64,6 +64,7 @@ import { LEVEL_NAME_MAX, STAR_SHARES, balanceHints, balancedSettings, cleanLevel
 import { KEPT_SAVED, fetchCrashReplay, fetchReplay, inRedditPost, keepForLater, notPublished, postComment, publishCustom, renamePlayer, sendKept, submitCustomRun, submitScore, type Failure, type KeptSaved, type Outcome, type Saved } from './api';
 import { currentCustom, markPublished, nameDraft, publishedAs } from './custom-play';
 import { saveProof } from './drafts';
+import { factsFor } from './fun-facts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 import { currentOutfit, currentPaint, openGarage, recordGarageRun, rerollAnimalLooks } from './garage';
 import { attachCoach, coachPicked, coachPointsAtSpot, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
@@ -356,7 +357,7 @@ type Spill = { x: number; r: number; max: number; kind: SpillKind };
 /** A fish from a broken aquarium, flopping on the floor. */
 type Fish = { x: number; y: number; phase: number; color: string };
 /** One passenger's verdict on the ride, out of five stars. */
-type Review = { who: string; stars: number; quote: string };
+type Review = { who: string; stars: number; quote: string; kind: string };
 type Drop = { x: number; y: number; vx: number; vy: number; life: number; color?: string };
 /** A little cloud of dust where something lands hard. */
 type Puff = {
@@ -1869,7 +1870,7 @@ export function createDelivery(
       const gone = lostOf(d.id);
       const group = d.limit > 1;
       const who = group ? `The ${d.name.toLowerCase()}` : calledCap(d);
-      const say = (stars: number, quote: string) => out.push({ who, stars, quote });
+      const say = (stars: number, quote: string) => out.push({ who, stars, quote, kind: d.id });
       const heavy = heftOf(d.mass) > 0.4;
       const handedOver = bodies.length > 0 && bodies.every((b) => meta(b).dropped);
       const rodePast = bodies.some((b) => meta(b).missed);
@@ -1969,6 +1970,9 @@ export function createDelivery(
       lostBonus && !parts
         ? `${bonusLine.trim()} Nothing else fell out or broke.${stayedLine}`
         : (parts ? `${cap(parts)}.` : 'Nothing fell out or broke.') + stayedLine + bonusLine;
+    // The card leaves out what fell out and broke, which its Lost pictures show, and the
+    // all-clear, which its title says.
+    const cardDetail = (lostBonus && !parts ? `${bonusLine.trim()}${stayedLine}` : `${stayedLine}${bonusLine}`).trim();
     // One short tip for what went wrong. The fragile advice only where the job carries something fragile.
     const hasFragile = job.cargo.some((d) => settingsOf(d.id).fragile);
     const tip = perfect
@@ -2047,9 +2051,10 @@ export function createDelivery(
     if (unlockLine) playUnlock(stars >= 3 ? 1.5 : 0.9);
     const show = () => {
       if (disposed) return;
+      hud.setFactExtras(factsFor(passengers.filter((p) => p.shape !== 'bomb' && ed.bodies.some((b) => meta(b).kind === p.id)).map((p) => p.shape)));
       hud.showResult({
         title,
-        detail: detail + starLine + tip,
+        detail: `${cardDetail}${starLine}${tip}`.trim(),
         stars,
         ...(missionView ? { mission: missionView } : {}),
         reviews: reviews(),
@@ -2101,25 +2106,36 @@ export function createDelivery(
     return false;
   }
 
-  /** "Two small cartons fell out." for each kind of piece that didn't arrive whole, the animals aside. */
+  /**
+   * Each kind of piece that didn't arrive whole, the animals aside: its icon, how many, and
+   * "Two small cartons fell out." or "Two small cartons: one fell out and one broke."
+   */
   function lossLines(): hud.TripLoss[] {
     const ORDER = ['fell out', 'smashed on the road', 'broke', 'went off'];
-    const groups = new Map<string, { how: string; b: Body; n: number }>();
+    const groups = new Map<string, { b: Body; hows: Map<string, number>; n: number }>();
     for (const b of ed.bodies) {
       const m = meta(b);
       if (m.animal || m.dropped || (!m.lost && !m.dead)) continue;
       const how = m.bomb && m.dead ? 'went off' : m.dead ? (m.lost ? 'smashed on the road' : 'broke') : 'fell out';
-      const key = `${how}:${m.kind ?? ''}`;
-      const group = groups.get(key);
-      if (group) group.n++;
-      else groups.set(key, { how, b, n: 1 });
+      const key = m.kind ?? '';
+      const group = groups.get(key) ?? { b, hows: new Map<string, number>(), n: 0 };
+      group.hows.set(how, (group.hows.get(how) ?? 0) + 1);
+      group.n++;
+      groups.set(key, group);
     }
+    const first = (g: { hows: Map<string, number> }) => Math.min(...[...g.hows.keys()].map((h) => ORDER.indexOf(h)));
     return [...groups.values()]
-      .sort((a, c) => ORDER.indexOf(a.how) - ORDER.indexOf(c.how))
-      .map(({ how, b, n }) => ({
-        icon: shapeIcon(meta(b).shape ?? ''),
-        text: n === 1 ? `${ed.calledCap(b)} ${how}.` : `${cap(inWords(n))} ${ed.pluralName(b)} ${how}.`,
-      }));
+      .sort((a, c) => first(a) - first(c))
+      .map(({ b, hows, n }) => {
+        const ways = [...hows].sort((x, y) => ORDER.indexOf(x[0]) - ORDER.indexOf(y[0]));
+        const only = ways.length === 1 ? ways[0]?.[0] : undefined;
+        const text = only
+          ? n === 1 ? `${ed.calledCap(b)} ${only}.` : `${cap(inWords(n))} ${ed.pluralName(b)} ${only}.`
+          : `${cap(inWords(n))} ${ed.pluralName(b)}: ${ways
+              .map(([how, k]) => `${inWords(k)} ${how}`)
+              .reduce((said, part, i, all) => (i === 0 ? part : `${said}${i === all.length - 1 ? ' and ' : ', '}${part}`), '')}.`;
+        return { icon: shapeIcon(meta(b).shape ?? ''), text, count: n };
+      });
   }
 
   /** The photos and what was lost, on the result card; again as each photo comes in. */
@@ -2134,8 +2150,9 @@ export function createDelivery(
         const outcome = animalOutcome({ lost: !!m.lost, dead: !!m.dead, unloaded: unloaded.includes(b) });
         const poster = animalPoster(m.shape ?? '', outcome);
         // Keep the existing lost flyers for species outside the approved five.
-        if (poster) return [{ name: ed.calledCap(b), ...poster }];
-        return outcome === 'lost' ? [{ name: ed.calledCap(b), ...lostFlyer(m.shape ?? '', i), outcome, completePoster: false }] : [];
+        const kind = m.kind ?? '';
+        if (poster) return [{ name: ed.calledCap(b), kind, ...poster }];
+        return outcome === 'lost' ? [{ name: ed.calledCap(b), kind, ...lostFlyer(m.shape ?? '', i), outcome, completePoster: false }] : [];
       });
     hud.showTrip({ before: trip.before, after: trip.after, animals, losses: lossLines() });
   }

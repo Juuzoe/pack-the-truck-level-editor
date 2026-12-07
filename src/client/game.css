@@ -4757,3 +4757,105 @@ button.icon[hidden] {
 .rotation-tool.aiming .rotation-hit { pointer-events: none; }
 .rotation-tool.aiming .rotation-track { stroke: var(--sun); }
 .rotation-tool.aiming .rotation-knob { fill: var(--sun); }
+
+/* One fact after the delivery, on a paper strip with a bulb: about the run, the drivers or an animal aboard. */
+.result .fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 2px dashed rgb(23 19 43 / 0.35);
+  border-radius: 12px;
+  background: #fffaf1;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #3f3757;
+}
+
+.result .fact[hidden] {
+  display: none;
+}
+
+.result .fact svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  fill: var(--sun);
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* Each animal's poster with its review beside it. */
+.trip-animals.trip-animal-results {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 14px;
+}
+
+.trip-animal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.trip-animal-results .trip-animal .flyer {
+  width: min(132px, 42%);
+}
+
+.review {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.review b {
+  font-size: 15px;
+}
+
+.review q {
+  display: block;
+  font-size: 14px;
+  font-style: italic;
+  line-height: 1.4;
+  color: #3f3757;
+}
+
+/* Lost: a picture of each kind of piece with how many, like the cargo tiles. */
+.trip-lost {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trip-lost li {
+  gap: 4px;
+  min-height: 44px;
+  padding: 4px 10px 4px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 0 var(--ink);
+  color: var(--ink);
+}
+
+.trip-lost .trip-icon {
+  width: 34px;
+  height: 34px;
+}
+
+.trip-lost b {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}

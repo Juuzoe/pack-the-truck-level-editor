@@ -82,6 +82,10 @@
             <b id="result-time-points"></b>
           </p>
           <p id="result-note" class="note"></p>
+          <p id="result-fact" class="fact" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg>
+            <span id="result-fact-text"></span>
+          </p>
           <div id="result-unlock" class="unlock" hidden>
             <p id="result-unlock-text"></p>
             <button id="result-unlock-open" type="button">Garage</button>
@@ -112,16 +116,8 @@
               <p id="result-mission" class="mission" hidden></p>
               <p id="result-detail" class="detail"></p>
               <section id="result-standing" class="standing" aria-labelledby="standing-title" hidden></section>
-              <section id="result-facts" class="facts" aria-labelledby="facts-title" hidden>
-                <h3 id="facts-title">Facts</h3>
-                <ul id="result-stats" class="result-stats"></ul>
-              </section>
               <div id="result-trip" class="trip" hidden></div>
               <div id="result-more-actions" class="more-actions"></div>
-              <section id="result-reviews" class="reviews" aria-labelledby="reviews-title" hidden>
-                <h3 id="reviews-title">Passenger reviews</h3>
-                <ul></ul>
-              </section>
             </div>
           </details>
           <div id="result-actions" class="actions"></div>
