@@ -1,8 +1,8 @@
 import { requestExpandedMode } from '@devvit/web/client';
 import { DAY_MS, currentStreak, dailyLevel, dayOf } from '../shared/daily';
-import { jobAt } from '../shared/levels';
+import { LEVEL_SETS, jobAt, levelsOf } from '../shared/levels';
 import { fetchDaily } from './truck/api';
-import { localStreak, requestOpeningMenu, requestTutorial } from './truck/storage';
+import { localStreak, nextUnfinished, playedBefore, requestLevel, requestOpeningMenu, requestTutorial } from './truck/storage';
 
 function fill(id: string, text: string): void {
   const node = document.getElementById(id);
@@ -63,6 +63,30 @@ function opens(id: string, ask?: () => void): void {
   });
 }
 
+/**
+ * Play carries on where the player left off: the first delivery they have not finished, the
+ * classic ones first, then the new ones. Someone new starts with Sam's tips on the first one.
+ * With every one finished it opens today's truck.
+ */
+function nextPlay(): { level: number | null; tutorial: boolean } {
+  if (!playedBefore()) return { level: 0, tutorial: true };
+  const order = LEVEL_SETS.filter((set) => set.id === 'classic' || set.id === 'new').flatMap(levelsOf);
+  return { level: nextUnfinished(order), tutorial: false };
+}
+
+const play = nextPlay();
+const playLink = document.getElementById('play');
+if (play.level !== null) {
+  fill('play-next', `Next: ${jobAt(play.level).name}`);
+  if (playLink instanceof HTMLAnchorElement) playLink.href = play.tutorial ? 'game.html?tutorial' : `game.html?level=${play.level}`;
+} else {
+  fill('play-next', 'Next: today’s truck');
+}
+
+opens('play', () => {
+  if (play.tutorial) requestTutorial();
+  else if (play.level !== null) requestLevel(play.level);
+});
 opens('start');
 opens('tutorial', requestTutorial);
 opens('levels', () => requestOpeningMenu('all'));

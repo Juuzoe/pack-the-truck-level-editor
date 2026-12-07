@@ -11,7 +11,7 @@ import { currentCustom } from './custom-play';
 import { openLevelsMenu } from './levels-menu';
 import { loadSceneArt, Painter } from './painter';
 import { SCENE_LIST } from './scenes';
-import { takeOpeningMenu, takeTutorial } from './storage';
+import { takeLevel, takeOpeningMenu, takeTutorial } from './storage';
 import { startTipsAgain } from './coach';
 
 /** The play area in game units (the prototype's 1000×680 desktop or 600×810 phone layout) and the pixel ratio. */
@@ -113,9 +113,11 @@ export class TruckScene extends Phaser.Scene {
     // The game opens on the delivery of the day, the one the home screen shows, unless the home
     // screen's New levels link asked for one.
     // The home screen's Tutorial opens the first delivery, with Sam's tips from the start.
+    // The home screen's Play opens the next delivery the player has not finished.
     const tutorial = data.level === undefined && takeTutorial();
     if (tutorial) startTipsAgain();
-    this.level = levelIndex(data.level ?? (tutorial ? TUTORIAL_LEVEL : dailyLevel(dayOf(Date.now()))));
+    const asked = data.level === undefined && !tutorial ? takeLevel() : null;
+    this.level = levelIndex(data.level ?? asked ?? (tutorial ? TUTORIAL_LEVEL : dailyLevel(dayOf(Date.now()))));
     this.acc = 0;
     closeLeaderboard();
 

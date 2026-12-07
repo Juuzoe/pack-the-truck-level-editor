@@ -114,6 +114,42 @@ export function takeTutorial(): boolean {
 }
 
 /**
+ * The home screen's Play button: the game opens on the next delivery the player has not
+ * finished. On the web the link's `?level=` does the same where storage is blocked. Taken once.
+ */
+const LEVEL_KEY = 'pack-the-truck:open-level:v1';
+let levelTaken = false;
+
+export function requestLevel(level: number): void {
+  try {
+    localStorage.setItem(LEVEL_KEY, String(level));
+  } catch {
+    // The web link carries ?level=; in the Reddit post the game opens on today's truck.
+  }
+}
+
+export function takeLevel(): number | null {
+  if (levelTaken) return null;
+  levelTaken = true;
+  let asked: string | null = null;
+  try {
+    asked = localStorage.getItem(LEVEL_KEY);
+    if (asked !== null) localStorage.removeItem(LEVEL_KEY);
+  } catch {
+    // Blocked storage: only the address can ask.
+  }
+  asked ??= new URLSearchParams(window.location.search).get('level');
+  const level = asked === null ? NaN : Number(asked);
+  return Number.isInteger(level) && level >= 0 ? level : null;
+}
+
+/** The next delivery to play: the first one, in order, that this browser has not finished. */
+export function nextUnfinished(order: readonly number[]): number | null {
+  const all = readAll();
+  return order.find((level) => !all[level]) ?? null;
+}
+
+/**
  * How far the first-run tips got: the tip to show next, or "done" once they are finished or
  * skipped. Kept in memory too, for browsers that block storage.
  */

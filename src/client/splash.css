@@ -132,32 +132,21 @@ p {
   display: contents;
 }
 
-/* Sticker lettering: cream letters with an ink outline and a solid drop, like the game's buttons. */
-h1 {
-  --o: 0.045em;
+/* The logo: sticker lettering drawn by tools/build-logo.mjs, cream and sun inside an ink outline with a solid drop. */
+.logo {
   grid-column: main;
   grid-row: top;
+  justify-self: start;
   position: relative;
   z-index: 2;
-  font-size: clamp(56px, 18vw, 92px);
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
-  color: var(--paper);
-  text-wrap: balance;
-  text-shadow:
-    calc(var(--o) * -1) calc(var(--o) * -1) 0 var(--ink),
-    var(--o) calc(var(--o) * -1) 0 var(--ink),
-    calc(var(--o) * -1) var(--o) 0 var(--ink),
-    var(--o) var(--o) 0 var(--ink),
-    0 calc(var(--o) * -1) 0 var(--ink),
-    calc(var(--o) * -1) 0 0 var(--ink),
-    var(--o) 0 0 var(--ink),
-    0 calc(var(--o) * 2.6) 0 var(--ink);
+  width: min(100%, 400px);
+  line-height: 0;
 }
 
-h1 span {
-  color: var(--sun);
+.logo img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .truck {
@@ -234,12 +223,42 @@ h1 span {
   transform: rotate(-2deg);
 }
 
-/* The day's tear-off calendar sheet, the job's name, and the streak sticker. */
-.docket-head {
+/* Today's level: the day's tear-off calendar sheet, the job's name, and the streak sticker. */
+.daily {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
+  min-height: 60px;
+  padding: 7px 12px 7px 8px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper-hi);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  text-decoration: none;
+  touch-action: manipulation;
+  transition:
+    transform 70ms ease-out,
+    box-shadow 70ms ease-out,
+    background-color 120ms;
+}
+
+.daily-words {
+  display: grid;
+  line-height: 1.1;
+}
+
+.daily-words small {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.daily-words b {
+  font-size: 19px;
+  font-weight: 800;
+  text-wrap: balance;
 }
 
 .date {
@@ -267,13 +286,6 @@ h1 span {
   font-size: 23px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-}
-
-.docket h2 {
-  font-size: 23px;
-  font-weight: 800;
-  line-height: 1.1;
-  text-wrap: balance;
 }
 
 .streak {
@@ -355,19 +367,36 @@ h1 span {
     background-color 120ms;
 }
 
+/* Play: the biggest thing on the card, with the delivery it opens under the word. */
 .start {
-  gap: 10px;
-  min-height: 56px;
-  padding: 10px 22px;
-  border-radius: 14px;
+  gap: 14px;
+  min-height: 72px;
+  padding: 10px 24px;
+  border-radius: 16px;
   background: var(--sun);
-  font-size: 20px;
-  box-shadow: 0 5px 0 var(--ink);
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.start-words {
+  display: grid;
+  text-align: left;
+  line-height: 1.05;
+}
+
+.start-words b {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.start-words small {
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .start svg {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   flex: none;
   fill: var(--ink);
   stroke: var(--ink);
@@ -393,12 +422,16 @@ h1 span {
 .more {
   gap: 8px;
   min-height: 48px;
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-width: 2.5px;
   border-radius: 12px;
   background: var(--paper-hi);
-  font-size: 16px;
+  font-size: 15px;
   box-shadow: 0 3px 0 var(--ink);
+}
+
+.more span {
+  white-space: nowrap;
 }
 
 .more svg {
@@ -417,8 +450,14 @@ h1 span {
   fill: var(--sky-low);
 }
 
-.more:hover {
+.more:hover,
+.daily:hover {
   background: #fff;
+}
+
+.daily:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--ink);
 }
 
 .more:active {
@@ -427,6 +466,7 @@ h1 span {
 }
 
 .start:focus-visible,
+.daily:focus-visible,
 .more:focus-visible {
   outline: 3px solid var(--focus-on-paper);
   outline-offset: 3px;
@@ -551,6 +591,7 @@ h1 span {
   }
 
   .start,
+  .daily,
   .more {
     transition: none;
   }
@@ -579,8 +620,8 @@ h1 span {
     padding: 48px 0 40px;
   }
 
-  h1 {
-    font-size: clamp(56px, 7.2vw, 92px);
+  .logo {
+    width: min(100%, 420px);
   }
 
   .docket {
@@ -625,44 +666,54 @@ h1 span {
     z-index: 2;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 10px 0 12px;
+    gap: 8px;
+    padding: 8px 0 10px;
   }
 
-  h1 {
-    font-size: clamp(28px, 6.4vw, 44px);
+  .logo {
+    width: min(100%, 160px);
   }
 
   .docket {
     width: min(100%, 320px);
     margin: 0;
-    padding: 9px 11px 11px;
+    padding: 8px 10px 10px;
     border-radius: 14px;
     box-shadow: 0 4px 0 var(--ink);
   }
 
-  .docket-head {
-    gap: 8px;
-  }
-
   .date {
-    width: 38px;
-    border-radius: 8px;
+    width: 32px;
+    border-width: 2px;
+    border-radius: 7px;
     box-shadow: 0 2px 0 var(--ink);
   }
 
   .date span {
-    padding: 2px 0;
-    font-size: 10px;
+    padding: 1px 0;
+    border-bottom-width: 2px;
+    font-size: 9px;
   }
 
   .date b {
-    padding: 2px 0 3px;
-    font-size: 17px;
+    padding: 2px 0;
+    font-size: 15px;
   }
 
-  .docket h2 {
-    font-size: 17px;
+  .daily {
+    gap: 8px;
+    min-height: 44px;
+    padding: 3px 8px 3px 5px;
+    border-radius: 10px;
+    box-shadow: 0 2px 0 var(--ink);
+  }
+
+  .daily-words small {
+    font-size: 11px;
+  }
+
+  .daily-words b {
+    font-size: 15px;
   }
 
   .streak {
@@ -682,20 +733,28 @@ h1 span {
 
   .docket-actions {
     gap: 8px;
-    margin-top: 9px;
+    margin-top: 8px;
   }
 
   .start {
-    min-height: 44px;
-    padding: 6px 12px;
-    font-size: 16px;
+    gap: 10px;
+    min-height: 46px;
+    padding: 4px 14px;
     border-radius: 12px;
     box-shadow: 0 4px 0 var(--ink);
   }
 
+  .start-words b {
+    font-size: 21px;
+  }
+
+  .start-words small {
+    display: none;
+  }
+
   .start svg {
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
   }
 
   .docket-more {

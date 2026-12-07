@@ -10,7 +10,7 @@ NEVER: gradient text, glows or blurred orbs, emoji as icons, scroll-triggered en
 display: the rounded system stack in `--font`, weight 800
 text:    the same stack, 600 to 700
 mono:    none
-scale:   home title clamp(40px, 7.5vw, 92px) against 15 to 17px body, about 5:1
+scale:   the home logo is drawn lettering (tools/build-logo.mjs); Play 32px against 15 to 17px body, about 2:1
 tracking: display -0.02em, body 0
 leading: display 0.95, body 1.45
 
@@ -86,7 +86,7 @@ Trees lean a degree or so in the wind, chimneys smoke, and the windmill and the 
 ## Home screen commitments
 1. FOCAL POINT: the truck, drawn large on the road, loaded far past its load limit.
 2. TENSION: a carton tumbling off the open back, crossing out of the picture towards the text.
-3. SIGNATURE ASSET: ink outline with a solid offset shadow, on the title letters, the docket and the button.
+3. SIGNATURE ASSET: ink outline with a solid offset shadow, on the logo's letters, the docket and the buttons. The logo is the game's own lettering, drawn with a round pen by `tools/build-logo.mjs`, with a carton tipping off the end of Pack.
 4. THE DECISION COMPETITORS WOULD NOT MAKE: the home screen is the game's own world, not a dark page with a screenshot.
 5. NAMED EXCEPTION: the docket for today's load is the only element set at an angle (-2deg), slapped on like a sticker.
-6. THE DOCKET: a tear-off calendar sheet with the day, the job's name, the streak as a flame sticker (a tick once today's is done), one sun button for today's truck, and two paper buttons under it, Tutorial with Sam's face and Levels. No other words on the screen but the title.
+6. THE DOCKET: one big sun Play button, which carries on with the first delivery the player has not finished (Sam's tips on the first one for someone new); under it today's daily level, a paper button with a tear-off calendar sheet, the job's name and the streak as a flame sticker (a tick once today's is done); and two paper buttons, Tutorial with Sam's face and More levels. No other words on the screen but the logo.
