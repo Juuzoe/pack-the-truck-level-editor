@@ -1546,9 +1546,9 @@ button.link:active {
   top: 0;
   left: 0;
   z-index: 40;
-  width: min(380px, calc(100vw - 16px));
+  width: min(440px, calc(100vw - 16px));
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: flex-start;
   padding: 12px 12px 12px 14px;
   border: 3px solid var(--ink);
@@ -1610,8 +1610,8 @@ button.link:active {
 
 .coach-face {
   flex: none;
-  width: 52px;
-  height: 52px;
+  width: 60px;
+  height: 60px;
 }
 
 .coach-face svg {
@@ -1641,12 +1641,12 @@ button.link:active {
 }
 
 .coach-who b {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 800;
 }
 
 .coach-who span {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--ink-soft);
 }
@@ -1686,7 +1686,7 @@ button.link:active {
   color: var(--ink);
   border-width: 2px;
   box-shadow: 0 3px 0 var(--ink);
-  font-size: 16px;
+  font-size: 17px;
 }
 
 .coach-skip:hover {
@@ -1694,10 +1694,22 @@ button.link:active {
 }
 
 .coach-text {
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.35;
   text-wrap: pretty;
+}
+
+/* On a narrow phone a little smaller, so a tip doesn't cover the truck. */
+@media (max-width: 480px) {
+  .coach-text {
+    font-size: 19px;
+  }
+
+  .coach-face {
+    width: 52px;
+    height: 52px;
+  }
 }
 
 /*
@@ -1720,8 +1732,8 @@ button.link:active {
 }
 
 .coach.inside .coach-face {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
 }
 
 /* The game's voice: a short message that pops up over the road, then gets out of the way. */
