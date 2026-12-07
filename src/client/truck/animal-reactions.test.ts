@@ -258,6 +258,24 @@ await test('crocodile bites a piece resting on its mouth, but not one lying on i
   assert.ok(q.reaction?.bitePoint && Math.abs(q.reaction.bitePoint.x - CROCODILE_MOUTH.x - 4) < 1e-6);
 });
 
+await test('crocodile bites a piece touching the far end of its jaw, as Matter reports the contact', () => {
+  const b = passenger('crocodile');
+  const c = cargo(0, -50);
+  const q = meta(b).brain;
+  assert.ok(q);
+  // Matter 0.20 keeps two support slots and leaves the unused one null.
+  const jawTip = reactionPoint(b, CROCODILE_MOUTH.x + CROCODILE_JAW_LENGTH * 0.9, CROCODILE_MOUTH.y);
+  const contact = touching(b, c, jawTip);
+  contact.collision = { ...contact.collision, supports: [jawTip, null], supportCount: 1 };
+  assert.doesNotThrow(() => updateAnimalReaction(b, q, [b, c], 70, [contact]));
+  assert.equal(q.state, 'clamp');
+  assert.equal(q.victim, c);
+  // It keeps hold for the rest of the ride.
+  for (let age = 71; age < 400; age++) updateAnimalReaction(b, q, [b, c], age, []);
+  assert.equal(q.state, 'clamp');
+  assert.equal(q.victim, c);
+});
+
 await test('a bitten piece is held down: it cannot slide off or turn while the crocodile stays put', () => {
   const Engine = require(lib + 'core/Engine.js');
   const Composite = require(lib + 'body/Composite.js');

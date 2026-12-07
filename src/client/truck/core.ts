@@ -12,7 +12,7 @@ export type Pair = {
   bodyB: Body;
   isActive: boolean;
   isSensor: boolean;
-  collision: { normal: Vec; depth: number; supports?: Vec[] };
+  collision: { normal: Vec; depth: number; supports?: (Vec | null)[]; supportCount?: number };
   friction: number;
   frictionStatic: number;
   restitution: number;

@@ -75,19 +75,22 @@ function atPoint(bodies: Body[], owner: Body, point: Vec): Body | undefined {
 }
 
 /**
- * A piece on the crocodile's mouth: touching it within reach of the middle of its jaws (on
- * the snout, on a jaw, or between them), or reaching into the open mouth. Returns the piece
- * and the spot where it touches.
+ * A piece on the crocodile's mouth: touching it anywhere on its jaws (the snout, either jaw,
+ * or between them), or reaching into the open mouth. Returns the piece and the spot where it
+ * touches.
  */
 function onMouth(owner: Body, bodies: Body[], pairs: readonly Pair[]): { body: Body; point: Vec } | undefined {
-  const reach = CROCODILE_JAW_LENGTH * 0.6;
+  const reach = CROCODILE_JAW_LENGTH;
   for (const pair of pairs) {
     if (!pair.isActive || pair.isSensor) continue;
     const a = pair.bodyA.parent, c = pair.bodyB.parent;
     const other = a === owner ? c : c === owner ? a : null;
     if (!other || !bodies.includes(other) || other.isStatic || meta(other).animal || meta(other).dead ||
         meta(other).lost || meta(other).trunk || meta(other).debris) continue;
-    for (const point of pair.collision.supports ?? []) {
+    // Matter keeps a fixed pair of support slots: only the first supportCount hold a point.
+    const supports = pair.collision.supports ?? [];
+    for (const point of supports.slice(0, pair.collision.supportCount ?? supports.length)) {
+      if (!point) continue;
       const local = drawingPoint(owner, point);
       if (Math.hypot(local.x - CROCODILE_MOUTH.x, local.y - CROCODILE_MOUTH.y) <= reach) return { body: other, point: { x: point.x, y: point.y } };
     }
