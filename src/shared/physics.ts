@@ -59,11 +59,13 @@ export function roadVelocity(vx: number, vy: number, rx: number, ry: number, ang
 }
 
 /** Acceleration in the bed's reference frame; the same calculation is used by play and tests. */
-export function cargoAcceleration(ax: number, vertical: number, alpha: number, omega: number, rx: number, ry: number, physics: PhysicsSettings, edge = 0, vx = 0, vy = 0): { x: number; y: number } {
+export function cargoAcceleration(ax: number, vertical: number, alpha: number, omega: number, rx: number, ry: number, physics: PhysicsSettings, edge = 0, vx = 0, vy = 0, supported = true): { x: number; y: number } {
   const ease = 1 - physics.edgeAssist * edge;
+  // Extra road response requires a support path. Airborne cargo retains only the true
+  // reference-frame acceleration, so gravity can bring it back to the moving bed.
   // Ease only the extra response near the edge; preserve the truck's base inertia.
-  const horizontal = physics.motionStrength > 1 ? 1 + (physics.motionStrength - 1) * ease : physics.motionStrength;
-  const jump = physics.jumpStrength > 1 ? 1 + (physics.jumpStrength - 1) * ease : physics.jumpStrength;
+  const horizontal = !supported ? 1 : physics.motionStrength > 1 ? 1 + (physics.motionStrength - 1) * ease : physics.motionStrength;
+  const jump = !supported ? 1 : physics.jumpStrength > 1 ? 1 + (physics.jumpStrength - 1) * ease : physics.jumpStrength;
   // Coriolis acceleration keeps moving cargo in the same road-frame trajectory as the bed
   // turns underneath it. Omitting it makes a slide or bounce depend on the truck's pitch rate.
   return { x: -(ax - alpha * ry - omega * omega * rx - 2 * omega * vy) * horizontal,

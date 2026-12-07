@@ -1,3 +1,4 @@
+import { supportedCargo, type SupportContact } from '../../shared/cargo-support';
 import { healthAfterFragileHit } from '../../shared/fragile';
 import { cargoAcceleration, collisionDamage, edgeMotion, edgeWeight } from '../../shared/physics';
 import { physicsSettings } from './physics-settings';
@@ -3440,13 +3441,26 @@ export function createDelivery(
     const local = bedAcceleration(ax, acc, pose.angle);
     lastAx = local.x;
     lastJolt = local.y;
+    // Use real supporting contacts, including cargo stacked on cargo. Detached clusters
+    // have no path to a fixed support, and touching the cab sideways is not support.
+    const supportContacts: SupportContact[] = [];
+    const anchors = new Set<number>();
+    for (const pair of env.pairs()) {
+      if (!pair.isActive || pair.isSensor) continue;
+      const a = pair.bodyA.parent, b = pair.bodyB.parent;
+      if (a.isSensor || b.isSensor) continue;
+      if (a.isStatic) anchors.add(a.id);
+      if (b.isStatic) anchors.add(b.id);
+      supportContacts.push({ a: a.id, b: b.id, nx: pair.collision.normal.x, ny: pair.collision.normal.y });
+    }
+    const supported = supportedCargo(anchors,supportContacts,gravity);
     for (const b of ed.bodies) {
       const m = meta(b);
       if (b.isStatic || m.dead || m.lost) continue;
       const rx = b.position.x - ox;
       const ry = b.position.y - oy;
       const edge = edgeWeight(b.bounds, left, oy, f, physics.edgeZone);
-      const acceleration = cargoAcceleration(local.x, local.y, alpha, omega, rx, ry, physics, edge, b.velocity.x, b.velocity.y);
+      const acceleration = cargoAcceleration(local.x, local.y, alpha, omega, rx, ry, physics, edge, b.velocity.x, b.velocity.y, supported.has(b.id));
       M.Body.applyForce(b, b.position, {
         x: b.mass * acceleration.x / STEP_MS ** 2,
         y: b.mass * acceleration.y / STEP_MS ** 2,

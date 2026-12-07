@@ -202,3 +202,14 @@ compound-inertia:
     - npm test
     - npm run build
     - node tools/check-compound-inertia.mjs
+
+airborne-cargo:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/airborne-cargo-bumps"'
+  script:
+    - npm ci --no-audit --no-fund
+    - npm run type-check
+    - npm run lint
+    - npm test
+    - npm run build
