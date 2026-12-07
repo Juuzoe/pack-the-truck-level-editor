@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
+import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, TEAM_LEVELS_IN_NEW, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -323,4 +323,10 @@ void test('a player level can carry multiple large and special pieces', () => {
   assert.ok(parsed.ok);
   assert.ok(customLevel(parsed.spec).job.cargo.some((c) => c.id === 'aquarium'));
   assert.equal(parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 2 }, { id: 'carton', count: 3 }], stops: [] }).ok, true);
+});
+
+void test('players see only the real Publish: the team tool that puts a draft in the New tab on one device is off', () => {
+  // On the website a draft row showed that tool's upload arrow to every player. Pressing it kept
+  // the level on their own device, so a player who meant to publish never sent it to the server.
+  assert.equal(TEAM_LEVELS_IN_NEW, false);
 });
