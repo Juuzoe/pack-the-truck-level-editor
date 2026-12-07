@@ -1,76 +1,6 @@
 import { meta, type Body } from './core';
 import type { Painter } from './painter';
-import { drawOwnDetails } from './cargo-details';
-
-/** The line round the ordinary pieces: the brown of the special pieces and the animals. */
-const INK = '#433027';
-
-/** `a` mixed with `b`, `t` of the way to `b`. */
-function mix(a: string, b: string, t: number): string {
-  const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  const x = rgb(a), y = rgb(b);
-  return `#${x.map((v, i) => Math.round(v + ((y[i] ?? v) - v) * t).toString(16).padStart(2, '0')).join('')}`;
-}
-/** The light inside a part's top edges and the shade inside its bottom and right ones. */
-const lit = (fill: string) => mix(fill, '#ffffff', 0.42);
-const shaded = (fill: string) => mix(fill, '#2a1a10', 0.28);
-
-/** A box's light along its top edge and shade along its bottom and right ones, inside it. */
-function boxLightAndShade(P: Painter, x: number, y: number, w: number, h: number, fill: string, radius: number): void {
-  const top = Math.min(4, h * 0.18), bottom = Math.min(6, h * 0.22), right = Math.min(4.2, w * 0.15);
-  const r = Math.min(radius, w / 2, h / 2);
-  if (w - 2 * r > 2) {
-    P.rect(x + r, y, w - 2 * r, top, lit(fill));
-    P.rect(x + r, y + h - bottom, w - 2 * r, bottom, shaded(fill));
-  }
-  if (h - 2 * r - top - bottom > 2) P.rect(x + w - right, y + r + top, right, h - 2 * r - top - bottom, shaded(fill));
-}
-
-function inside(p: readonly [number, number], poly: readonly (readonly [number, number])[]): boolean {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]!, b = poly[j]!;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-  }
-  return hit;
-}
-
-/**
- * A shape's light inside its top edges and shade inside its bottom and right ones, cut short at
- * each corner so it stays inside, and narrower on a small part such as a leaf.
- */
-function lightAndShade(P: Painter, poly: readonly (readonly [number, number])[], fill: string): void {
-  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
-  const k = Math.min(1, Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 30);
-  const n = poly.length;
-  /** The angle inside the shape at corner `i`, over a half turn where the corner points inwards. */
-  const corner = (i: number): number => {
-    const u = poly[(i + n - 1) % n]!, v = poly[i]!, w = poly[(i + 1) % n]!;
-    const a1 = Math.atan2(u[1] - v[1], u[0] - v[0]), a2 = Math.atan2(w[1] - v[1], w[0] - v[0]);
-    let a = Math.abs(a1 - a2);
-    if (a > Math.PI) a = 2 * Math.PI - a;
-    const bx = Math.cos(a1) + Math.cos(a2), by = Math.sin(a1) + Math.sin(a2);
-    const len = Math.hypot(bx, by) || 1;
-    return inside([v[0] + (bx / len) * 0.5, v[1] + (by / len) * 0.5], poly) ? a : 2 * Math.PI - a;
-  };
-  for (let i = 0; i < n; i++) {
-    const p = poly[i]!, q = poly[(i + 1) % n]!;
-    const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
-    if (len < 4) continue;
-    // (nx, ny) points into the shape: down from a top edge, up from a bottom one.
-    let nx = -ey / len, ny = ex / len;
-    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
-    if (!inside([mx + nx * 0.6, my + ny * 0.6], poly)) [nx, ny] = [-nx, -ny];
-    const up = ny > 0.35, down = ny < -0.35, right = !up && !down && nx < -0.35;
-    if (!up && !down && !right) continue;
-    const w = (up ? 4 : down ? 6 : 4.2) * k;
-    const cut = (angle: number) => (angle < Math.PI - 0.01 ? w / Math.tan(angle / 2) : 0);
-    const s0 = cut(corner(i)), s1 = cut(corner((i + 1) % n));
-    if (w < 0.8 || s0 + s1 > len - 2) continue;
-    const ux = ex / len, uy = ey / len;
-    P.line(p[0] + ux * s0 + (nx * w) / 2, p[1] + uy * s0 + (ny * w) / 2, q[0] - ux * s1 + (nx * w) / 2, q[1] - uy * s1 + (ny * w) / 2, up ? lit(fill) : shaded(fill), w);
-  }
-}
+import { INK } from './ink-art';
 
 const KINDS = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'bonus', 'barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug', 'cake', 'aquarium', 'ice', 'glass', 'statue', 'gravityorb', 'bomb']);
 
@@ -83,21 +13,15 @@ export function drawIllustratedCargo(P: Painter, b: Body, tick: number): boolean
   P.rotate(b.angle);
   P.translate(-(m.visualOffset?.x ?? 0), -(m.visualOffset?.y ?? 0));
   P.scale(m.visualScale ?? 1);
-  const poly = (pts: [number, number][], fill: string, edge: string | null = INK, width = 2.7) => {
-    const points = pts.map(([x, y]) => ({ x, y }));
-    P.poly(points, fill);
-    lightAndShade(P, pts, fill);
-    if (edge) P.poly(points, null, edge, width);
-  };
+  const poly = (pts: [number, number][], fill: string, edge: string | null = INK, width = 2.7) =>
+    P.poly(pts.map(([x, y]) => ({ x, y })), fill, edge, width);
   const line = (x: number, y: number, X: number, Y: number, color = INK, width = 1.6) =>
     P.line(x, y, X, Y, color, width);
   const box = (x: number, y: number, w: number, h: number, fill: string, radius = 0, width = 2.7) => {
     P.rect(x - width / 2, y - width / 2, w + width, h + width, INK, radius + width / 2);
     P.rect(x, y, w, h, fill, radius);
-    boxLightAndShade(P, x, y, w, h, fill, radius);
   };
-  // The palette made brighter, as the fifteen pieces from the reference sheets are.
-  const cream = '#fff4df', sage = '#9fc27a', wood = '#d9a868', rust = '#ef7a5f';
+  const cream = '#f4e4c9', sage = '#9da66b', wood = '#d6a154', rust = '#bb6651';
   switch (k) {
     case 'box':
       box(-31, -31, 62, 62, wood);
@@ -227,7 +151,6 @@ export function drawIllustratedCargo(P: Painter, b: Body, tick: number): boolean
       bonus(P);
       break;
   }
-  drawOwnDetails(P, k);
   P.restore();
   return true;
 }
