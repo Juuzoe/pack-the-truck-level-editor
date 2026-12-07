@@ -64,6 +64,9 @@ cargo: icon tiles with a count, and only the chosen one shows its name
 dock: tools for the chosen piece on the left, Auto-pack and Drive under the right thumb
 a sentence that isn't needed right now goes in a fold, a menu, an aria-label or nowhere
 
+## Coming moves
+An animal shows what it is about to do a little under a second ahead, in a paper thought bubble over it with an ink line: an arrow for a walk, an arc for a jump, a coral ! for a push building up against a neighbour, puffs for a sneeze and a coral temper mark for a sloth about to throw. The bubble fades in as the moment comes. A jump starts with a crouch and a walk with a lean the way it will go, and an animal standing about breathes and shifts its weight. All of it is drawing: the physics is unchanged.
+
 ## Lost flyer
 A lost animal gets a lost-pet flyer on the result card: copier paper in a palette colour, LOST in heavy condensed lettering, a black and white photocopied close-up with dots for shading, and the paper's colour as its one spot colour. It is taped up at a slight angle, with tear-off tabs and one already gone.
 

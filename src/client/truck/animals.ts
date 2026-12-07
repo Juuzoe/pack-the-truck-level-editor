@@ -235,6 +235,15 @@ export function updateCargoBrains(
       const leap = (JUMPY[k] ?? 0) * (1 - (m.heft ?? 1));
       if (leap > 0.05 && brain.grounded) M.Body.setVelocity(b, { x: b.velocity.x, y: -2.2 * f * leap * (m.tuning?.moveStrength ?? 1) });
     }
+    // What comes next and which way, by the same rule as the change below, for the picture.
+    {
+      const cycle = brain.cycle + 1;
+      let dir = crowded ? (b.position.x < crowded.position.x ? -1 : 1) : brain.look < 0 ? -1 : 1;
+      if (b.bounds.min.x < deck.left + 20 * f) dir = 1;
+      if (b.bounds.max.x > deck.right - 20 * f) dir = -1;
+      const move = cycle % 3 !== 1 && !brain.calm;
+      brain.next = { state: move ? (MOVE_STATE[k]?.(cycle) ?? 'step') : (REST_STATE[k] ?? 'look'), dir };
+    }
     if (brain.state === 'windup' && age >= brain.until) {
       brain.state = 'push'; brain.started = age; brain.until = age + 110;
     } else if (age >= brain.until) {
@@ -449,6 +458,81 @@ export function animateCargoAnimal(b: Body, age: number, ride: Ride = { ax: 0, j
   b.frictionAir = m.tuning?.airDrag ?? 0.04;
 }
 
+/** What an animal is about to do, shown ahead in a bubble over it. */
+type Intent = { kind: 'walk' | 'jump' | 'push' | 'sneeze' | 'cross'; dir: number; strength: number };
+
+/** The bubble's paper and its coral for a push or a temper, from the game's palette. */
+const BUBBLE_PAPER = '#fff4df';
+const BUBBLE_CORAL = '#ff7b5c';
+
+/** How many steps ahead a move shows: a little under a second. */
+const CUE_TICKS = 45;
+const WALKS = ['step', 'waddle', 'crawl', 'prowl'];
+
+/**
+ * What the animal will do next, read from its brain: a walk or a jump about to start, a push
+ * building up against a neighbour, a sneeze on its way or a sloth about to throw. Drawing only.
+ */
+export function intentOf(b: Body): Intent | null {
+  const m = meta(b);
+  const q = m.brain;
+  if (!q || m.planningFrozen || m.dead || m.lost || m.dancing !== undefined || m.runner || m.animalTime === undefined) return null;
+  const age = m.animalTime;
+  const k = m.shape ?? '';
+  if (REACTIVE_ANIMALS.has(k)) {
+    if (k === 'elephant' && q.state === 'inhale') return { kind: 'sneeze', dir: 1, strength: 1 };
+    if (k === 'elephant' && q.state === 'look' && (q.reaction?.tickle ?? 0) > 0) return { kind: 'sneeze', dir: 1, strength: clamp((q.reaction?.tickle ?? 0) / 18, 0.35, 1) };
+    if (k === 'sloth' && q.state === 'grumpy') return { kind: 'cross', dir: -1, strength: 1 };
+    return null;
+  }
+  if (q.state === 'windup') return { kind: 'push', dir: q.dir, strength: 1 };
+  const pressure = q.pressure ?? 0;
+  if (pressure > 25 && q.state !== 'push' && q.lastBlocker) {
+    return { kind: 'push', dir: q.lastBlocker.position.x > b.position.x ? 1 : -1, strength: clamp((pressure - 25) / 40, 0, 1) };
+  }
+  const next = q.next;
+  const left = q.until - age;
+  if (!next || !Number.isFinite(left) || left > CUE_TICKS || q.state === 'push' || q.state === 'brace' || q.state === 'drum') return null;
+  const lead = clamp(1 - left / CUE_TICKS, 0, 1);
+  if (next.state === 'hop' || next.state === 'pounce') return { kind: 'jump', dir: next.dir, strength: lead };
+  if (WALKS.includes(next.state)) return { kind: 'walk', dir: next.dir, strength: lead };
+  return null;
+}
+
+/** A thought bubble over the animal with what it is about to do, fading in as the moment comes. */
+function drawIntent(P: Painter, b: Body, intent: Intent, f: number): void {
+  const r = Math.max(10, 12 * f);
+  const x = b.position.x + intent.dir * Math.min(14 * f, (b.bounds.max.x - b.bounds.min.x) * 0.2);
+  const y = b.bounds.min.y - r - 8 * f;
+  const alpha = P.alpha;
+  P.alpha = alpha * clamp(intent.strength * 1.6, 0, 1);
+  P.circle(x - intent.dir * r * 0.55, y + r * 1.15, r * 0.22, BUBBLE_PAPER, INK, 1.6);
+  P.circle(x, y, r, BUBBLE_PAPER, INK, 2);
+  const u = r / 12;
+  const d = intent.dir;
+  if (intent.kind === 'walk') {
+    P.polyline([{ x: x - 6 * u * d, y }, { x: x + 6 * u * d, y }], 2.6 * u, INK);
+    P.polyline([{ x: x + 1.5 * u * d, y: y - 4.5 * u }, { x: x + 6.5 * u * d, y }, { x: x + 1.5 * u * d, y: y + 4.5 * u }], 2.6 * u, INK);
+  } else if (intent.kind === 'jump') {
+    const arc = Array.from({ length: 7 }, (_, i) => {
+      const a = Math.PI - (i / 6) * Math.PI;
+      return { x: x + Math.cos(a) * 6 * u * d, y: y + 4 * u - Math.sin(a) * 8 * u };
+    });
+    P.polyline(arc, 2.4 * u, INK);
+    P.polyline([{ x: x + 6 * u * d, y: y - 1 * u }, { x: x + 6 * u * d, y: y + 4.5 * u }, { x: x + 1.5 * u * d, y: y + 3 * u }], 2.4 * u, INK);
+  } else if (intent.kind === 'push') {
+    P.polyline([{ x, y: y - 6.5 * u }, { x, y: y + 1.5 * u }], 3.2 * u, BUBBLE_CORAL);
+    P.circle(x, y + 5.5 * u, 1.9 * u, BUBBLE_CORAL);
+  } else if (intent.kind === 'sneeze') {
+    for (const [dx, dy, rr] of [[-3.5, 1.5, 3.6], [1.5, -2.5, 4.2], [4.5, 2.5, 3.2]] as const) P.circle(x + dx * u, y + dy * u, rr * u, '#dbe9f0', INK, 1.4);
+  } else {
+    // Cross: the little popping-vein mark of a cartoon temper, in coral.
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const)
+      P.polyline([{ x: x + sx * 1.5 * u, y: y + sy * 6 * u }, { x: x + sx * 1.5 * u, y: y + sy * 1.5 * u }, { x: x + sx * 6 * u, y: y + sy * 1.5 * u }], 2.4 * u, BUBBLE_CORAL);
+  }
+  P.alpha = alpha;
+}
+
 /** Idle animation follows the same scale and centre of mass as the collision shape. */
 export function drawAnimal(P: Painter, b: Body): void {
   const m = meta(b);
@@ -626,6 +710,23 @@ export function drawAnimal(P: Painter, b: Body): void {
         '#e8a94b'
       );
   }
+  // A crouch before a jump and a lean the way it is about to walk, so the move shows coming.
+  // Standing about, it shifts its weight now and then.
+  const intent = still || dancing ? null : intentOf(b);
+  const crouch =
+    intent?.kind === 'jump'
+      ? intent.strength
+      : (activity === 'hop' && progress < 0.12) || (activity === 'pounce' && progress < 0.2)
+        ? 1
+        : 0;
+  const idle = !still && !dancing && !running && !flying && !asleep && (activity === 'look' || activity === 'sniff' || activity === 'groom' || activity === 'peck');
+  const lean = (intent?.kind === 'walk' ? intent.dir * 0.05 * intent.strength : 0) + (idle ? Math.sin(t * 0.9 + b.id) * 0.025 : 0);
+  if (crouch || lean) {
+    P.translate(0, foot);
+    P.rotate(lean);
+    P.scale(1 + crouch * 0.07, 1 - crouch * 0.13);
+    P.translate(0, -foot);
+  }
   const squash = dancing
     ? (1 - Math.abs(Math.sin(beat))) * 0.12
     : (m.lively?.squash ?? 0);
@@ -675,7 +776,7 @@ export function drawAnimal(P: Painter, b: Body): void {
   const gait = moving ? step * 3 : 0;
   // Gentle breathing rather than layered torso pieces; feet remain on the baseline.
   P.translate(0, foot);
-  P.scale(1, 1 + breath * 0.002);
+  P.scale(1 - breath * 0.003, 1 + breath * 0.009);
   P.translate(0, -foot);
   const hidden = activity === 'hide' ? (brain ? clamp(((m.animalTime ?? 0) - brain.started) / 12, 0, 1) : 1) :
     activity === 'emerge' ? 1 - progress : 0;
@@ -1245,6 +1346,7 @@ export function drawAnimal(P: Painter, b: Body): void {
     }
     P.restore();
   }
+  if (intent) drawIntent(P, b, intent, m.packScale ?? 1);
   if (asleep && activity !== 'clamp' && m.animalTime !== undefined) {
     // A sleeper breathes out a z or two.
     const size = clamp(15 * s, 9, 20);

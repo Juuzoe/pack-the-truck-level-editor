@@ -41,6 +41,11 @@ export type Brain = {
   fear?: number;
   /** Last gait phase, to find the moment a heavy foot comes down. */
   gait?: number;
+  /**
+   * What it will do when this state ends and which way, worked out each step the same way the
+   * change itself is, so the picture can show it coming. Drawing only.
+   */
+  next?: { state: string; dir: number };
   /** The piece a grumpy sloth is about to throw. */
   victim?: Body | null;
   /** When a woken sloth calms down and goes back to sleep. */
