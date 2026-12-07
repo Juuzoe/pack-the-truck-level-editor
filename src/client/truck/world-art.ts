@@ -2,7 +2,7 @@ import type { Painter } from './painter';
 import { meta, partsOf, type Body, type Vec } from './core';
 import type { Bed } from './fixtures';
 import { INK } from './ink-art';
-import type { TruckPaint } from './garage';
+import type { TruckPaint, WheelLook } from './garage';
 import { drawBackdrop } from './backdrop';
 import { drawFence, drawField, drawGround, drawRoadside, drawTreeLine, type Scenery } from './scenery';
 import type { Scene } from './scenes';
@@ -63,6 +63,26 @@ function driverOutfit(P: Painter, outfit: string): void {
   } else if (outfit === 'crown') {
     poly(P, [[41, -51], [41, -59], [44, -55], [47.5, -61], [51, -55], [54, -59], [54, -51]], '#ffcb47', INK, 1.2);
     P.circle(47.5, -53.5, 1.1, '#ee8c7a');
+  } else if (outfit === 'beanie') {
+    // A knitted hat pulled down over the hair, with a turned-up band and a bobble.
+    poly(P, [[39.5, -45], [39, -49.5], [42.5, -54], [48, -56], [54, -54.5], [57.5, -50.5], [57.5, -47]], '#5b8fd1', INK, 1.2);
+    poly(P, [[38.8, -48.5], [58.2, -50], [58, -46], [39.4, -44.5]], '#3f6fae', INK, 1);
+    P.circle(48.5, -57.5, 2.3, '#ffffff', INK, 0.8);
+  } else if (outfit === 'headphones') {
+    // A band over the top of the head and a cup over the ear.
+    P.polyline(
+      [
+        { x: 42.5, y: -41 },
+        { x: 41.5, y: -48 },
+        { x: 45, y: -53.5 },
+        { x: 51, y: -55 },
+        { x: 55.5, y: -52.5 },
+      ],
+      2.4,
+      INK
+    );
+    P.ellipse(43.5, -39.5, 3.2, 4.4, '#d6453d', INK, 1.1);
+    P.ellipse(43, -40.5, 1, 1.8, '#f08a80');
   }
   // The eye, with its brow; sunglasses over it for the Sunglasses outfit.
   P.line(52, -41, 57, -40, INK, 1.4);
@@ -82,9 +102,28 @@ export function illustratedTruck(
   braking: boolean,
   paint: TruckPaint,
   /** The driver's outfit from the garage (shared/garage.ts). */
-  outfit = 'none'
+  outfit: string,
+  /** The wheels from the garage. */
+  rims: WheelLook,
+  /** The extra from the garage: 'plain' for none, or 'pennant', 'beacon' or 'dice'. */
+  extra: string,
+  /** Whether the truck has left the road over a crest: its shadow then stays off. */
+  airborne = false
 ): void {
   const { right, oy, ox, cw, f } = bed;
+  // A soft shadow on the road under the wheels, so the truck stands on it. In the air there is
+  // no telling where the road is under it, so there is none.
+  const first = ox + Math.min(...wheels.wheelX),
+    last = ox + Math.max(...wheels.wheelX);
+  if (!airborne) {
+    P.ellipse(
+      (first + last) / 2,
+      oy + wheels.wheelY + wheels.radius - f,
+      (last - first) / 2 + wheels.radius * 1.15,
+      5 * f,
+      'rgba(23,19,43,0.16)'
+    );
+  }
   P.save();
   P.translate(right, oy);
   P.scale(f);
@@ -95,6 +134,17 @@ export function illustratedTruck(
     P.circle(x, 30, 0.8, INK);
   }
   box(P, -cw / f - 18, 19, 7, 12, paint.tail, 1, 1.8);
+  // The tail light on the back board, brighter while the truck brakes.
+  if (braking) P.circle(-cw / f - 14.5, 23.5, 6, 'rgba(255,107,74,0.35)');
+  P.circle(-cw / f - 14.5, 23.5, 2.3, braking ? '#ff6b4a' : '#c8453b', INK, 0.9);
+  // A fuel tank under the cab, between the middle wheels and the front ones, where there is room:
+  // it starts clear of the middle wheels' mudguard.
+  const tankFrom = Math.max(3, ((wheels.wheelX[1] ?? 0) + ox - right + wheels.radius) / f + 10);
+  if (34 - tankFrom >= 18) {
+    box(P, tankFrom, 25, 34 - tankFrom, 13, '#c3cbc6', 5, 1.8);
+    P.line(tankFrom + 3, 28, 31, 28, '#eef2ef', 1.4);
+    for (const x of [tankFrom + 6, 28]) P.line(x, 25, x, 38, '#7d8781', 1.6);
+  }
   poly(
     P,
     [
@@ -126,6 +176,14 @@ export function illustratedTruck(
   );
   // A highlight down the cab's back pillar, inside the lit panel.
   P.line(21.8, -57, 21.8, -26, paint.shine, 1.6);
+  // A shine along the roof and a darker skirt along the bottom give the cab some depth.
+  P.line(25, -60.3, 64, -63.2, paint.shine, 1.4);
+  P.rect(14.5, 17.5, 93.5, 5, paint.dark);
+  // A paint with a stripe has it along the lower body.
+  if (paint.stripe) {
+    P.rect(14.5, 1, 93.5, 5, paint.stripe);
+    P.rect(14.5, 8.5, 93.5, 1.8, paint.stripe);
+  }
   box(P, 27, -59, 57, 38, '#b9d9ce', 5, 2.7);
   // Seat and lower torso anchor the driver behind the door, below the sill.
   poly(
@@ -222,7 +280,34 @@ export function illustratedTruck(
   P.line(101, 22, 113, 22, '#d9dcc3', 1);
   box(P, 86, -51, 10, 14, '#788e85', 2, 1.5);
   P.line(88, -49, 90, -42, '#cfe3d3', 1.3);
+  cabExtra(P, extra, travel / f);
   P.restore();
+  // Mudguards over the wheels under the bed, and a mud flap behind the last one; the front
+  // wheel sits in an arch cut into the cab.
+  wheels.wheelX.forEach((dx, i) => {
+    const x = ox + dx,
+      y = oy + wheels.wheelY,
+      r = wheels.radius;
+    const cab = i === wheels.wheelX.length - 1;
+    const inner = r + (cab ? 1.5 : 2.5) * f,
+      outer = r + (cab ? 5 : 7) * f;
+    const from = cab ? Math.PI : Math.PI * 1.08,
+      to = cab ? Math.PI * 2 : Math.PI * 1.92;
+    const band: Vec[] = [];
+    for (let k = 0; k <= 16; k++) {
+      const t = from + ((to - from) * k) / 16;
+      band.push({ x: x + Math.cos(t) * outer, y: y + Math.sin(t) * outer });
+    }
+    for (let k = 16; k >= 0; k--) {
+      const t = from + ((to - from) * k) / 16;
+      band.push({ x: x + Math.cos(t) * inner, y: y + Math.sin(t) * inner });
+    }
+    P.poly(band, cab ? paint.dark : '#4b514e', INK, 1.6 * f);
+    if (i === 0) {
+      P.rect(x - r - 8 * f, y - 8 * f, 4 * f, 26 * f, '#2b2a30', 1.5 * f);
+      P.line(x - r - 7 * f, y - 6 * f, x - r - 7 * f, y + 14 * f, '#4d4b55', f);
+    }
+  });
   for (const dx of wheels.wheelX) {
     const x = ox + dx,
       y = oy + wheels.wheelY,
@@ -230,6 +315,7 @@ export function illustratedTruck(
       a = travel / r;
     P.circle(x, y, r, '#484a43', INK, 2.8 * f);
     P.circle(x, y, r - 5 * f, null, '#6c7165', 1.8 * f);
+    if (rims.wall) P.circle(x, y, r - 9 * f, null, rims.wall, 4 * f);
     for (let j = 0; j < 10; j++) {
       const t = a + (j * Math.PI) / 5;
       P.line(
@@ -241,13 +327,63 @@ export function illustratedTruck(
         1.5 * f
       );
     }
-    P.circle(x, y, 14 * f, '#b3b5a0', INK, 2 * f);
-    P.circle(x, y, 10 * f, '#d9d5b6', '#818d7d', f);
-    for (let j = 0; j < 4; j++) {
-      const t = a + (j * Math.PI) / 2;
-      P.circle(x + Math.cos(t) * 6 * f, y + Math.sin(t) * 6 * f, 1.2 * f, INK);
+    P.circle(x, y, 14 * f, rims.rim, INK, 2 * f);
+    if (rims.spokes) {
+      // Sport rims: five spokes on a dark wheel.
+      P.circle(x, y, 11.5 * f, rims.face, rims.edge, f);
+      for (let j = 0; j < 5; j++) {
+        const t = a + (j * Math.PI * 2) / 5;
+        P.line(x, y, x + Math.cos(t) * 11 * f, y + Math.sin(t) * 11 * f, rims.spokes, 3 * f);
+      }
+    } else {
+      P.circle(x, y, 10 * f, rims.face, rims.edge, f);
+      for (let j = 0; j < 4; j++) {
+        const t = a + (j * Math.PI) / 2;
+        P.circle(x + Math.cos(t) * 6 * f, y + Math.sin(t) * 6 * f, 1.2 * f, INK);
+      }
     }
-    P.circle(x, y, 3.5 * f, '#7b897b', INK, f);
+    // A shiny rim catches the light at its top left, whichever way the wheel has turned.
+    if (rims.shine) P.line(x - 9.5 * f, y - 6 * f, x - 5 * f, y - 10.5 * f, rims.shine, 1.8 * f);
+    P.circle(x, y, 3.5 * f, rims.hub, INK, f);
+  }
+}
+
+/**
+ * The extra from the garage, in the cab's own units: a pennant on an aerial on the cab's roof,
+ * a roof light that flashes once a second while the truck is on the road, or fuzzy dice hanging
+ * in the window. `travel` is how far the truck has gone, in the same units.
+ */
+function cabExtra(P: Painter, extra: string, travel: number): void {
+  if (extra === 'pennant') {
+    // The pennant flutters as the truck goes. The aerial stands far enough forward that the
+    // bed's front wall, drawn over the truck, leaves the flag clear.
+    const wave = Math.sin(travel * 0.09) * 1.8;
+    P.line(28, -65.5, 28, -98, INK, 1.4);
+    poly(P, [[28, -98], [12, -93.5 + wave], [28, -88]], '#ffcb47', INK, 1.2);
+    poly(P, [[28, -95.5], [20, -93.3 + wave / 2], [28, -91]], '#ff7b5c', null);
+    P.circle(28, -99, 1.4, INK);
+  } else if (extra === 'beacon') {
+    // By the clock, once a second: never faster than three flashes a second (AGENTS.md), and
+    // still flashing while the truck waits at a red light.
+    const lit = travel > 0 && Math.floor(performance.now() / 500) % 2 === 0;
+    if (lit) P.circle(43, -71.5, 9, 'rgba(255,179,71,0.35)');
+    P.circle(43, -71.5, 4.8, lit ? '#ffc061' : '#f08a2c', INK, 1.2);
+    P.circle(41.5, -73.2, 1.3, '#fff3c4');
+    box(P, 36.5, -70.5, 13, 3.5, '#6b7078', 1, 1.2);
+  } else if (extra === 'dice') {
+    // Two fuzzy dice on a string from the top of the window, swinging with the road.
+    P.save();
+    P.translate(67, -57.5);
+    P.rotate(Math.sin(travel * 0.05) * 0.18);
+    P.line(0, 0, 0, 7, INK, 0.8);
+    P.line(0, 7, -2.5, 8.5, INK, 0.8);
+    P.line(0, 7, 2.6, 10, INK, 0.8);
+    box(P, -6, 8, 5, 5, '#f4f1e8', 1.2, 1);
+    box(P, 0.6, 10, 5, 5, '#d6453d', 1.2, 1);
+    P.circle(-4.6, 9.4, 0.55, INK);
+    P.circle(-2.4, 11.6, 0.55, INK);
+    P.circle(3.1, 12.5, 0.6, '#ffffff');
+    P.restore();
   }
 }
 

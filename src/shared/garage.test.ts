@@ -9,15 +9,26 @@ const reward = (id: string) => {
   return found;
 };
 
-void test('a new player has the first paint and no outfit, and nothing else', () => {
-  assert.deepEqual([...earned(EMPTY_STATS)].sort(), ['classic', 'none']);
+/** What a player starts with: the first paint, the plain hubcaps, no extra and the usual cap. */
+const STARTERS = ['classic', 'hubcaps', 'none', 'plain'];
+
+void test('a new player has the first of each kind, and nothing else', () => {
+  assert.deepEqual([...earned(EMPTY_STATS)].sort(), STARTERS);
+});
+
+void test('the garage has something to earn of every kind', () => {
+  for (const kind of ['paint', 'wheels', 'extra', 'outfit']) {
+    const all = REWARDS.filter((r) => r.kind === kind);
+    assert.ok(all.length >= 4, kind);
+    assert.equal(all.filter((r) => isEarned(r, EMPTY_STATS)).length, 1, kind);
+  }
 });
 
 void test('every reward has its own id, a name, and a rule that is a sentence', () => {
   assert.equal(new Set(REWARDS.map((r) => r.id)).size, REWARDS.length);
   for (const r of REWARDS) {
     assert.ok(r.name.length > 0);
-    if (r.id === 'classic' || r.id === 'none') continue;
+    if (STARTERS.includes(r.id)) continue;
     assert.match(r.rule, /^[A-Z].*\.$/, r.id);
     assert.equal(isEarned(r, EMPTY_STATS), false, r.id);
   }
