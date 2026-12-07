@@ -94,9 +94,10 @@ banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless
 The sun smiles, with happy eyes and rosy cheeks drawn in a warm brown (#b8742a), not ink, as it is far away; the home screen's sun has the same face. Trees lean a degree or so in the wind, chimneys smoke, and the windmill and the wind pump turn. Each world has its own life: sheep on the green hills with a balloon over them, sailing boats and a lighthouse that glows and fades by the sea, bats and fireflies at dusk, vultures and a tumbleweed in the canyon, an eagle over the mountains, a caravan of camels past the pyramids. In the field butterflies, a crab or a beetle keep to their spots, and wings beat under three times a second. Reduced motion stills all of it.
 
 ## Home screen commitments
-1. FOCAL POINT: the truck, drawn large on the road, loaded far past its load limit.
-2. TENSION: a carton tumbling off the open back, crossing out of the picture towards the text.
-3. SIGNATURE ASSET: ink outline with a solid offset shadow, on the logo's letters, the docket and the buttons. The logo is the game's own lettering, drawn with a round pen by `tools/build-logo.mjs`, with a carton tipping off the end of Pack.
-4. THE DECISION COMPETITORS WOULD NOT MAKE: the home screen is the game's own world, not a dark page with a screenshot.
-5. NAMED EXCEPTION: the docket for today's load is the only element set at an angle (-2deg), slapped on like a sticker.
-6. THE DOCKET: one big sun Play button, which carries on with the first delivery the player has not finished (Sam's tips on the first one for someone new); under it today's daily level, a paper button with a tear-off calendar sheet, the job's name and the streak as a flame sticker (a tick once today's is done); and two paper buttons, Tutorial with Sam's face and More levels. No other words on the screen but the logo.
+1. The title is cargo in a centered vector truck logo on the road. Its three wheels turn; the load moves subtly on its springs.
+2. The background uses the gameplay renderer and its existing art sheets. Start at dusk, then mountains, then meadow. Hold each for twelve seconds and crossfade for 1.2 seconds. Keep only the current and upcoming sheets in memory.
+3. Scenery and the road scroll while the menu stays fixed to the screen. The meadow fence runs continuously behind the truck. Other worlds keep their own scenery.
+4. Three centered buttons: Daily Level (sun), More Levels (paper), Tutorial (paper). No separate Play/continue button, subtitles, surrounding docket or tilted panel.
+5. Clean rounded type, warm brown outlines, inset highlights and honey bevels match the logo. Buttons stay level and do not pulse.
+6. Reduced motion stops wheel/load animation, scenery movement and automatic background rotation. Hidden tabs do not advance the scenery clock.
+7. Preserve static web links and Reddit expanded-mode navigation. Check desktop, narrow layouts and 375×320 / 700×320 feed cards.

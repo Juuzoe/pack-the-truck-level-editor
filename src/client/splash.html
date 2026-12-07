@@ -16,176 +16,53 @@
   </head>
   <body>
     <main class="home">
-      <div class="sun" aria-hidden="true"></div>
-      <div class="clouds" aria-hidden="true"></div>
-      <svg class="hills" viewBox="0 0 1600 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="far-hills" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#a6dcea" />
-            <stop offset="1" stop-color="#f4fbfd" />
-          </linearGradient>
-        </defs>
-        <path fill="url(#far-hills)" d="M0,220V150Q200,-30 400,150Q600,-40 800,150Q1000,-30 1200,150Q1400,-40 1600,150V220Z" />
-        <path fill="#83cf65" d="M0,220V132C180,132 300,196 520,176C760,154 900,92 1120,100C1320,108 1420,172 1600,150V220Z" />
-        <path fill="#4f9f2f" d="M0,220V146C180,146 300,210 520,190C760,168 900,106 1120,114C1320,122 1420,186 1600,164V220Z" />
-      </svg>
-
-      <div class="roadside" aria-hidden="true"></div>
-
-      <div class="copy">
-        <h1 class="logo"><img src="./art/logo.svg" width="455" height="201" alt="Pack the Truck" /></h1>
-
-        <nav class="docket" aria-label="Choose what to play">
-          <a id="play" class="start" href="game.html">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
-            <span class="start-words">
-              <b>Play</b>
-              <small id="play-next">Next: Rabbit relocation</small>
-            </span>
-          </a>
-          <div class="docket-actions">
-            <a id="start" class="daily" href="game.html">
-              <span class="date" aria-hidden="true"><span id="today-month">Nov</span><b id="today-day">24</b></span>
-              <span class="daily-words">
-                <small>Daily level</small>
-                <b id="today-job">Rabbit relocation</b>
-              </span>
-              <span id="today-streak" class="streak" hidden>
-                <svg class="flame" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-7 1 2 2 3 3 3-1-3-1-5 0-7z" />
-                </svg>
-                <svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                <b id="today-streak-count" aria-hidden="true"></b>
-                <span id="today-streak-words" class="visually-hidden"></span>
-              </span>
-            </a>
-            <div class="docket-more">
-              <a id="tutorial" class="more" href="game.html?tutorial">
-                <svg class="sam" viewBox="0 0 48 48" aria-hidden="true">
-                  <circle cx="24" cy="24" r="21.5" fill="#bfe7f3" />
-                  <path d="M10 41c2-7 8-10 14-10s12 3 14 10a21 21 0 0 1-28 0z" fill="#c97956" />
-                  <circle cx="24" cy="25" r="10.5" fill="#e3b58a" />
-                  <path d="M13 22c0-7 5-11 11-11s11 4 11 11z" fill="#6b7d5a" />
-                  <path d="M22 21.5h15.5a2 2 0 0 1 0 3.5H22z" fill="#6b7d5a" />
-                  <circle cx="20" cy="27" r="1.6" fill="#17132b" stroke="none" />
-                  <circle cx="28" cy="27" r="1.6" fill="#17132b" stroke="none" />
-                  <path d="M20.5 31.5q3.5 3 7 0" fill="none" />
-                </svg>
-                <span>Tutorial</span>
-              </a>
-              <a id="levels" class="more" href="game.html">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
-                  <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
-                </svg>
-                <span>More levels</span>
-              </a>
-            </div>
-          </div>
-        </nav>
-      </div>
-
-      <svg
-        class="truck"
-        viewBox="0 0 640 330"
-        role="img"
-        aria-label="Sam driving a moving truck stacked far too high with boxes, a suitcase, a potted plant and a rabbit, while a box tumbles off the open back"
-      >
-        <defs>
-          <clipPath id="cab-glass"><path d="M452 168h62q10 0 16 10l22 36h-100z" /></clipPath>
-        </defs>
-        <g stroke="#17132b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-          <!-- the box that didn't make it: tilted here, rocked by the animation inside -->
-          <g transform="rotate(-26 24 196)">
-            <g class="tumbling">
-              <rect x="0" y="176" width="48" height="42" rx="3" fill="#c9a77b" />
-              <rect x="19" y="176" width="10" height="42" fill="#e6d3a8" stroke-width="2" />
-            </g>
-          </g>
-          <path d="M62 160q-12 5-17 18M72 176q-9 4-12 13" fill="none" />
-
-          <!-- chassis and wheels; the hubs turn as it drives -->
-          <rect x="40" y="262" width="530" height="26" rx="8" fill="#3d3757" />
-          <g class="wheel">
-            <circle cx="122" cy="300" r="30" fill="#2a2438" />
-            <circle cx="122" cy="300" r="21" fill="none" stroke="#4d4566" stroke-width="3" />
-            <circle cx="122" cy="300" r="12" fill="#e6e0d0" stroke-width="2.5" />
-            <path d="M122 293v2M129 300h-2M122 307v-2M115 300h2" stroke-width="3" />
-          </g>
-          <g class="wheel">
-            <circle cx="292" cy="300" r="30" fill="#2a2438" />
-            <circle cx="292" cy="300" r="21" fill="none" stroke="#4d4566" stroke-width="3" />
-            <circle cx="292" cy="300" r="12" fill="#e6e0d0" stroke-width="2.5" />
-            <path d="M292 293v2M299 300h-2M292 307v-2M285 300h2" stroke-width="3" />
-          </g>
-          <g class="wheel">
-            <circle cx="486" cy="300" r="30" fill="#2a2438" />
-            <circle cx="486" cy="300" r="21" fill="none" stroke="#4d4566" stroke-width="3" />
-            <circle cx="486" cy="300" r="12" fill="#e6e0d0" stroke-width="2.5" />
-            <path d="M486 293v2M493 300h-2M486 307v-2M479 300h2" stroke-width="3" />
-          </g>
-
-          <!-- the open bed and its headboard -->
-          <rect x="48" y="244" width="374" height="20" rx="4" fill="#5aa6a0" />
-          <rect x="408" y="92" width="16" height="156" rx="3" fill="#5aa6a0" />
-
-          <!-- cab, with Sam at the wheel -->
-          <path d="M436 262V172q0-22 22-22h62q20 0 31 18l27 46q6 10 6 22v26z" fill="#ff7b5c" />
-          <path d="M452 168h62q10 0 16 10l22 36h-100z" fill="#bfe7f3" stroke-width="2.5" />
-          <g clip-path="url(#cab-glass)" stroke-width="2.2">
-            <path d="M468 218q3-15 22-17q17 2 20 17z" fill="#c97956" />
-            <circle cx="490" cy="192" r="11" fill="#e3b58a" />
-            <path d="M478 190q0-14 12-14q12 0 12 12z" fill="#6b7d5a" />
-            <path d="M497 186.5h12a1.8 1.8 0 0 1 0 3.5h-12z" fill="#6b7d5a" stroke-width="2" />
-            <circle cx="496" cy="194" r="1.6" fill="#17132b" stroke="none" />
-            <path d="M500.5 195.5l3.5 2.5-3.5 1.5" fill="none" stroke-width="1.8" />
-          </g>
-          <path d="M452 168h62q10 0 16 10l22 36h-100z" fill="none" stroke-width="2.5" />
-          <path d="M464 176l-7 26" stroke="#ffffff" stroke-width="4" />
-          <path d="M500 220v36M486 230h10" fill="none" stroke-width="2.5" />
-          <rect x="574" y="234" width="12" height="18" rx="3" fill="#ffd45c" stroke-width="2.5" />
-          <rect x="562" y="258" width="30" height="12" rx="4" fill="#e6e0d0" stroke-width="2.5" />
-
-          <!-- bench at the back, with Pip the rabbit eyeing the drop -->
-          <rect x="58" y="200" width="104" height="12" rx="3" fill="#b57a45" stroke-width="2.5" />
-          <rect x="66" y="212" width="10" height="32" fill="#b57a45" stroke-width="2.5" />
-          <rect x="144" y="212" width="10" height="32" fill="#b57a45" stroke-width="2.5" />
-          <g fill="#e2dcf2" stroke-width="2.5">
-            <ellipse cx="104" cy="182" rx="22" ry="18" />
-            <circle cx="84" cy="188" r="6" fill="#ffffff" />
-            <ellipse cx="86" cy="134" rx="5.5" ry="15" transform="rotate(-14 86 134)" />
-            <ellipse cx="99" cy="132" rx="5.5" ry="15" transform="rotate(-4 99 132)" />
-            <circle cx="92" cy="160" r="14" />
-          </g>
-          <circle cx="85" cy="158" r="2.2" fill="#17132b" stroke="none" />
-          <circle cx="79" cy="164" r="2" fill="#f4a3b5" stroke="none" />
-
-          <!-- carton with an open basket on it -->
-          <rect x="170" y="192" width="60" height="52" fill="#c9a77b" stroke-width="2.5" />
-          <rect x="195" y="192" width="10" height="52" fill="#e6d3a8" stroke-width="2" />
-          <path d="M170 152l6 40h48l6-40z" fill="#9cc7c1" stroke-width="2.5" />
-          <path d="M176 166h48M178 180h44" fill="none" stroke-width="2" />
-
-          <!-- suitcase with the potted plant -->
-          <rect x="238" y="200" width="88" height="44" rx="8" fill="#ff7b5c" stroke-width="2.5" />
-          <path d="M268 200v-9h28v9M262 210v26M302 210v26" fill="none" stroke-width="2.5" />
-          <path d="M274 191l-4-26h34l-4 26z" fill="#d07a4a" stroke-width="2.5" />
-          <g fill="#6fbf64" stroke-width="2.5">
-            <circle cx="276" cy="152" r="14" /><circle cx="300" cy="146" r="16" /><circle cx="288" cy="128" r="13" />
-          </g>
-
-          <!-- the tower against the headboard, well above the load limit -->
-          <rect x="332" y="168" width="72" height="76" fill="#c9a77b" stroke-width="2.5" />
-          <rect x="363" y="168" width="10" height="76" fill="#e6d3a8" stroke-width="2" />
-          <rect x="338" y="112" width="60" height="56" fill="#c9a77b" stroke-width="2.5" />
-          <rect x="363" y="112" width="10" height="56" fill="#e6d3a8" stroke-width="2" />
-          <rect x="344" y="70" width="48" height="42" rx="3" fill="#ffcb47" stroke-width="2.5" />
-          <path d="M368 78l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#ffffff" stroke-width="2" />
-        </g>
-      </svg>
-
-      <div class="road" aria-hidden="true"></div>
-      <div class="field" aria-hidden="true"></div>
+      <div id="home-world" class="home-world" aria-hidden="true"></div>
+      <h1 class="logo"><svg viewBox="0 0 900 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="home-logo-title">
+<title id="home-logo-title">Pack the Truck</title>
+<g stroke="#433027" stroke-linejoin="round" stroke-linecap="round">
+<g class="load">
+<g transform="translate(55 124) rotate(-8 42 42)" stroke-width="3.5"><rect width="83" height="83" rx="3" fill="#d9a868"/><path d="M3 4h77v8H3" fill="#efc68b" stroke="none"/><path d="M34 1h16v33l-4-3-4 3-4-3-4 3z" fill="#fff4df" stroke-width="2"/></g>
+<g transform="translate(598 158) rotate(4)" stroke-width="3.5"><rect width="139" height="27" rx="12" fill="#ef7a5f"/><path d="M30 1h12v25H30zM80 1h12v25H80z" fill="#9fc27a" stroke-width="2"/><circle cx="126" cy="13.5" r="13" fill="#fff4df"/><path d="M127 23c-15 0-15-20-1-20 12 0 12 15 1 15-7 0-7-8-1-8" fill="none" stroke-width="2.5"/></g>
+<g transform="translate(180 35) rotate(-4) scale(2.4)" fill="none" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 3)" stroke="#433027" stroke-width="32"><path transform="translate(0 0)" d="M0,62V0H14A15,15 0 0 1 14,30H0"/><path transform="translate(53 0)" d="M2,43a18,18 0 1 0 36,0a18,18 0 1 0 -36,0M38,25V62"/><path transform="translate(115 0)" d="M35.3,29.1A20,20 0 1 0 35.3,54.9"/><path transform="translate(174 0)" d="M0,0V62M30,24L5,45M13,38L31,62"/></g><g stroke="#433027" stroke-width="30"><path transform="translate(0 0)" d="M0,62V0H14A15,15 0 0 1 14,30H0"/><path transform="translate(53 0)" d="M2,43a18,18 0 1 0 36,0a18,18 0 1 0 -36,0M38,25V62"/><path transform="translate(115 0)" d="M35.3,29.1A20,20 0 1 0 35.3,54.9"/><path transform="translate(174 0)" d="M0,0V62M30,24L5,45M13,38L31,62"/></g><g stroke="#fff4df" stroke-width="24"><path transform="translate(0 0)" d="M0,62V0H14A15,15 0 0 1 14,30H0"/><path transform="translate(53 0)" d="M2,43a18,18 0 1 0 36,0a18,18 0 1 0 -36,0M38,25V62"/><path transform="translate(115 0)" d="M35.3,29.1A20,20 0 1 0 35.3,54.9"/><path transform="translate(174 0)" d="M0,0V62M30,24L5,45M13,38L31,62"/></g></g>
+<g transform="translate(58 222) rotate(-2) scale(1.3)" fill="none" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 3)" stroke="#433027" stroke-width="27"><path transform="translate(0 0)" d="M10,4V50Q10,62 22,62H24M0,24H24"/><path transform="translate(48 0)" d="M0,0V62M0,41Q0,23 18,23Q36,23 36,41V62"/><path transform="translate(108 0)" d="M3,43H38A18,18 0 1 0 31.6,56.4"/></g><g stroke="#433027" stroke-width="25"><path transform="translate(0 0)" d="M10,4V50Q10,62 22,62H24M0,24H24"/><path transform="translate(48 0)" d="M0,0V62M0,41Q0,23 18,23Q36,23 36,41V62"/><path transform="translate(108 0)" d="M3,43H38A18,18 0 1 0 31.6,56.4"/></g><g stroke="#ef7a5f" stroke-width="16"><path transform="translate(0 0)" d="M10,4V50Q10,62 22,62H24M0,24H24"/><path transform="translate(48 0)" d="M0,0V62M0,41Q0,23 18,23Q36,23 36,41V62"/><path transform="translate(108 0)" d="M3,43H38A18,18 0 1 0 31.6,56.4"/></g></g>
+<g transform="translate(312 211) rotate(-2) scale(1.34)" fill="none" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 3)" stroke="#433027" stroke-width="32"><path transform="translate(0 0)" d="M0,4H46M23,4V62"/><path transform="translate(70 0)" d="M0,24V62M0,44Q1,24 24,24"/><path transform="translate(118 0)" d="M0,24V44Q0,62 18,62Q36,62 36,44M36,24V62"/><path transform="translate(178 0)" d="M35.3,29.1A20,20 0 1 0 35.3,54.9"/><path transform="translate(237 0)" d="M0,0V62M30,24L5,45M13,38L31,62"/></g><g stroke="#433027" stroke-width="30"><path transform="translate(0 0)" d="M0,4H46M23,4V62"/><path transform="translate(70 0)" d="M0,24V62M0,44Q1,24 24,24"/><path transform="translate(118 0)" d="M0,24V44Q0,62 18,62Q36,62 36,44M36,24V62"/><path transform="translate(178 0)" d="M35.3,29.1A20,20 0 1 0 35.3,54.9"/><path transform="translate(237 0)" d="M0,0V62M30,24L5,45M13,38L31,62"/></g><g stroke="#ef7a5f" stroke-width="24"><path transform="translate(0 0)" d="M0,4H46M23,4V62"/><path transform="translate(70 0)" d="M0,24V62M0,44Q1,24 24,24"/><path transform="translate(118 0)" d="M0,24V44Q0,62 18,62Q36,62 36,44M36,24V62"/><path transform="translate(178 0)" d="M35.3,29.1A20,20 0 1 0 35.3,54.9"/><path transform="translate(237 0)" d="M0,0V62M30,24L5,45M13,38L31,62"/></g></g>
+</g>
+<g stroke-width="3.5">
+<rect x="28" y="338" width="821" height="30" rx="5" fill="#626d68"/>
+<path d="M30 342h815v5H30z" fill="#84918a" stroke="none"/>
+<rect x="24" y="324" width="692" height="29" rx="3" fill="#bb9468"/>
+<path d="M28 328h682v5H28z" fill="#e8c995" stroke="none"/>
+<rect x="48" y="322" width="9" height="31" rx="1" fill="#9c774f" stroke-width="2"/><circle cx="52.5" cy="346" r="1.5" fill="#433027" stroke="none"/><rect x="192" y="322" width="9" height="31" rx="1" fill="#9c774f" stroke-width="2"/><circle cx="196.5" cy="346" r="1.5" fill="#433027" stroke="none"/><rect x="336" y="322" width="9" height="31" rx="1" fill="#9c774f" stroke-width="2"/><circle cx="340.5" cy="346" r="1.5" fill="#433027" stroke="none"/><rect x="480" y="322" width="9" height="31" rx="1" fill="#9c774f" stroke-width="2"/><circle cx="484.5" cy="346" r="1.5" fill="#433027" stroke="none"/><rect x="624" y="322" width="9" height="31" rx="1" fill="#9c774f" stroke-width="2"/><circle cx="628.5" cy="346" r="1.5" fill="#433027" stroke="none"/><rect x="700" y="322" width="9" height="31" rx="1" fill="#9c774f" stroke-width="2"/><circle cx="704.5" cy="346" r="1.5" fill="#433027" stroke="none"/>
+<rect x="12" y="338" width="9" height="17" rx="2" fill="#c8453b"/>
+<rect x="717" y="210" width="10" height="124" rx="2" fill="#7d8a91"/>
+<path d="M727 225h17" fill="none" stroke="#7d8a91" stroke-width="8"/><path d="M727 247h17" fill="none" stroke="#7d8a91" stroke-width="8"/><path d="M727 269h17" fill="none" stroke="#7d8a91" stroke-width="8"/><path d="M727 291h17" fill="none" stroke="#7d8a91" stroke-width="8"/><path d="M727 313h17" fill="none" stroke="#7d8a91" stroke-width="8"/>
+<g transform="translate(727 314) scale(1.34)">
+<path d="M15-65 70-69 87-61 102-31 108-22 109 24H13Z" fill="#9aa76d"/>
+<path d="M18.5-61.7 69.4-65.4 84.4-58.4 99-29.3 104.5-21H18.5Z" fill="#b5bf86" stroke="none"/>
+<path d="M14.5 17.5h93v5h-93" fill="#7f8e55" stroke="none"/>
+<rect x="27" y="-59" width="57" height="38" rx="5" fill="#b9d9ce" stroke-width="2.7"/>
+<path d="m36-50 13-1-15 20m12-18 10-1" stroke="#f5f4d6" stroke-width="3" fill="none"/>
+<path d="M23-15v29h58l7-8v-19" fill="none" stroke="#6b7b47" stroke-width="1.2"/>
+<rect x="30" y="-9" width="19" height="4" rx="2" fill="#74624c" stroke-width="1.2"/>
+<path d="M95-13v9m4-9v9m4-9v9" stroke="#6b7b47" stroke-width="1.4"/>
+<rect x="101" y="-2" width="10" height="17" rx="2" fill="#efce80" stroke-width="1.8"/>
+<rect x="99" y="20" width="17" height="7" rx="2" fill="#9eaa98" stroke-width="1.8"/>
+<rect x="86" y="-51" width="10" height="14" rx="2" fill="#788e85" stroke-width="1.5"/>
+</g>
+<path d="M117 376a40 40 0 0 1 78 0" fill="none" stroke="#433027" stroke-width="11"/><path d="M117 376a40 40 0 0 1 78 0" fill="none" stroke="#7c8272" stroke-width="6"/><path d="M283 376a40 40 0 0 1 78 0" fill="none" stroke="#433027" stroke-width="11"/><path d="M283 376a40 40 0 0 1 78 0" fill="none" stroke="#7c8272" stroke-width="6"/>
+<g transform="translate(156 383)"><circle r="33" fill="#51483e" stroke="#433027" stroke-width="5"/><circle r="27" fill="none" stroke="#74695c" stroke-width="2"/><g class="wheel-turn"><circle r="17" fill="#e9ddc9" stroke="#433027" stroke-width="3"/><circle r="8" fill="#b7ada0" stroke="#433027" stroke-width="2"/><circle transform="rotate(0)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(90)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(180)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(270)" cx="11" cy="0" r="1.7" fill="#433027"/></g></g><g transform="translate(322 383)"><circle r="33" fill="#51483e" stroke="#433027" stroke-width="5"/><circle r="27" fill="none" stroke="#74695c" stroke-width="2"/><g class="wheel-turn"><circle r="17" fill="#e9ddc9" stroke="#433027" stroke-width="3"/><circle r="8" fill="#b7ada0" stroke="#433027" stroke-width="2"/><circle transform="rotate(0)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(90)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(180)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(270)" cx="11" cy="0" r="1.7" fill="#433027"/></g></g><g transform="translate(811 383)"><circle r="33" fill="#51483e" stroke="#433027" stroke-width="5"/><circle r="27" fill="none" stroke="#74695c" stroke-width="2"/><g class="wheel-turn"><circle r="17" fill="#e9ddc9" stroke="#433027" stroke-width="3"/><circle r="8" fill="#b7ada0" stroke="#433027" stroke-width="2"/><circle transform="rotate(0)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(90)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(180)" cx="11" cy="0" r="1.7" fill="#433027"/><circle transform="rotate(270)" cx="11" cy="0" r="1.7" fill="#433027"/></g></g>
+</g></g></svg></h1>
+      <nav class="home-menu" aria-label="Choose what to play">
+        <a id="start" class="home-button primary" href="game.html">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="35" rx="5" fill="#fff4df"/><path d="M5 19V14q0-5 5-5h28q5 0 5 5v5z" fill="#ef7a5f"/><path d="M15 5v9M33 5v9" fill="none"/><path d="m20 25 10 6-10 6z" fill="#433027"/></svg><span>Daily Level</span>
+        </a>
+        <a id="levels" class="home-button" href="game.html">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="m6 14 18-9 18 9-18 9z" fill="#fff4df"/><path d="m7 25 17 9 17-9M7 35l17 9 17-9" fill="none"/><path d="m7 20 17 9 17-9M7 30l17 9 17-9" fill="none" stroke="#c39054"/></svg><span>More Levels</span>
+        </a>
+        <a id="tutorial" class="home-button" href="game.html?tutorial">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="m3 17 21-10 21 10-21 10z" fill="#433027"/><path d="M11 23v12q13 10 26 0V23l-13 6z" fill="#433027"/><path d="M43 19v15" fill="none"/><circle cx="43" cy="37" r="3" fill="#ffcb47"/></svg><span>Tutorial</span>
+        </a>
+      </nav>
     </main>
     <script type="module" src="splash.ts"></script>
   </body>
