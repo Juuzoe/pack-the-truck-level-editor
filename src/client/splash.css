@@ -82,3 +82,18 @@ body { color: var(--ink); background: #241a17; font: 18px/1.35 var(--font); font
 .logo-suspension { display: block; position: relative; }
 .logo img { display: block; width: 100%; height: auto; }
 .logo .logo-wheels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Desktop: narrow the scene into a framed column so the sides aren't empty road. Feed cards and phones stay full-width. */
+@media (min-width: 701px) and (min-height: 441px) {
+  body { background: radial-gradient(ellipse 70% 90% at 50% 45%, #3b2c25 0%, #241a17 55%, #140f0d 100%); }
+  .home {
+    container-type: inline-size;
+    width: min(100%, 130dvh); margin-inline: auto;
+    border-inline: 4px solid var(--ink);
+    box-shadow: 0 0 0 3px rgb(255 244 223 / 0.14), 0 0 70px rgb(0 0 0 / 0.55);
+  }
+  .logo { width: min(760px, 70cqw); }
+}
+@media (min-width: 701px) and (min-height: 441px) and (max-height: 740px) {
+  .logo { width: min(640px, 68cqw); }
+}
