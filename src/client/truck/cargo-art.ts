@@ -1,5 +1,6 @@
 import { meta, type Body } from './core';
 import type { Painter } from './painter';
+import { drawOwnDetails } from './cargo-details';
 
 /** The line round the ordinary pieces: the brown of the special pieces and the animals. */
 const INK = '#433027';
@@ -226,6 +227,7 @@ export function drawIllustratedCargo(P: Painter, b: Body, tick: number): boolean
       bonus(P);
       break;
   }
+  drawOwnDetails(P, k);
   P.restore();
   return true;
 }
