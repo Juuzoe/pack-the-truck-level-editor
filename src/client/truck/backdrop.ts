@@ -194,7 +194,9 @@ function lighthouse(P: Painter, f: Frame, layers: readonly Layer[]): void {
 /** Sailing boats out on the water: small ones far out, larger ones nearer the wall, each sailing its own way. */
 function boats(P: Painter, f: Frame): void {
   const u = f.unit;
-  const span = f.view.x1 - f.view.x0 + 700 * u;
+  // On the sea, not on the camera: a camera that moves or zooms leaves the boats where they are.
+  const span = Math.max(2400 * u, f.view.x1 - f.view.x0 + 700 * u);
+  const from = f.view.x0 - 350 * u;
   // Each: its height above the wall's top, its size, its own speed in road units a second, and its sail.
   const fleet = [
     [156, 0.42, -1.1, '#f6f1e4'],
@@ -204,7 +206,7 @@ function boats(P: Painter, f: Frame): void {
   ] as const;
   for (const [j, [rise, size, speed, sail]] of fleet.entries()) {
     const own = (speed * u * f.clock) / 1000;
-    const x = f.view.x0 - 350 * u + wrap((mixed(f.seed, j + 40) % 1000) * 0.001 * span + own - f.travel * (0.03 + size * 0.02), span);
+    const x = from + wrap((mixed(f.seed, j + 40) % 1000) * 0.001 * 2400 * u + own - f.travel * (0.03 + size * 0.02) - from, span);
     const bob = f.clock ? Math.sin(f.clock / 1300 + j * 2) * 1.2 * size * u : 0;
     const y = f.line - rise * u + bob;
     const k = size * u;

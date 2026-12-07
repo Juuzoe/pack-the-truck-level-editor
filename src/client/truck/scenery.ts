@@ -174,8 +174,11 @@ function camel(P: Painter, step: number, colour: string): void {
  */
 function caravan(P: Painter, x0: number, x1: number, scenery: Scenery, travel: number, clock: number, seed: number): void {
   const u = scenery.scale * scenery.zoom;
-  const span = x1 - x0 + 2400 * scenery.scale;
-  const x = x0 - 300 * scenery.scale + (((seed * 331 + (clock / 1000) * 5 * scenery.scale - travel * DEPTH) % span) + span) % span;
+  // Its place is on the ground, so a camera that moves or zooms leaves it where it is.
+  const span = 4000 * scenery.scale;
+  const from = x0 - 300 * scenery.scale;
+  const at = seed * 331 + (clock / 1000) * 5 * scenery.scale - travel * DEPTH;
+  const x = from + ((((at - from) % span) + span) % span);
   const y = scenery.base - (FOOT + 2) * u;
   for (let j = 0; j < 4; j++) {
     const cx = x - j * 30 * u;
@@ -526,14 +529,18 @@ export function drawField(
   while (rows < 6 && under + depth(rows) < bottom - 16 * u) rows++;
   // Each row has something every 450 units, and the rows are out of step with each other.
   const gap = (450 / rows) * u;
-  // A whole number of rounds of the kinds, so two of a kind never meet where the row wraps.
-  const n = Math.ceil((Math.ceil((x1 - x0 + 160 * u) / gap) + 1) / kinds.length) * kinds.length;
+  // A whole number of rounds of the kinds, so two of a kind never meet where the row wraps. The
+  // round is far wider than any view and does not follow its width, and each thing's place is
+  // on the ground: a camera that moves or zooms leaves the field where it is.
+  const n = Math.ceil((Math.ceil(Math.max(6000 * u, x1 - x0 + 160 * u) / gap) + 1) / kinds.length) * kinds.length;
   const span = n * gap;
+  const from = x0 - 80 * u;
   const alpha = P.alpha;
   for (let i = 0; i < n; i++) {
     const row = (i * 7) % rows;
     const reach = 1 + row * 0.28;
-    const x = x0 - 80 * u + ((((i * gap + (i % 2) * 60 * u - shift * (1.2 + row * 0.12)) % span) + span) % span);
+    const at = i * gap + (i % 2) * 60 * u - shift * (1.2 + row * 0.12);
+    const x = from + ((((at - from) % span) + span) % span);
     const y = under + depth(row);
     const size = (0.82 + reach * 0.28) * u;
     const fade = Math.max(0, Math.min(1, (y - 26 * size - edge(x)) / (12 * u)));
@@ -548,15 +555,18 @@ export function drawField(
     P.restore();
   }
   P.alpha = alpha;
-  if (scene.life.includes('tumbleweed')) tumbleweed(P, x0, x1, under + depth(0) - 8 * u, shift, u, clock);
+  if (scene.life.includes('tumbleweed')) tumbleweed(P, x1, under + depth(0) - 8 * u, shift, u, clock);
 }
 
 /** A tumbleweed bowling along beside the road on the wind, coming in at one edge and leaving at the other. */
-function tumbleweed(P: Painter, x0: number, x1: number, y: number, shift: number, u: number, clock: number): void {
+function tumbleweed(P: Painter, x1: number, y: number, shift: number, u: number, clock: number): void {
   if (!clock) return;
-  const span = x1 - x0 + 900 * u;
+  // On the ground like the rest of the field, so the camera's moves leave it where it is.
+  const span = 3000 * u;
   const run = (clock / 1000) * 46 * u;
-  const x = x1 + 60 * u - ((((run + shift * 1.2) % span) + span) % span);
+  const to = x1 + 60 * u;
+  const at = -(run + shift * 1.2);
+  const x = to - ((((to - at) % span) + span) % span);
   const hop = Math.abs(Math.sin(run / (34 * u))) * 7 * u;
   P.save();
   P.translate(x, y - 8 * u - hop);
