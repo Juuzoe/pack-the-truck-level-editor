@@ -1,13 +1,13 @@
 import * as Phaser from 'phaser';
 import { dailyLevel, dayOf } from '../../shared/daily';
-import { jobAt, levelIndex, stepLevel } from '../../shared/levels';
+import { CUSTOM_LEVEL, jobAt, levelIndex, stepLevel } from '../../shared/levels';
 import { sceneFor } from '../../shared/scenes';
 import { bindMatter, type Vec } from './core';
 import { bedFor, createDelivery, moveLoad, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
 import * as hud from './hud';
 import { closeLeaderboard } from './leaderboard';
 import { openCustomEditor } from './custom-editor';
-import { currentCustom } from './custom-play';
+import { currentCustom, playTutorial } from './custom-play';
 import { openLevelsMenu } from './levels-menu';
 import { loadSceneArt, Painter } from './painter';
 import { SCENE_LIST } from './scenes';
@@ -20,8 +20,6 @@ export type View = { W: number; H: number; dpr: number };
 type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch; quiet?: boolean };
 
 const STEP_MS = 1000 / 60;
-/** The delivery the tutorial runs on: the first and simplest. */
-const TUTORIAL_LEVEL = 0;
 /** Keys that also work while focus is on the page rather than the truck. */
 const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G', 'Escape', 'p', 'P']);
 /**
@@ -112,12 +110,18 @@ export class TruckScene extends Phaser.Scene {
     const { W, H, dpr } = this.built;
     // The game opens on the delivery of the day, the one the home screen shows, unless the home
     // screen's New levels link asked for one.
-    // The home screen's Tutorial opens the first delivery, with Sam's tips from the start.
+    // The home screen's Tutorial opens the tutorial's own short truck, with Sam's tips from the start.
     // The home screen's Play opens the next delivery the player has not finished.
     const tutorial = data.level === undefined && takeTutorial();
-    if (tutorial) startTipsAgain();
-    const asked = data.level === undefined && !tutorial ? takeLevel() : null;
-    this.level = levelIndex(data.level ?? asked ?? (tutorial ? TUTORIAL_LEVEL : dailyLevel(dayOf(Date.now()))));
+    if (tutorial) {
+      startTipsAgain();
+      // The tutorial is a truck of its own, played in the player level's slot.
+      playTutorial();
+    }
+    // A level asked for is taken even when the tutorial opens, so it can't open a later game
+    // in place of today's truck.
+    const asked = data.level === undefined ? takeLevel() : null;
+    this.level = levelIndex(data.level ?? (tutorial ? CUSTOM_LEVEL : (asked ?? dailyLevel(dayOf(Date.now())))));
     this.acc = 0;
     closeLeaderboard();
 

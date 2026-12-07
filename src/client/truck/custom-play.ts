@@ -1,6 +1,6 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
 import { customLevel, customTitle, unnamed, type CustomSpec } from '../../shared/custom';
-import { setCustomJob } from '../../shared/levels';
+import { CUSTOM_LEVEL, jobAt, setCustomJob } from '../../shared/levels';
 import { deleteDraft, findDraft, saveDraft, syncDrafts } from './drafts';
 import { setCustomRoute } from './road';
 
@@ -23,6 +23,30 @@ export type CustomPlay = {
 
 let playing: CustomPlay | null = null;
 
+/**
+ * The tutorial's truck: three different everyday pieces, one of them long enough to want
+ * turning, on a short road with one gentle hill, with no pedals. Its bed has only the green
+ * mat by the open back, with no wheel arch or shelf in the way.
+ */
+const TUTORIAL_SPEC: CustomSpec = {
+  v: 1,
+  w: 300,
+  h: 160,
+  roof: false,
+  glue: 0,
+  cargo: [
+    { id: 'carton', count: 1 },
+    { id: 'suitcase', count: 1 },
+    { id: 'bench', count: 1 },
+  ],
+  animals: [],
+  stops: [],
+  road: ['flat', 'hill'],
+  faster: 0,
+  slower: 0,
+  layout: [{ kind: 'grip', at: 30 }],
+};
+
 export const currentCustom = (): CustomPlay | null => playing;
 
 /** Puts a level in the slot. The caller then restarts the game on `CUSTOM_LEVEL`. */
@@ -32,6 +56,20 @@ function load(play: CustomPlay): void {
   setCustomRoute(route);
   playing = play;
 }
+
+/**
+ * Puts the tutorial in the slot: nobody's level, with no bonus piece. The caller then starts
+ * the game on `CUSTOM_LEVEL`.
+ */
+export function playTutorial(): void {
+  const { job, route } = customLevel(TUTORIAL_SPEC, 'Your first truck');
+  setCustomJob({ ...job, noBonus: true, tutorial: true, brief: 'Your first truck: put the three pieces in, then press Drive.' });
+  setCustomRoute(route);
+  playing = null;
+}
+
+/** Whether the level in the slot is the tutorial: its job says so, whoever put it there. */
+export const playingTutorial = (): boolean => !playing && jobAt(CUSTOM_LEVEL).tutorial === true;
 
 export function playPublished(level: CustomSummary, spec: CustomSpec, site: 'web' | undefined): void {
   load({ spec, id: level.id, draft: null, of: null, by: handleOf(level.author, site), title: level.title });

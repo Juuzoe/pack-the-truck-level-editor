@@ -55,9 +55,28 @@ export function localBest(level: number): Best | null {
   return readAll()[level] ?? null;
 }
 
-/** Whether this browser has finished any delivery before. */
+/** Set once the tutorial has been finished in this browser. It keeps no best of its own. */
+const TUTORIAL_DONE_KEY = 'pack-the-truck:tutorial-done:v1';
+
+export function markTutorialDone(): void {
+  try {
+    localStorage.setItem(TUTORIAL_DONE_KEY, '1');
+  } catch {
+    // Without storage the home screen offers the tutorial again next time, which is harmless.
+  }
+}
+
+function tutorialDone(): boolean {
+  try {
+    return localStorage.getItem(TUTORIAL_DONE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this browser has finished any delivery before, the tutorial included. */
 export function playedBefore(): boolean {
-  return Object.keys(readAll()).length > 0;
+  return Object.keys(readAll()).length > 0 || tutorialDone();
 }
 
 /**

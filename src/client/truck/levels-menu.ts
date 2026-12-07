@@ -1,7 +1,7 @@
 import { dailyLevel, dayOf } from '../../shared/daily';
 import { customPieces, customTitle } from '../../shared/custom';
 import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, levelsOf, setOf, type LevelSet } from '../../shared/levels';
-import { currentCustom, playDraft } from './custom-play';
+import { currentCustom, playDraft, playingTutorial } from './custom-play';
 import { TRASH, showPlayerLevels } from './player-levels';
 import { localBest } from './storage';
 import { listTeamLevels, removeTeamLevel, teamLevelsOn } from './team-levels';
@@ -229,7 +229,9 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
   const actions = document.createElement('div');
   actions.className = 'levels-actions';
   // A picked player level is on the Players tab, and a draft on a test drive on the Drafts tab.
-  const here: LevelsTab = current === CUSTOM_LEVEL && currentCustom()?.draft ? 'drafts' : setOf(current).id === 'picked' ? 'player' : setOf(current).id;
+  // The tutorial plays in the player level's slot, but it belongs with the deliveries.
+  const here: LevelsTab =
+    current === CUSTOM_LEVEL && playingTutorial() ? 'classic' : current === CUSTOM_LEVEL && currentCustom()?.draft ? 'drafts' : setOf(current).id === 'picked' ? 'player' : setOf(current).id;
   if (here !== 'classic') {
     const back = document.createElement('button');
     back.type = 'button';
