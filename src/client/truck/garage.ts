@@ -7,8 +7,11 @@ import type { Painter } from './painter';
  * kept in this browser.
  */
 
-/** The colours of a truck's cab: its body, the lit upper panel, trim lines, the roof's shine and the tail board. */
-export type TruckPaint = { body: string; light: string; dark: string; shine: string; tail: string; star?: boolean };
+/**
+ * The colours of a truck's cab: its body, the lit upper panel, trim lines, the roof's shine and
+ * the tail board, with a star on the door or a stripe along the lower body for some.
+ */
+export type TruckPaint = { body: string; light: string; dark: string; shine: string; tail: string; star?: boolean; stripe?: string };
 
 export const PAINTS: Readonly<Record<string, TruckPaint>> = {
   classic: { body: '#c97956', light: '#e49c70', dark: '#985d49', shine: '#edbd8b', tail: '#b36650' },
@@ -18,12 +21,29 @@ export const PAINTS: Readonly<Record<string, TruckPaint>> = {
   rose: { body: '#d9788f', light: '#eaa3b4', dark: '#a9566b', shine: '#f6cfd8', tail: '#c5667d' },
   plum: { body: '#8f6aa8', light: '#b596c9', dark: '#694a80', shine: '#dccbe8', tail: '#7d5a96' },
   midnight: { body: '#3f476b', light: '#5f6a95', dark: '#292f4a', shine: '#9aa3c7', tail: '#353c5c' },
+  teal: { body: '#3e9c9a', light: '#6cc1bd', dark: '#2a706f', shine: '#b7e4e1', tail: '#358886' },
+  racing: { body: '#c8443c', light: '#e06a5e', dark: '#8f2a24', shine: '#f3b0a4', tail: '#b23a33', stripe: '#fff3e6' },
   gold: { body: '#d9a520', light: '#efc85a', dark: '#9c7410', shine: '#f8e39a', tail: '#c08f15', star: true },
+};
+
+/**
+ * How a set of wheels looks: the rim, its face and edge and the hub in the middle, with a white
+ * wall on the tyre, spokes instead of a flat face, or a shine for some.
+ */
+export type WheelLook = { rim: string; face: string; edge: string; hub: string; wall?: string; spokes?: string; shine?: string };
+
+export const WHEELS: Readonly<Record<string, WheelLook>> = {
+  hubcaps: { rim: '#b3b5a0', face: '#d9d5b6', edge: '#818d7d', hub: '#7b897b' },
+  chrome: { rim: '#aeb9c0', face: '#e9eff2', edge: '#7d8a93', hub: '#c3ccd2', shine: '#ffffff' },
+  redrims: { rim: '#c9453c', face: '#e86a5c', edge: '#8f2a24', hub: '#f3e9dc' },
+  whitewall: { rim: '#b3b5a0', face: '#d9d5b6', edge: '#818d7d', hub: '#7b897b', wall: '#f1ecdc' },
+  sport: { rim: '#3a3e44', face: '#2c3035', edge: '#17132b', hub: '#aab3bb', spokes: '#c7ced4' },
+  goldrims: { rim: '#d9a520', face: '#f2d06b', edge: '#9c7410', hub: '#c08f15', shine: '#fff3c4' },
 };
 
 const KEY = 'pack-the-truck:garage:v1';
 
-type State = { stats: GarageStats; paint: string; outfit: string };
+type State = { stats: GarageStats; paint: string; outfit: string; wheels: string; extra: string };
 let state: State | null = null;
 
 function load(): State {
@@ -31,6 +51,8 @@ function load(): State {
   let stats: GarageStats = { ...EMPTY_STATS };
   let paint = 'classic';
   let outfit = 'none';
+  let wheels = 'hubcaps';
+  let extra = 'plain';
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (typeof raw === 'object' && raw !== null) {
@@ -38,13 +60,21 @@ function load(): State {
       stats = parseGarageStats(f.stats);
       if (typeof f.paint === 'string') paint = f.paint;
       if (typeof f.outfit === 'string') outfit = f.outfit;
+      if (typeof f.wheels === 'string') wheels = f.wheels;
+      if (typeof f.extra === 'string') extra = f.extra;
     }
   } catch {
     // No storage, or a damaged entry: start with nothing earned.
   }
   // A pick that is not earned (storage was cleared in part, or edited) falls back to the first.
   const have = earned(stats);
-  state = { stats, paint: have.has(paint) && PAINTS[paint] ? paint : 'classic', outfit: have.has(outfit) ? outfit : 'none' };
+  state = {
+    stats,
+    paint: have.has(paint) && PAINTS[paint] ? paint : 'classic',
+    outfit: have.has(outfit) ? outfit : 'none',
+    wheels: have.has(wheels) && WHEELS[wheels] ? wheels : 'hubcaps',
+    extra: have.has(extra) ? extra : 'plain',
+  };
   return state;
 }
 
@@ -59,6 +89,15 @@ function save(): void {
 
 export const currentPaint = (): TruckPaint => PAINTS[load().paint] ?? PAINTS.classic!;
 export const currentOutfit = (): string => load().outfit;
+export const currentWheels = (): WheelLook => WHEELS[load().wheels] ?? WHEELS.hubcaps!;
+export const currentExtra = (): string => load().extra;
+
+/** What the result card says a run earned: "New paint for your truck: Sky blue." */
+export function unlockText(r: Reward): string {
+  const what =
+    r.kind === 'paint' ? 'New paint for your truck' : r.kind === 'wheels' ? 'New wheels for your truck' : r.kind === 'extra' ? 'New extra for your truck' : 'New outfit for the driver';
+  return `${what}: ${r.name}.`;
+}
 
 /** Counts a finished run. Returns what it earned that the player did not have before. */
 export function recordGarageRun(run: GarageRun): Reward[] {
@@ -195,11 +234,45 @@ const OUTFIT_ICONS: Readonly<Record<string, string>> = {
   shades: '<rect x="2" y="9" width="8" height="6" rx="2.5" fill="#17132b" /><rect x="14" y="9" width="8" height="6" rx="2.5" fill="#17132b" /><path d="M10 11h4" stroke="#17132b" stroke-width="1.6" />',
   flower: '<g fill="#f4a3b5" stroke="#17132b"><circle cx="12" cy="6" r="3.4" /><circle cx="17.5" cy="10" r="3.4" /><circle cx="15.5" cy="16.5" r="3.4" /><circle cx="8.5" cy="16.5" r="3.4" /><circle cx="6.5" cy="10" r="3.4" /></g><circle cx="12" cy="12" r="3" fill="#ffcb47" stroke="#17132b" />',
   crown: '<path d="M3 19V7l5 5 4-8 4 8 5-5v12z" fill="#ffcb47" stroke="#17132b" stroke-width="1.6" stroke-linejoin="round" />',
+  beanie:
+    '<path d="M4 16v-3a8 8 0 0 1 16 0v3z" fill="#5b8fd1" stroke="#17132b" stroke-width="1.6" stroke-linejoin="round" /><rect x="3" y="15" width="18" height="4.5" rx="1.5" fill="#3f6fae" stroke="#17132b" stroke-width="1.4" /><circle cx="12" cy="4.5" r="2.4" fill="#ffffff" stroke="#17132b" />',
+  headphones:
+    '<path d="M5 15v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#17132b" stroke-width="2.2" /><rect x="2.5" y="13" width="5" height="7.5" rx="2" fill="#d6453d" stroke="#17132b" stroke-width="1.4" /><rect x="16.5" y="13" width="5" height="7.5" rx="2" fill="#d6453d" stroke="#17132b" stroke-width="1.4" />',
 };
 
+const EXTRA_ICONS: Readonly<Record<string, string>> = {
+  plain:
+    '<path d="M3 19V8l9-1.5 4 2 4 6.5v4z" fill="#c97956" stroke="#17132b" stroke-width="1.6" stroke-linejoin="round" /><rect x="5.5" y="9.5" width="7.5" height="4.5" rx="1" fill="#b9d9ce" stroke="#17132b" stroke-width="1.2" />',
+  pennant:
+    '<path d="M7 21V3" stroke="#17132b" stroke-width="1.6" /><path d="M7 3l13 4.5L7 12z" fill="#ffcb47" stroke="#17132b" stroke-width="1.4" stroke-linejoin="round" />',
+  beacon:
+    '<path d="M6 16a6 6 0 0 1 12 0z" fill="#f08a2c" stroke="#17132b" stroke-width="1.5" /><rect x="4" y="16" width="16" height="4" rx="1" fill="#6b7078" stroke="#17132b" stroke-width="1.4" /><circle cx="10" cy="12.5" r="1.4" fill="#fff3c4" />',
+  dice: '<path d="M12 2v5" stroke="#17132b" stroke-width="1.2" /><rect x="3.5" y="8" width="8" height="8" rx="1.6" fill="#f4f1e8" stroke="#17132b" stroke-width="1.3" transform="rotate(-10 7.5 12)" /><rect x="12.5" y="11" width="8" height="8" rx="1.6" fill="#d6453d" stroke="#17132b" stroke-width="1.3" transform="rotate(12 16.5 15)" /><circle cx="6" cy="10.8" r="0.9" fill="#17132b" /><circle cx="9" cy="13.4" r="0.9" fill="#17132b" /><circle cx="16.5" cy="15" r="1" fill="#ffffff" />',
+};
+
+/** A set of wheels as a small picture: the tyre, any white wall, the rim and its hub. */
+function wheelIcon(w: WheelLook): string {
+  const spokes = w.spokes
+    ? [0, 1, 2, 3, 4]
+        .map((j) => {
+          const t = (j * Math.PI * 2) / 5 - Math.PI / 2;
+          return `<path d="M12 12L${(12 + Math.cos(t) * 4.4).toFixed(1)} ${(12 + Math.sin(t) * 4.4).toFixed(1)}" stroke="${w.spokes}" stroke-width="1.4" />`;
+        })
+        .join('')
+    : '';
+  return (
+    '<circle cx="12" cy="12" r="10.5" fill="#484a43" stroke="#17132b" stroke-width="1.4" />' +
+    (w.wall ? `<circle cx="12" cy="12" r="7.8" fill="none" stroke="${w.wall}" stroke-width="2" />` : '') +
+    `<circle cx="12" cy="12" r="5.8" fill="${w.rim}" stroke="#17132b" stroke-width="1.2" />` +
+    `<circle cx="12" cy="12" r="4.4" fill="${w.face}" />` +
+    spokes +
+    `<circle cx="12" cy="12" r="1.5" fill="${w.hub}" stroke="#17132b" stroke-width="0.8" />`
+  );
+}
+
 /**
- * The Garage: every paint and outfit, with what earns each one that is still locked and how
- * far along the player is. Picking an earned one puts it on straight away.
+ * The Garage: every paint, set of wheels, extra and outfit, with what earns each one that is
+ * still locked and how far along the player is. Picking an earned one puts it on straight away.
  */
 export function openGarage(): void {
   document.getElementById('garage')?.remove();
@@ -223,14 +296,20 @@ export function openGarage(): void {
 
   const have = REWARDS.filter((r) => isEarned(r, s.stats)).length;
   const intro = document.createElement('p');
-  intro.textContent = `Paints for your truck and outfits for your driver, earned by playing. You have ${have} of ${REWARDS.length}.`;
+  intro.textContent = `Paint, wheels and extras for your truck, and outfits for your driver, earned by playing. You have ${have} of ${REWARDS.length}.`;
   const body = document.createElement('div');
   body.className = 'garage-body';
 
   const render = (): void => {
     const focused = document.activeElement instanceof HTMLElement && body.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
     body.replaceChildren();
-    for (const [kind, heading] of [['paint', 'Truck paint'], ['outfit', 'Driver outfits']] as const) {
+    const sections = [
+      ['paint', 'Truck paint'],
+      ['wheels', 'Wheels'],
+      ['extra', 'Extras'],
+      ['outfit', 'Driver outfits'],
+    ] as const;
+    for (const [kind, heading] of sections) {
       const section = document.createElement('section');
       const h = document.createElement('h3');
       h.textContent = heading;
@@ -238,7 +317,7 @@ export function openGarage(): void {
       list.className = 'garage-list';
       for (const r of REWARDS.filter((x) => x.kind === kind)) {
         const got = isEarned(r, s.stats);
-        const chosen = (kind === 'paint' ? s.paint : s.outfit) === r.id;
+        const chosen = s[kind] === r.id;
         const pick = document.createElement('button');
         pick.type = 'button';
         pick.dataset.id = r.id;
@@ -251,7 +330,9 @@ export function openGarage(): void {
           const paint = PAINTS[r.id];
           if (paint) chip.style.background = `linear-gradient(135deg, ${paint.light} 0 45%, ${paint.body} 45% 100%)`;
         } else {
-          chip.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${OUTFIT_ICONS[r.id] ?? ''}</svg>`;
+          const wheels = WHEELS[r.id];
+          const icon = kind === 'wheels' ? (wheels ? wheelIcon(wheels) : '') : kind === 'extra' ? EXTRA_ICONS[r.id] : OUTFIT_ICONS[r.id];
+          chip.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon ?? ''}</svg>`;
         }
         const text = document.createElement('span');
         text.className = 'what';
@@ -263,8 +344,7 @@ export function openGarage(): void {
         pick.append(chip, text);
         pick.onclick = () => {
           if (!got) return;
-          if (kind === 'paint') s.paint = r.id;
-          else s.outfit = r.id;
+          s[kind] = r.id;
           save();
           render();
         };

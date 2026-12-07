@@ -67,7 +67,7 @@ import { currentCustom, markPublished, nameDraft, publishedAs } from './custom-p
 import { saveProof } from './drafts';
 import { factsFor } from './fun-facts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
-import { currentOutfit, currentPaint, openGarage, recordGarageRun, rerollAnimalLooks } from './garage';
+import { currentExtra, currentOutfit, currentPaint, currentWheels, openGarage, recordGarageRun, rerollAnimalLooks, unlockText } from './garage';
 import { attachCoach, coachPicked, coachPointsAtSpot, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import { climbing, createClimbStrain, shudderVelocity } from './climb';
@@ -2046,7 +2046,7 @@ export function createDelivery(
           unloaded: unloaded.filter(required).length,
           bestStreak: streak,
         });
-    const unlockLine = unlocked.map((r) => (r.kind === 'paint' ? `New paint for your truck: ${r.name}.` : `New outfit for the driver: ${r.name}.`)).join(' ');
+    const unlockLine = unlocked.map(unlockText).join(' ');
     if (unlockLine) hud.say(`${title}. ${unlockLine} Pick ${unlocked.length === 1 ? 'it' : 'them'} in the Garage.`);
     // After the stars have rung.
     if (unlockLine) playUnlock(stars >= 3 ? 1.5 : 0.9);
@@ -3616,7 +3616,10 @@ export function createDelivery(
       travel,
       !!light && light.state !== 'green' && st.phase === 'run',
       currentPaint(),
-      currentOutfit()
+      currentOutfit(),
+      currentWheels(),
+      currentExtra(),
+      airborne
     );
     for (const b of walls) illustratedTruckSurface(P, b, f);
     for (const p of features) illustratedTruckSurface(P, p, f);
