@@ -223,6 +223,7 @@ home-menu:
   rules:
     - if: '$CI_COMMIT_BRANCH == "codex/centered-cycling-home"'
     - if: '$CI_COMMIT_BRANCH == "codex/approved-truck-artwork"'
+    - if: '$CI_COMMIT_BRANCH == "claude/narrow-home-menu"'
   script:
     - npm ci --no-audit --no-fund
     - npm run type-check

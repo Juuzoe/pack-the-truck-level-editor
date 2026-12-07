@@ -82,3 +82,10 @@ body { color: var(--ink); background: #241a17; font: 18px/1.35 var(--font); font
 .logo-suspension { display: block; position: relative; }
 .logo img { display: block; width: 100%; height: auto; }
 .logo .logo-wheels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Desktop: zoom the scene in. The scenery scales with the logo, so a bigger truck means bigger hills, trees and road. Feed cards and phones are unchanged. */
+@media (min-width: 701px) and (min-height: 441px) {
+  .home { --road-y: 62%; }
+  .logo { width: min(1100px, 72vw, calc((62dvh - 30px) * 2.064)); }
+  .home-menu { width: min(480px, calc(100% - 40px)); }
+}
