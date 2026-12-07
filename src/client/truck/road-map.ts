@@ -1,4 +1,4 @@
-import { CUSTOM_LIMITS, PLACES, customLevel, obstacleSpot, type CustomRoute, type CustomSpec } from '../../shared/custom';
+import { PLACES, customLevel, obstacleSpot, type CustomRoute, type CustomSpec } from '../../shared/custom';
 import { OBSTACLES, OBSTACLE_KINDS, type ObstacleKind } from '../../shared/obstacles';
 import { profileHeight } from './road';
 
@@ -141,10 +141,6 @@ export function createRoadMap(spec: () => CustomSpec, changed: () => void): Road
     const route = routeNow();
     if (!route) return;
     const all = list();
-    if (all.length >= CUSTOM_LIMITS.obstacles) {
-      status.textContent = `A road has ${CUSTOM_LIMITS.obstacles} obstacles at most. Remove one to put another on.`;
-      return;
-    }
     all.push({ kind: chosen, ...obstacleSpot(route.parts, x) });
     selected = all.length - 1;
     cursor = x;
@@ -290,7 +286,7 @@ export function createRoadMap(spec: () => CustomSpec, changed: () => void): Road
     const route = routeNow();
     const all = s.obstacles ?? [];
     if (selected !== null && !all[selected]) selected = null;
-    heading.textContent = `Obstacles, ${all.length} of ${CUSTOM_LIMITS.obstacles}`;
+    heading.textContent = `Obstacles, ${all.length}`;
     for (const b of palette.querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.kind === chosen));
     does.textContent = `${OBSTACLES[chosen].label}: ${OBSTACLES[chosen].does}`;
     zoom.textContent = whole ? 'Show a close-up' : 'Show the whole road';

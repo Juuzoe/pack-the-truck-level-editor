@@ -2885,7 +2885,8 @@ button.icon[hidden] {
   font-weight: 700;
 }
 
-.custom-field select {
+.custom-field select,
+.custom-field input[type='number'] {
   width: 100%;
   min-height: var(--tap);
   padding: 6px 8px;
@@ -2898,6 +2899,8 @@ button.icon[hidden] {
 }
 
 .custom-field select:focus-visible,
+.custom-field input:focus-visible,
+.custom-count input:focus-visible,
 .custom-check input:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -2928,7 +2931,7 @@ button.icon[hidden] {
 
 .custom-count {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--tap) 2ch var(--tap);
+  grid-template-columns: 38px minmax(0, 1fr) var(--tap) 64px var(--tap);
   align-items: center;
   gap: 6px;
   font-weight: 700;
@@ -5026,4 +5029,15 @@ button.icon[hidden] {
 .custom-layout > button,
 .custom-remove {
   justify-self: start;
+}
+
+/* Cargo pictures and direct quantities use the same controls for objects and animals. */
+.custom-cargo-icon { display: grid; place-items: center; width: 38px; height: 44px; }
+.custom-cargo-icon svg { width: 100%; height: 42px; }
+.custom-count input { min-width: 0; width: 100%; min-height: var(--tap); box-sizing: border-box; padding: 3px; border: 2px solid var(--ink); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: center; }
+.custom-field input[type='number'] { box-sizing: border-box; min-width: 0; }
+@media (max-width: 420px) {
+  .custom-cargo { grid-template-columns: minmax(0, 1fr); }
+  .custom-count { grid-template-columns: 30px minmax(0, 1fr) var(--tap) 58px var(--tap); gap: 4px; }
+  .custom-cargo-icon { width: 30px; }
 }

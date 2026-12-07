@@ -1,3 +1,5 @@
+import { EXTRA_CARGO } from './extra-cargo.ts';
+
 /**
  * What each piece is made of, and how that changes its physics: how much it grips, how
  * much it bounces, how hard it is to break, how much it softens a blow to whatever hits
@@ -180,6 +182,8 @@ const BY_KIND: Record<string, MaterialName> = {
   statue: 'stone',
   bomb: 'bomb',
 };
+
+for (const d of EXTRA_CARGO) BY_KIND[d.id] = d.material;
 
 /** The name of what a piece is made of. */
 export function materialNameOf(id: string | undefined, shape?: string): MaterialName {

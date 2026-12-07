@@ -1,5 +1,5 @@
-import { ITEM_CATALOG, itemBasePoints, type ItemSettings } from './items.ts';
-import { PEDAL_SECONDS, clockWorth, loadPoints, roadPedals } from './clock.ts';
+import { ANIMALS, ITEM_CATALOG, itemBasePoints, type ItemSettings } from './items.ts';
+import { clockWorth, loadPoints, roadPedals } from './clock.ts';
 import { bonusOf, piecesOf, totalPieces, type CargoDef, type Fixture, type FixtureKind, type Job, type Passenger, type Stop } from './levels.ts';
 import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
 import { isSceneName, type SceneName } from './scenes.ts';
@@ -35,17 +35,14 @@ export const PLACES: Readonly<Record<string, { name: string; sign: string }>> = 
 };
 
 /**
- * The cargo a player level can carry: every kind the game has, at its usual size. New kinds go
- * at the end, so the lists of levels made earlier read the same.
+ * The cargo a player level can carry: every canonical object the game has, at its usual size.
+ * Reading the catalogue keeps new objects available without a second allowlist.
  */
-export const CARGO_KINDS = [
-  'carton', 'medium', 'suitcase', 'parcel', 'books', 'flour', 'barrel', 'longcrate', 'bench', 'basket', 'rug', 'armchair', 'wardrobe', 'bicycle', 'ladder', 'lamp', 'plant', 'statue',
-  'oil', 'cake', 'aquarium', 'ice', 'glass', 'mirror', 'antique_lamp', 'orchid', 'bust', 'clock', 'gravityorb', 'bomb',
-] as const;
-/** Kinds so big or so special that a truck takes one at most. */
-export const ONE_ONLY: readonly string[] = ['statue', 'clock', 'bust', 'aquarium', 'gravityorb', 'bomb'];
-/** The animals that can ride along, one of each: every one the game has. */
-export const ANIMAL_KINDS = ['rabbit', 'cat', 'sheep', 'tortoise', 'penguin', 'goose', 'duck', 'sloth', 'duckling', 'crocodile', 'elephant', 'giraffe', 'gorilla'] as const;
+export const CARGO_KINDS: readonly string[] = [...ITEM_CATALOG.values()]
+  .filter(d => !d.bonus && !ANIMALS.has(d.shape)).map(d => d.id);
+/** Passenger ids come from the same catalogue as the cargo and their icons. */
+export const ANIMAL_KINDS: readonly string[] = [...ITEM_CATALOG.values()]
+  .filter(d => !d.bonus && ANIMALS.has(d.shape)).map(d => d.id);
 
 /**
  * The fixtures a player can put in the bed, and each one's size in bed units. `y` is how high
@@ -63,7 +60,7 @@ const FIXTURE_SIZES: Record<FixtureKind, { w: number; h: number; y: number; angl
 };
 /** A shelf or canopy stands this far up the bed, in percent of its height. */
 export const FIXTURE_HIGH = [25, 85] as const;
-export const FIXTURES_MOST = 5;
+export const FIXTURES_MOST = Number.MAX_SAFE_INTEGER;
 
 /**
  * One fixture of a bed laid out by the author: its kind, where its middle is along the bed in
@@ -84,17 +81,17 @@ export function customLayout(spec: Pick<CustomSpec, 'w' | 'h' | 'layout'>): Fixt
 }
 
 export const CUSTOM_LIMITS = {
-  w: [200, 420],
-  h: [120, 200],
-  glue: [0, 3],
+  w: [1, Number.MAX_SAFE_INTEGER],
+  h: [1, Number.MAX_SAFE_INTEGER],
+  glue: [0, Number.MAX_SAFE_INTEGER],
   /** Of one kind of cargo. */
-  count: [1, 6],
+  count: [1, Number.MAX_SAFE_INTEGER],
   /** Pieces in all, the animals included. */
-  pieces: [4, 24],
-  stops: 3,
-  road: [2, 6],
+  pieces: [1, Number.MAX_SAFE_INTEGER],
+  stops: Number.MAX_SAFE_INTEGER,
+  road: [1, Number.MAX_SAFE_INTEGER],
   /** Obstacles on the road in all. */
-  obstacles: 40,
+  obstacles: Number.MAX_SAFE_INTEGER,
   /** How far the workers at a stop reach, in bed units. */
   reach: 105,
 } as const;
@@ -194,7 +191,7 @@ export type CustomRoute = {
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
 const isRoadPart = (v: unknown): v is RoadPart => typeof v === 'string' && Object.hasOwn(ROAD_PARTS, v);
 const isCargoKind = (v: unknown): v is string => typeof v === 'string' && (CARGO_KINDS as readonly string[]).includes(v);
 const isAnimalKind = (v: unknown): v is string => typeof v === 'string' && (ANIMAL_KINDS as readonly string[]).includes(v);
@@ -202,7 +199,7 @@ const isAnimalKind = (v: unknown): v is string => typeof v === 'string' && (ANIM
 /**
  * Reads a level description from the network or from storage. Everything is checked against
  * the lists and limits above, and the result is rebuilt field by field, so nothing unknown
- * rides along. A `draft` is a level still being built: it may have too few or too many pieces,
+ * rides along. A `draft` is a level still being built: it may have no pieces,
  * or nothing left for the depot, which the editor shows as the thing to fix.
  */
 export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'level'): { ok: true; spec: CustomSpec } | { ok: false; error: string } {
@@ -221,22 +218,20 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     if (load.some((c) => c.id === row.id)) return no('A kind of cargo is listed twice.');
     load.push({ id: row.id, count: row.count });
   }
-  if ((load.find((c) => c.id === 'statue')?.count ?? 0) > 1) return no('A truck carries one statue at most.');
-  if (load.some((c) => ONE_ONLY.includes(c.id) && c.count > 1)) return no('A truck carries one of each of the biggest pieces at most.');
   const riders: string[] = [];
   for (const a of animals) {
-    if (!isAnimalKind(a) || riders.includes(a)) return no('An animal is not valid.');
+    if (!isAnimalKind(a)) return no('An animal is not valid.');
     riders.push(a);
   }
   const pieces = load.reduce((n, c) => n + c.count, 0) + riders.length;
-  if (finished && (pieces < L.pieces[0] || pieces > L.pieces[1])) return no(`A delivery has ${L.pieces[0]} to ${L.pieces[1]} pieces.`);
+  if (!Number.isSafeInteger(pieces) || (finished && pieces < 1)) return no('Add at least one piece to the delivery.');
 
   const way: RoadPart[] = [];
   for (const part of road) {
     if (!isRoadPart(part)) return no('A part of the road is not valid.');
     way.push(part);
   }
-  if (way.length < L.road[0] || way.length > L.road[1]) return no(`A road has ${L.road[0]} to ${L.road[1]} parts.`);
+  if (!way.length) return no('Add at least one part to the road.');
 
   const calls: CustomStop[] = [];
   for (const s of stops) {
@@ -248,9 +243,8 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     if (last && s.after < last.after) return no('The stops are out of order.');
     calls.push({ place: s.place, piece: s.piece, after: s.after });
   }
-  if (calls.length > L.stops) return no(`A delivery has ${L.stops} stops at most.`);
   // Something has to ride on to the depot.
-  if (finished && calls.length && pieces - calls.reduce((n, s) => n + (load.find((c) => c.id === s.piece)?.count ?? 1), 0) < 1) return no('Leave at least one piece for the depot.');
+  if (finished && calls.length && pieces - calls.reduce((n, s) => n + (load.find((c) => c.id === s.piece)?.count ?? riders.filter(a => a === s.piece).length), 0) < 1) return no('Leave at least one piece for the depot.');
 
   const blocks: CustomObstacle[] = [];
   const obstacles = input.obstacles ?? [];
@@ -259,9 +253,8 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     if (!isRecord(o) || !isObstacleKind(o.kind) || !isInt(o.part, 0, way.length - 1) || !isInt(o.at, 0, 100)) return no('An obstacle is not valid.');
     blocks.push({ kind: o.kind, part: o.part, at: o.at });
   }
-  if (blocks.length > L.obstacles) return no(`A road has ${L.obstacles} obstacles at most.`);
   const { faster, slower } = input;
-  const isSeconds = (v: unknown): v is number | undefined => v === undefined || isInt(v, PEDAL_SECONDS[0], PEDAL_SECONDS[1]);
+  const isSeconds = (v: unknown): v is number | undefined => v === undefined || isInt(v, 0, Number.MAX_SAFE_INTEGER);
   if (!isSeconds(faster) || !isSeconds(slower)) return no('The pedal times are not valid.');
 
   const tuned: CustomBalance[] = [];
@@ -270,7 +263,7 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
   for (const b of balance) {
     if (!isRecord(b) || (!isCargoKind(b.id) && !isAnimalKind(b.id))) return no('The balance is not valid.');
     const { size, weight, strength } = b;
-    const allowed = (side: BalanceSide, v: unknown): v is number => typeof v === 'number' && (BALANCE_STEPS[side] as readonly number[]).includes(v);
+    const allowed = (_side: BalanceSide, v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
     if (!allowed('size', size) || !allowed('weight', weight) || !allowed('strength', strength)) return no('The balance is not valid.');
     if (tuned.some((t) => t.id === b.id)) return no('A piece is balanced twice.');
     const entry = { id: b.id, size, weight, strength };
@@ -280,7 +273,7 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
   const bed: CustomFixture[] = [];
   const layout = input.layout;
   if (layout !== undefined) {
-    if (!Array.isArray(layout) || layout.length > FIXTURES_MOST) return no(`A bed has ${FIXTURES_MOST} fixtures at most.`);
+    if (!Array.isArray(layout)) return no('The bed fixtures are not valid.');
     for (const p of layout) {
       if (!isRecord(p) || !(FIXTURE_KINDS as readonly unknown[]).includes(p.kind) || !isInt(p.at, 0, 100)) return no('A fixture in the bed is not valid.');
       const kind = p.kind as FixtureKind;
@@ -453,9 +446,11 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     const d = def(c.id);
     return { ...d, scale: scaleOf(c.id, d.scale), limit: c.count };
   });
-  const animals: Passenger[] = spec.animals.map((id) => {
+  const animalCounts = new Map<string, number>();
+  for (const id of spec.animals) animalCounts.set(id, (animalCounts.get(id) ?? 0) + 1);
+  const animals: Passenger[] = [...animalCounts].map(([id,count]) => {
     const d = def(id);
-    return { shape: d.shape, label: d.name, scale: scaleOf(id, d.scale), mass: d.mass };
+    return { shape: d.shape, label: cap(d.single), scale: scaleOf(id, d.scale), mass: d.mass, count };
   });
 
   const blocks = spec.obstacles ?? [];
@@ -525,7 +520,7 @@ export function balanceHints(spec: CustomSpec): string[] {
       b.weight > 100 ? 'heavier' : b.weight < 100 ? 'lighter' : '',
       b.strength > 100 ? 'tougher' : b.strength < 100 ? 'easier to break' : '',
     ].filter(Boolean);
-    const many = (spec.cargo.find((c) => c.id === b.id)?.count ?? 1) > 1;
+    const many = (spec.cargo.find((c) => c.id === b.id)?.count ?? spec.animals.filter(id => id === b.id).length) > 1;
     return words.length ? [`The ${many ? d.name.toLowerCase() : d.single} ${many ? 'are' : 'is'} ${listed(words)} than usual on this level.`] : [];
   });
 }

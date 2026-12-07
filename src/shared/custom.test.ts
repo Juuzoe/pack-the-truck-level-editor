@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PEDAL_SECONDS, TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
+import { TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
 import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
@@ -25,14 +25,10 @@ void test('a level description is checked against the lists and limits, and rebu
     ['not a level', null],
     ['wrong version', { ...SPEC, v: 2 }],
     ['unknown cargo', { ...SPEC, cargo: [{ id: 'elephant', count: 1 }] }],
-    ['too many of a kind', { ...SPEC, cargo: [{ id: 'carton', count: 7 }] }],
     ['a kind twice', { ...SPEC, cargo: [...SPEC.cargo, { id: 'carton', count: 1 }] }],
-    ['two statues', { ...SPEC, cargo: [...SPEC.cargo, { id: 'statue', count: 2 }] }],
     ['unknown animal', { ...SPEC, animals: ['dragon'] }],
-    ['the same animal twice', { ...SPEC, animals: ['cat', 'cat'] }],
-    ['too few pieces', { ...SPEC, cargo: [{ id: 'carton', count: 1 }], animals: [], stops: [] }],
+    ['empty delivery', { ...SPEC, cargo: [], animals: [], stops: [] }],
     ['unknown road', { ...SPEC, road: ['bumps', 'cliff'] }],
-    ['road too short', { ...SPEC, road: ['hill'], stops: [] }],
     ['unknown place', { ...SPEC, stops: [{ place: 'moon', piece: 'parcel', after: 0 }] }],
     ['cargo not on board', { ...SPEC, stops: [{ place: 'post', piece: 'rug', after: 0 }] }],
     ['stop off the road', { ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 3 }] }],
@@ -95,7 +91,6 @@ void test('obstacles are checked, stay on their part of the road and never reach
     ['part off the road', [{ kind: 'log', part: 3, at: 50 }]],
     ['past the end of its part', [{ kind: 'log', part: 0, at: 101 }]],
     ['not a list', { kind: 'log', part: 0, at: 50 }],
-    ['too many', Array.from({ length: CUSTOM_LIMITS.obstacles + 1 }, () => ({ kind: 'log', part: 0, at: 50 }))],
   ];
   for (const [what, obstacles] of bad) assert.equal(parseCustomSpec({ ...SPEC, obstacles }).ok, false, what);
 
@@ -138,7 +133,7 @@ void test('a level sets its own seconds of each pedal, and an older level gets t
   assert.ok(old.ok && !('faster' in old.spec) && !('slower' in old.spec));
   const { job, route } = customLevel(SPEC);
   assert.deepEqual({ faster: job.faster, slower: job.slower }, roadPedals(route.length));
-  for (const bad of [-1, PEDAL_SECONDS[1] + 1, 2.5, '5', null]) {
+  for (const bad of [-1, Infinity, 2.5, '5', null]) {
     assert.equal(parseCustomSpec({ ...SPEC, faster: bad }).ok, false, `faster ${String(bad)}`);
     assert.equal(parseCustomSpec({ ...SPEC, slower: bad }).ok, false, `slower ${String(bad)}`);
   }
@@ -219,7 +214,7 @@ const DRAFT_SPEC: CustomSpec = { v: 1, w: 300, h: 160, roof: false, glue: 0, car
 const draft = (id: string, updated: number, spec: CustomSpec = DRAFT_SPEC): CustomDraft => ({ id, spec, updated });
 
 void test('a draft may be unfinished, but a level to drive or publish may not', () => {
-  const tooFew: CustomSpec = { ...DRAFT_SPEC, cargo: [{ id: 'parcel', count: 2 }], stops: [] };
+  const tooFew: CustomSpec = { ...DRAFT_SPEC, cargo: [], animals: [], stops: [] };
   assert.equal(parseCustomSpec(tooFew).ok, false);
   assert.equal(parseCustomSpec(tooFew, 'draft').ok, true);
   const nothingLeft: CustomSpec = { ...DRAFT_SPEC, cargo: [{ id: 'parcel', count: 4 }] };
@@ -227,7 +222,7 @@ void test('a draft may be unfinished, but a level to drive or publish may not', 
   assert.equal(parseCustomSpec(nothingLeft, 'draft').ok, true);
   // The shape is still checked: a draft can't carry something that isn't on the lists.
   assert.equal(parseCustomSpec({ ...DRAFT_SPEC, cargo: [{ id: 'piano', count: 1 }] }, 'draft').ok, false);
-  assert.equal(customPieces(tooFew), 2);
+  assert.equal(customPieces(tooFew), 0);
 });
 
 void test('a draft is read with its id and time, and an unreadable one is left out', () => {
@@ -271,8 +266,8 @@ void test('a level can balance the pieces on board, within the steps the editor 
   const bad: [string, unknown][] = [
     ['not a list', { id: 'carton' }],
     ['an unknown piece', [{ id: 'volcano', size: 125, weight: 100, strength: 100 }]],
-    ['a size between the steps', [{ id: 'carton', size: 101, weight: 100, strength: 100 }]],
-    ['a weight off the end', [{ id: 'carton', size: 100, weight: 9000, strength: 100 }]],
+    ['a non-positive size', [{ id: 'carton', size: 0, weight: 100, strength: 100 }]],
+    ['an infinite weight', [{ id: 'carton', size: 100, weight: Infinity, strength: 100 }]],
     ['no strength', [{ id: 'carton', size: 100, weight: 200 }]],
     ['one piece twice', [...balance, ...balance]],
   ];
@@ -319,14 +314,13 @@ void test('a bed laid out by hand is checked, kept, and its fixtures stay inside
     [{ kind: 'trapdoor', at: 10 }],
     [{ kind: 'grip', at: 120 }],
     [{ kind: 'shelf', at: 10 }],
-    Array.from({ length: 6 }, () => ({ kind: 'grip', at: 10 })),
   ];
   for (const b of bad) assert.equal(parseCustomSpec({ ...SPEC, layout: b }).ok, false);
 });
 
-void test('a player level can carry every piece and animal the game has, one of the biggest at most', () => {
+void test('a player level can carry multiple large and special pieces', () => {
   const parsed = parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 1 }, { id: 'glass', count: 2 }, { id: 'carton', count: 2 }], animals: ['elephant', 'gorilla'], stops: [] });
   assert.ok(parsed.ok);
   assert.ok(customLevel(parsed.spec).job.cargo.some((c) => c.id === 'aquarium'));
-  assert.equal(parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 2 }, { id: 'carton', count: 3 }] }).ok, false);
+  assert.equal(parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 2 }, { id: 'carton', count: 3 }], stops: [] }).ok, true);
 });
