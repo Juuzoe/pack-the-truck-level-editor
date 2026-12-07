@@ -596,7 +596,21 @@ export function showResult(view: ResultView): void {
   }
   const mission = el('result-mission');
   mission.hidden = !view.mission;
-  mission.textContent = view.mission?.text ?? '';
+  if (view.mission && !view.mission.done) {
+    // A failed mission is stamped on the card in one big word, with the reason under it.
+    const stamp = document.createElement('span');
+    stamp.className = 'stamp';
+    stamp.textContent = 'Failed';
+    const pause = document.createElement('span');
+    pause.className = 'visually-hidden';
+    pause.textContent = ': ';
+    const why = document.createElement('span');
+    why.className = 'why';
+    why.textContent = failedReason(view.mission.text);
+    mission.replaceChildren(stamp, pause, why);
+  } else {
+    mission.textContent = view.mission?.text ?? '';
+  }
   mission.className = `mission ${view.mission?.done ? 'done' : 'failed'}`;
   // A failed mission is why the card shows one star at most, so it goes under the title. A kept
   // one waits under More about this run.
@@ -1135,6 +1149,12 @@ export function showMessageCard(title: string, detail: string, actions: Control[
   el('result-scores').hidden = true;
   el('result-more').hidden = true;
 }
+
+/** "Mission failed: the cake broke." as its reason alone, "The cake broke.", for under the stamp. */
+const failedReason = (text: string): string => {
+  const reason = text.replace(/^(?:mission )?failed:\s*/i, '');
+  return reason.charAt(0).toUpperCase() + reason.slice(1);
+};
 
 /** Swaps the result actions, keeping keyboard focus on the same action if it survives. */
 export function resultActions(actions: Control[]): void {

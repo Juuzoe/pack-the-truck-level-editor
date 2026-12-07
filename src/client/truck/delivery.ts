@@ -2005,7 +2005,7 @@ export function createDelivery(
             : kind === 'arrive'
               ? (mission.piece ? ofKind(mission.piece) : delivered.length) >= (mission.count ?? 1)
               : passengers.filter((p) => p.shape !== 'bomb').every((p) => ofKind(p.id) === p.limit);
-    const missionView = mission ? { done: missionDone, text: missionDone ? mission.done : mission.failed } : undefined;
+    const missionView = mission ? { done: missionDone, text: missionDone ? mission.done : mission.failed.replace(/^Mission failed:/, 'Failed:') } : undefined;
     hud.say(`${title}. ${missionView ? `${missionView.text} ` : ''}${detail}`);
     // Stars rate the required load only, so three are possible without the bonus crate or the
     // clock, and a slow careful run keeps them. Where

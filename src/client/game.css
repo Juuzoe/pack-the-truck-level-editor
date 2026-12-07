@@ -1263,8 +1263,65 @@ button.link:active {
   background: var(--leaf);
 }
 
+/*
+ * A failed mission is stamped on the card: one big word in red ink at a tilt, pressed in just
+ * after the card appears, with the reason under it.
+ */
 .mission.failed {
-  background: var(--coral);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 6px;
+  border: 0;
+  background: none;
+}
+
+.mission.failed[hidden] {
+  display: none;
+}
+
+.mission.failed .stamp {
+  display: inline-block;
+  padding: 0 16px 2px;
+  border: 4px solid var(--red);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px rgba(212, 52, 58, 0.3);
+  color: var(--red);
+  font-size: 2.2rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  transform: rotate(-7deg);
+  animation: stamp-in 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) 0.25s both;
+}
+
+.mission.failed .why {
+  max-width: 32ch;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-7deg) scale(2.2);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-7deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-7deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mission.failed .stamp {
+    animation: none;
+  }
 }
 
 /* A failed mission sits on the card itself, under the title. */
