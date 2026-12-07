@@ -1,6 +1,7 @@
 import { EXTRA_CARGO_BY_ID, convexCargoParts, polygonArea2, type CargoPoint, type CargoPolygon, type ExtraCargo } from '../../shared/extra-cargo';
 import { M, meta, type Body } from './core';
 import type { Painter } from './painter';
+import { drawSheetDetails } from './cargo-details';
 
 /** Every polygon uses the same coordinates as the drawing, including the open frames. */
 export function makeExtraCargo(kind: string, x: number, y: number, scale: number): Body | undefined {
@@ -193,6 +194,7 @@ function drawPiece(P: Painter, def: ExtraCargo): void {
     else if ('color' in mark) P.polyline(mark.points.map(([x, y]) => ({ x, y })), mark.width, 'rgba(67,48,39,0.45)');
     else P.poly(mark.points.map(([x, y]) => ({ x, y })), MARKS[mark.fill] ?? mark.fill);
   }
+  drawSheetDetails(P, def.id);
 }
 
 /** Used by the world, inventory, results and SVG icons, so every view has the same skin. */
