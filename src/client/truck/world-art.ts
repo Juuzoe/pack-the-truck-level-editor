@@ -320,6 +320,7 @@ export function illustratedTruck(
   P.line(88, -49, 90, -42, '#cfe3d3', 1.3);
   cabExtra(P, extra, travel / f);
   P.restore();
+  underFrame(P, ox, oy, f, wheels);
   // Mudguards over the wheels under the bed, and a mud flap behind the last one; the front
   // wheel sits in an arch cut into the cab.
   wheels.wheelX.forEach((dx, i) => {
@@ -387,6 +388,60 @@ export function illustratedTruck(
 }
 
 /**
+ * What hangs under the frame behind the cab: a leaf spring over each wheel under the bed, its
+ * ends showing on either side of the wheel, and between those wheels a toolbox and a spare
+ * wheel where there is room for them. Only drawn: nothing here touches the road or the cargo.
+ */
+function underFrame(
+  P: Painter,
+  ox: number,
+  oy: number,
+  f: number,
+  wheels: { wheelX: number[]; wheelY: number; radius: number }
+): void {
+  const r = wheels.radius;
+  const under = wheels.wheelX.slice(0, -1).map((dx) => ox + dx);
+  for (const x of under) {
+    // Three leaves, each shorter than the one above, bowed down over the axle.
+    for (let k = 0; k < 3; k++) {
+      const half = r + (11 - k * 4) * f,
+        top = oy + (39 + k * 3) * f;
+      P.polyline(
+        [
+          { x: x - half, y: top },
+          { x: x - half * 0.5, y: top + 4 * f },
+          { x, y: top + 5 * f },
+          { x: x + half * 0.5, y: top + 4 * f },
+          { x: x + half, y: top },
+        ],
+        3 * f,
+        k === 0 ? INK : '#2f3331'
+      );
+    }
+    for (const s of [-1, 1]) box(P, x + s * (r + 11 * f) - 2.5 * f, oy + 34 * f, 5 * f, 7 * f, '#4b514e', 1 * f, 1.2 * f);
+  }
+  const [a, b] = under;
+  if (a === undefined || b === undefined) return;
+  const from = a + r + 14 * f,
+    to = b - r - 14 * f;
+  if (to - from < 80 * f) return;
+  const mid = (from + to) / 2;
+  // The toolbox, bolted under the frame, with its lid line and a latch.
+  const tx = mid - 42 * f;
+  box(P, tx, oy + 40 * f, 40 * f, 18 * f, '#4d5a66', 2 * f, 1.8 * f);
+  P.line(tx + 3 * f, oy + 45 * f, tx + 37 * f, oy + 45 * f, '#8796a3', 1.2 * f);
+  box(P, tx + 17 * f, oy + 48 * f, 6 * f, 5 * f, '#e7c76a', 1 * f, 1 * f);
+  // The spare wheel in its cradle.
+  const sx = mid + 22 * f,
+    sy = oy + 53 * f;
+  P.line(sx - 9 * f, oy + 40 * f, sx - 9 * f, sy, '#4b514e', 2.4 * f);
+  P.line(sx + 9 * f, oy + 40 * f, sx + 9 * f, sy, '#4b514e', 2.4 * f);
+  P.circle(sx, sy, 13 * f, '#484a43', INK, 2 * f);
+  P.circle(sx, sy, 6 * f, '#efe6c8', INK, 1.4 * f);
+  P.circle(sx, sy, 2 * f, '#8b8f86', INK, 0.8 * f);
+}
+
+/**
  * The extra from the garage, in the cab's own units: a pennant on an aerial on the cab's roof,
  * a roof light that flashes once a second while the truck is on the road, or fuzzy dice hanging
  * in the window. `travel` is how far the truck has gone, in the same units.
@@ -445,6 +500,17 @@ export function illustratedTruckSurface(P: Painter, b: Body, f: number): void {
       );
       continue;
     }
+    // The wall at the cab end of the bed is a steel guard: crossbars inside a frame, all within
+    // the wall's own body, so cargo stops where the guard is drawn.
+    if (!detail && h > w) {
+      P.poly(p.vertices ?? [], '#7d8a91', INK, 2.2 * f);
+      P.line(bb.min.x + 2.5 * f, bb.min.y + 3 * f, bb.min.x + 2.5 * f, bb.max.y - 3 * f, '#b9c6cc', 1.2 * f);
+      for (let y = bb.min.y + 12 * f; y < bb.max.y - 6 * f; y += 16 * f) {
+        P.line(bb.min.x + f, y, bb.max.x - f, y, '#4f5a60', 2.4 * f);
+        P.line(bb.min.x + 2 * f, y - 1.8 * f, bb.max.x - 2 * f, y - 1.8 * f, '#b9c6cc', 0.8 * f);
+      }
+      continue;
+    }
     P.poly(p.vertices ?? [], fill, INK, 2.2 * f);
     if (grip) {
       for (let x = bb.min.x + 4 * f; x < bb.max.x - 2 * f; x += 7 * f)
@@ -470,6 +536,14 @@ export function illustratedTruckSurface(P: Painter, b: Body, f: number): void {
           0.7 * f
         );
         P.circle(x, bb.max.y - 2.5 * f, f, INK);
+      }
+      // The bed's own side carries stakes at even steps, like a farm truck's. The floor is the
+      // deep board (fixtures.ts); a covered truck's roof is a thin one and has none.
+      if (!detail && h > 14 * f) {
+        for (let x = bb.min.x + 30 * f; x < bb.max.x - 10 * f; x += 64 * f) {
+          box(P, x, bb.min.y + 1.5 * f, 5 * f, h - 3 * f, '#7a5d3e', 0.5 * f, 1 * f);
+          P.circle(x + 2.5 * f, bb.max.y - 5 * f, 0.9 * f, '#d9c3a0');
+        }
       }
     } else {
       P.line(
