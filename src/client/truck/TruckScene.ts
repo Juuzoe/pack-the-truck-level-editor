@@ -21,12 +21,12 @@ type SceneData = { level?: number; blueprint?: Placement[]; watch?: Watch; quiet
 
 const STEP_MS = 1000 / 60;
 /** Keys that also work while focus is on the page rather than the truck. */
-const PAGE_KEYS = new Set(['q', 'Q', 'r', 'R', 'Delete', 'Backspace', 'g', 'G', 'Escape', 'p', 'P']);
+const PAGE_KEYS = new Set(['q', 'Q', 'e', 'E', 'r', 'R', 'Delete', 'Backspace', 'g', 'G', 'Escape', 'p', 'P']);
 /**
  * Start held gestures and toggles once; rotation is driven by mouse movement, not key repeat.
  * Enter too: held down to skip the count, its repeats would press Try again on the card.
  */
-const ONCE_KEYS = new Set(['q', 'r', 'g', 'p', 'escape', ' ', 'enter']);
+const ONCE_KEYS = new Set(['q', 'e', 'r', 'g', 'p', 'escape', ' ', 'enter']);
 
 export class TruckScene extends Phaser.Scene {
   private delivery: Delivery;
@@ -263,8 +263,8 @@ export class TruckScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
 
     // Letter shortcuts go by the key's place on the keyboard, not the letter it types, so R,
-    // Q, G and the A and D pedals work in any layout (with a Russian layout the R key types "к").
-    const LETTERS: Record<string, string> = { KeyR: 'r', KeyQ: 'q', KeyG: 'g', KeyA: 'a', KeyD: 'd' };
+    // Q, E, G and the A and D pedals work in any layout (with a Russian layout the R key types "к").
+    const LETTERS: Record<string, string> = { KeyR: 'r', KeyQ: 'q', KeyE: 'e', KeyG: 'g', KeyA: 'a', KeyD: 'd' };
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey) return;
       if (document.querySelector('dialog[open]')) return;

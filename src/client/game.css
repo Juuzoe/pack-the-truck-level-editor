@@ -4983,6 +4983,42 @@ button.icon[hidden] {
   cursor: pointer;
 }
 
+/* Every key in a short table: the key on the left, what it does on the right. */
+.key-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.key-table tr + tr {
+  border-top: 1.5px solid var(--paper-dim);
+}
+
+.key-table th {
+  width: 45%;
+  padding: 7px 10px 7px 0;
+  text-align: left;
+  font-weight: 700;
+  line-height: 1.9;
+}
+
+.key-table td {
+  padding: 7px 0;
+}
+
+.key-table kbd {
+  display: inline-block;
+  min-width: 28px;
+  padding: 2px 7px;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 2px 0 var(--ink);
+  font: inherit;
+  font-weight: 800;
+  text-align: center;
+}
+
 /* The pictures show the move slowly, once every three seconds. */
 .pic-drop {
   animation: pic-drop 3s ease-in-out infinite;

@@ -42,7 +42,7 @@ type EditorOptions = {
   onEditCancel?: () => void;
 };
 
-/** Q turns fifteen degrees, or one degree with Shift. R enables continuous mouse aiming. */
+/** Q and E turn fifteen degrees left and right, or one degree with Shift. R enables continuous mouse aiming. */
 export const ROTATE_STEP = Math.PI / 12;
 const FINE_ROTATE = Math.PI / 180;
 /** What to do with a piece just picked up. A phone has no right button and no Escape key. */
@@ -426,6 +426,10 @@ export class Editor {
       case 'q':
       case 'Q':
         this.rotate(fine ? -FINE_ROTATE : -ROTATE_STEP);
+        return true;
+      case 'e':
+      case 'E':
+        this.rotate(fine ? FINE_ROTATE : ROTATE_STEP);
         return true;
       case 'Delete':
       case 'Backspace':
