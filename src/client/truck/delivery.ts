@@ -1,5 +1,5 @@
 import { supportedCargo, type SupportContact } from '../../shared/cargo-support';
-import { healthAfterFragileHit } from '../../shared/fragile';
+import { breaksOnHit, canBreak } from '../../shared/fragile';
 import { cargoAcceleration, collisionDamage, edgeMotion, edgeWeight } from '../../shared/physics';
 import { physicsSettings } from './physics-settings';
 import { createPackingHistory } from './packing-history';
@@ -52,7 +52,6 @@ import {
   type Replay,
 } from '../../shared/replay';
 import {
-  piecePoints,
   type DeliveryResult,
   type Loss,
 } from '../../shared/score';
@@ -225,10 +224,10 @@ const LIGHT_CODES = { green: 0, amber: 1, red: 2 } as const;
 const HANDOVER = 45;
 /** A crash plays back at this fraction of its speed. */
 const CLIP_SPEED = 0.35;
-/** How much an ice cube melts per step on a hot day, in health out of 100, under cover. */
-const MELT = 0.028;
 /** How long the animals dance before the result card covers the truck. */
 const DANCE_MS = 2000;
+/** How hard a hit past a piece's break speed counts; one worth 1 or more breaks what can break. */
+const HIT_FORCE = 9;
 const INK = C.ink;
 const MAX_PUFFS = 70;
 /** The grip mat's static friction. */
@@ -285,7 +284,7 @@ const BONUS_NOTES: Record<string, string> = {
 function noteFor(d: CargoDef, tuning: ItemSettings): string {
   const note = d.bonus ? 'Optional bonus. ' + (BONUS_NOTES[d.shape] ?? NOTES[d.shape] ?? 'A special passenger') :
     NOTES[d.shape] ?? (d.special ? 'Stays upright' : '');
-  const tag = tuning.fragile && !tuning.invulnerable ? `Fragile. Breaks after ${tuning.hitsToBreak} hard hits` : '';
+  const tag = !canBreak(tuning, d.shape) ? '' : tuning.fragile ? 'Fragile. Breaks on the first hard hit' : 'Melts away on a hard hit';
   return [note, tag].filter(Boolean).join('. ');
 }
 
@@ -563,15 +562,15 @@ export function createDelivery(
   /** What a piece sounds like when it is hit or breaks. */
   const voiceFor = (b: Body): Voice => VOICES[materialNameOf(meta(b).kind, meta(b).shape)];
   /**
-   * How an animal liked the ride, from what it went through on the road: how close it came to
-   * the open back, how long it spent scared, whether it was woken up or slid about. A rough
-   * ride costs up to 60% of its points, and it says so as it is counted at the depot.
+   * What an animal thought of the ride, from what it went through on the road: how close it
+   * came to the open back, how long it spent scared, whether it was woken up or slid about. It
+   * says so as it is counted at the depot. Animals have no health, so it costs no points.
    */
-  const rideOf = (b: Body): { cut: number; quote: string } => {
+  const rideOf = (b: Body): { quote: string } => {
     const trip = meta(b).trip;
-    if (!trip) return { cut: 0, quote: 'Great ride!' };
+    if (!trip) return { quote: 'Great ride!' };
     const scared = trip.scared / Math.max(1, trip.ticks);
-    // What upset it, and how much each costs; the biggest one is what it says.
+    // What upset it, and how much; the biggest one is what it says.
     const upsets: [number, string][] = [];
     // Bed units from the open back; below zero it hung over the edge.
     if (trip.closest < 0) upsets.push([40, 'I was hanging off the back!']);
@@ -582,26 +581,21 @@ export function createDelivery(
     else if (scared > 0.15) upsets.push([10, 'A bit scary, that.']);
     if (trip.woke > 0) upsets.push([15, 'You woke me up!']);
     if (trip.slid) upsets.push([5, 'Slippery floor!']);
-    const cut = Math.min(60, upsets.reduce((sum, [points]) => sum + points, 0));
+    const upset = upsets.reduce((sum, [points]) => sum + points, 0);
     const worst = upsets.sort((x, y) => y[0] - x[0])[0];
     const quote =
       !worst
         ? trip.calm / Math.max(1, trip.ticks) > 0.5
           ? 'Smooth ride!'
           : 'Great ride!'
-        : cut >= 50
+        : upset >= 50
           ? 'Never again!'
           : worst[1];
-    return { cut, quote };
+    return { quote };
   };
-  /** A piece's condition out of 100: its health, or for an animal, how it liked the ride. */
-  const condition = (b: Body) =>
-    meta(b).animal
-      ? 100 - rideOf(b).cut
-      : clamp(((meta(b).health ?? 100) / settingsFor(b).maxHealth) * 100, 0, 100);
-  // A piece carried past its stop arrived at the wrong place, so it scores nothing.
-  const pointsFor = (b: Body) =>
-    meta(b).missed ? 0 : piecePoints(condition(b), meta(b).basePoints ?? 100);
+  // Pieces have no health: whatever arrives scores in full. A piece carried past its stop
+  // arrived at the wrong place, so it scores nothing.
+  const pointsFor = (b: Body) => (meta(b).missed ? 0 : (meta(b).basePoints ?? 100));
   const requiredMaximum = pieceDefs
     .filter((d) => !d.bonus)
     .reduce(
@@ -660,18 +654,10 @@ export function createDelivery(
       })),
     ];
   }
-  const scoreColor = (b: Body) =>
-    condition(b) >= 85
-      ? '#84d977'
-      : condition(b) >= 55
-        ? '#ffcb47'
-        : condition(b) >= 25
-          ? '#ff995b'
-          : '#f16b62';
+  const SCORE_COLOR = '#84d977';
   /**
    * The points label above a piece being counted; `pop` lifts it as it is awarded. An animal
-   * says what it thought of the ride in a speech bubble, then its full points and, after a
-   * rough ride, the cut in red, over the points it gives.
+   * says what it thought of the ride in a speech bubble over its points.
    */
   function scoreLabel(P: Painter, b: Body, pop: number): void {
     const x = b.position.x, y = b.bounds.min.y - (16 + pop * 45) * f;
@@ -694,28 +680,18 @@ export function createDelivery(
     if (meta(b).animal) {
       const ride = rideOf(b);
       const small = 16 * f;
-      const sum = y - size - 2 * f;
-      if (ride.cut > 0) {
-        const full = String(meta(b).basePoints ?? 100);
-        const cut = ` −${ride.cut}%`;
-        const start = x - (measure(full, small) + measure(cut, small)) / 2;
-        P.text(full, start, sum, small, '#fff8ee', 'left', INK);
-        P.text(cut, start + measure(full, small), sum, small, '#f16b62', 'left', INK);
-      }
-      const quoteY = (ride.cut > 0 ? sum - small * 1.25 : sum) - 6 * f;
+      const quoteY = y - size - 8 * f;
       const width = measure(ride.quote, small) + 16 * f;
       P.rect(x - width / 2 - 2 * f, quoteY - small * 1.05 - 2 * f, width + 4 * f, small * 1.6 + 4 * f, INK, 9 * f);
       P.rect(x - width / 2, quoteY - small * 1.05, width, small * 1.6, '#fff8ee', 7 * f);
       P.text(ride.quote, x, quoteY, small, INK, 'center');
-      P.text('+' + pointsFor(b), x, y, size, scoreColor(b), 'center', INK);
+      P.text('+' + pointsFor(b), x, y, size, SCORE_COLOR, 'center', INK);
       return;
     }
     // An ink edge keeps the light colours readable, and the sticker keeps the depot behind them.
     const points = '+' + pointsFor(b);
-    const state = Math.round(condition(b)) + '% condition';
-    sticker([[points, size], [state, 15 * f]], y - size * 0.95, below + 9 * f);
-    P.text(points, x, y, size, scoreColor(b), 'center', INK);
-    P.text(state, x, below, 15 * f, INK, 'center');
+    sticker([[points, size]], y - size * 0.95, y + 9 * f);
+    P.text(points, x, y, size, SCORE_COLOR, 'center', INK);
   }
   /** Points already earned at the stop on the way: the count at the depot starts from them. */
   const unloadedPoints = () => unloaded.reduce((sum, b) => sum + pointsFor(b), 0);
@@ -795,16 +771,11 @@ export function createDelivery(
       hud.status('Score ' + scoring.total, countedChip(counted, scoring.items.filter(required).length), ...(customRun ? ['Custom settings'] : []));
       // The quick run of small pieces is announced once, when it ends.
       const next = scoring.beats[scoring.index + 1];
-      // An animal that didn't like the ride says so, with the cut it takes.
-      const ride = meta(b).animal ? rideOf(b) : null;
-      if (ride && ride.cut > 0) {
-        hud.say(`${ed.calledCap(b)}: “${ride.quote}” ${meta(b).basePoints ?? 100} points, less ${ride.cut}%, makes ${pointsFor(b)}.`);
-      }
       const passed = meta(b).missed ? stopOf(b) : undefined;
       if (passed) {
         hud.say(`${ed.calledCap(b)} missed ${passed.name}, so it earns nothing here.`);
       } else if (!beat.small) {
-        if (!ride || ride.cut === 0) hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
+        hud.say(ed.calledCap(b) + ' earned ' + pointsFor(b) + ' points.');
       } else {
         scoring.smallTotal += pointsFor(b);
         if (!next?.small) {
@@ -818,7 +789,7 @@ export function createDelivery(
       scoreLabel(P, b, pop);
       if (pop > 0 && !beat.small) for (let i = 0; i < 8; i++) {
         const angle = i * Math.PI / 4, r = (15 + pop * 42) * f;
-        P.circle(b.position.x + Math.cos(angle) * r, b.position.y + Math.sin(angle) * r, (1 - pop) * 4 * f, scoreColor(b));
+        P.circle(b.position.x + Math.cos(angle) * r, b.position.y + Math.sin(angle) * r, (1 - pop) * 4 * f, SCORE_COLOR);
       }
     }
     if (t >= 1) {
@@ -894,7 +865,6 @@ export function createDelivery(
         const b = makeShape(d.shape, x, y, d.scale * f * tuning.size);
         const m = meta(b);
         m.shape = d.shape;
-        m.health = tuning.maxHealth;
         m.tuning = tuning;
         m.basePoints = itemBasePoints(d, tuning);
         m.fragile = tuning.fragile;
@@ -2596,58 +2566,56 @@ export function createDelivery(
     }
   }
 
-  // ---------------------------------------------------------------- damage and oil
+  // ---------------------------------------------------------------- breaking and oil
 
-  // One pile-up spends one hit even when several surfaces strike on adjacent steps.
-  const lastFragileHit = new WeakMap<Body, number>();
-
+  /**
+   * A hard hit on a piece. Pieces have no health: one that can break (tagged Fragile, or ice)
+   * breaks on its first hit past its break speed, and everything else just knocks.
+   */
   function damage(b: Body, amount: number): void {
     const m = meta(b);
     if (m.dead || m.lost || amount < 1) return;
     const tuning = settingsFor(b);
-    const previous = m.health ?? tuning.maxHealth;
-    const next = healthAfterFragileHit(previous, amount, tuning);
-    // Durable cargo still sounds solid when it hits something.
-    if (next === previous) { playKnock(amount / 25, heftOf(tuning.weight), voiceFor(b)); return; }
-    if (age - (lastFragileHit.get(b) ?? -Infinity) < 12) return;
-    lastFragileHit.set(b, age);
-    m.health = next;
-    // A new flash starts at most three times a second, however often the piece is hit.
-    const now = performance.now();
-    if (now - (m.hitFlashAt ?? -Infinity) >= 334) {
-      m.hitFlashAt = now;
-      m.hitFlashUntil = now + 200;
-    }
     // A hit sounds like its force and its weight.
     playKnock(amount / 25, heftOf(tuning.weight), voiceFor(b));
-    if (m.health <= 0) {
-      m.health = 0;
-      m.dead = true;
-      // A piece the team made fragile shatters like glass, whatever its box is made of. A cake only squashes.
-      playBreak(m.bomb && tuning.explosive ? 'boom' : tuning.fragile && voiceFor(b) === 'card' ? 'glass' : voiceFor(b));
-      if (m.bomb && tuning.explosive) shake = 12;
+    if (!breaksOnHit(amount, tuning, m.shape)) return;
+    m.dead = true;
+    if (m.shape === 'ice' && !tuning.fragile) {
+      // Ice doesn't shatter: a hard hit melts it away into a puddle.
+      playBreak(voiceFor(b));
       if (required(b)) {
         broken++;
         tally(b, 'broken');
       }
       world.remove(b);
-      shatter(b);
-      if (m.bomb && tuning.explosive) blast(b, tuning);
-      if (m.cargo === 'oil') spill(b, 'oil');
-      if (m.cargo === 'cake') spill(b, 'cream');
-      if (m.cargo === 'aquarium') {
-        spill(b, 'water');
-        // The fish land on the floor and flop about.
-        for (const [dx, color] of [[-14, '#ff6b4a'], [12, '#ff9a3c']] as const) {
-          fishes.push({ x: clamp(b.position.x + dx * f, left + 8 * f, right - 8 * f), y: oy - 3 * f, phase: dx, color });
-        }
-      }
-      if (m.bomb) announce('The bomb went off.');
-      else if (m.cargo === 'oil') announce('The oil bottle broke. Oil is spreading across the floor.');
-      else if (m.cargo === 'cake') announce('The wedding cake was squashed. There is cream everywhere.');
-      else if (m.cargo === 'aquarium') announce('The aquarium broke. Water and fish are all over the floor.');
-      else event(b, 'broke', `${ed.calledCap(b)} broke.`, '{n} {name} broke.');
+      if (spills.length < 9) spills.push({ x: clamp(b.position.x, left + 10 * f, right - 10 * f), r: 4 * f, max: 32 * f, kind: 'water' });
+      event(b, 'melted', `${ed.calledCap(b)} melted away.`, '{n} {name} melted away.');
+      return;
     }
+    // A piece the team made fragile shatters like glass, whatever its box is made of. A cake only squashes.
+    playBreak(m.bomb && tuning.explosive ? 'boom' : tuning.fragile && voiceFor(b) === 'card' ? 'glass' : voiceFor(b));
+    if (m.bomb && tuning.explosive) shake = 12;
+    if (required(b)) {
+      broken++;
+      tally(b, 'broken');
+    }
+    world.remove(b);
+    shatter(b);
+    if (m.bomb && tuning.explosive) blast(b, tuning);
+    if (m.cargo === 'oil') spill(b, 'oil');
+    if (m.cargo === 'cake') spill(b, 'cream');
+    if (m.cargo === 'aquarium') {
+      spill(b, 'water');
+      // The fish land on the floor and flop about.
+      for (const [dx, color] of [[-14, '#ff6b4a'], [12, '#ff9a3c']] as const) {
+        fishes.push({ x: clamp(b.position.x + dx * f, left + 8 * f, right - 8 * f), y: oy - 3 * f, phase: dx, color });
+      }
+    }
+    if (m.bomb) announce('The bomb went off.');
+    else if (m.cargo === 'oil') announce('The oil bottle broke. Oil is spreading across the floor.');
+    else if (m.cargo === 'cake') announce('The wedding cake was squashed. There is cream everywhere.');
+    else if (m.cargo === 'aquarium') announce('The aquarium broke. Water and fish are all over the floor.');
+    else event(b, 'broke', `${ed.calledCap(b)} broke.`, '{n} {name} broke.');
   }
 
   /** Bits of a broken piece: physical, short-lived, and not counted as cargo. */
@@ -2693,8 +2661,8 @@ export function createDelivery(
   }
 
   /**
-   * The impact bomb pushes and damages everything in reach, harder the closer it is, in a
-   * ring of smoke. Its reach, push and damage are in Item settings.
+   * The impact bomb pushes everything in reach away, harder the closer it is, in a ring of
+   * smoke. It breaks nothing by itself. Its reach and push are in Item settings.
    */
   function blast(b: Body, tuning: ItemSettings): void {
     const reach = tuning.explosionRadius * f;
@@ -2705,7 +2673,6 @@ export function createDelivery(
       if (distance >= reach) continue;
       const push = other.mass * tuning.explosionPush * (1 - distance / reach);
       M.Body.applyForce(other, other.position, { x: (delta.x / Math.max(1, distance)) * push, y: (delta.y / Math.max(1, distance)) * push });
-      damage(other, tuning.explosionDamage * (1 - distance / reach));
     }
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -2826,7 +2793,7 @@ export function createDelivery(
       meta(other).surface === 'grip' ? 0.25 :
       ed.bodies.includes(other) && !meta(other).animal ? materialFor(other).cushion : 1;
     const tuning = settingsFor(part);
-    return cushion * collisionDamage(speed, tuning.safeImpact, tuning.impactDamage, physics) *
+    return cushion * collisionDamage(speed, tuning.safeImpact, HIT_FORCE, physics) *
       impactMassFactor(part.mass, other.mass, other.isStatic);
   }
 
@@ -2988,35 +2955,6 @@ export function createDelivery(
     }
   }
 
-  /**
-   * On a hot day ice melts as the truck goes, twice as fast with nothing over it, and drips.
-   * A cube that melts away counts as broken.
-   */
-  function melt(): void {
-    if (!job.heat) return;
-    for (const b of ed.bodies) {
-      const m = meta(b);
-      if (m.shape !== 'ice' || m.dead || m.lost) continue;
-      const covered = job.roof || ed.bodies.some((o) => o !== b && !meta(o).dead && !meta(o).lost && o.bounds.max.y <= b.bounds.min.y + 6 * f && o.bounds.min.x < b.bounds.max.x - 4 * f && o.bounds.max.x > b.bounds.min.x + 4 * f);
-      m.health = (m.health ?? 100) - MELT * (covered ? 1 : 2) * (settingsFor(b).maxHealth / 100);
-      if (age % 24 === 0) drops.push({ x: b.position.x + ((age / 24) % 3 - 1) * 8 * f, y: b.bounds.max.y - 2 * f, vx: 0, vy: 0.6 * f, life: 26, color: '#5fb8e0' });
-      // A small puddle under each melting cube, while the replay has room for one.
-      if (!m.dripping && condition(b) < 80 && spills.length < 9) {
-        m.dripping = true;
-        spills.push({ x: clamp(b.position.x, left + 10 * f, right - 10 * f), r: 4 * f, max: 32 * f, kind: 'water' });
-      }
-      if ((m.health ?? 0) > 0) continue;
-      m.health = 0;
-      m.dead = true;
-      if (required(b)) {
-        broken++;
-        tally(b, 'broken');
-      }
-      world.remove(b);
-      event(b, 'melted', `${ed.calledCap(b)} melted away.`, '{n} {name} melted away.');
-    }
-  }
-
   const climbStrain = job.slowClimbSpills ? createClimbStrain(road.profile) : null;
   /** Whether this climb's strain has been said: once for each hill. */
   let strainSaid = false;
@@ -3166,13 +3104,14 @@ export function createDelivery(
 
   /**
    * How a piece meets the road. Light pieces hop a few times, heavy ones barely bounce, a
-   * rug or an armchair hardly at all. Only tagged fragile pieces can break.
+   * rug or an armchair hardly at all. Only pieces that can break (tagged Fragile, or ice) do,
+   * on their first landing past their break speed.
    */
   function roadImpact(b: Body): { bounce: number; breaksAt: number } {
     const tuning = settingsFor(b);
     const material = materialFor(b);
     const bounce = clamp(0.5 - b.mass * 1.2, 0.1, 0.45) * (material.cushion < 0.5 ? 0.5 : 1);
-    return { bounce, breaksAt: tuning.fragile && !tuning.invulnerable ? tuning.safeImpact + physics.safeImpactBonus : Infinity };
+    return { bounce, breaksAt: canBreak(tuning, meta(b).shape) ? tuning.safeImpact + physics.safeImpactBonus : Infinity };
   }
 
   /** Splinters of a piece that broke on the road: they skid and hop along it, then fade. */
@@ -3267,10 +3206,8 @@ export function createDelivery(
         thud = !r.landed;
         r.vv = 0;
         r.landed = true;
-      } else if (m.bomb && settingsFor(b).explosive && hit > roadImpact(b).breaksAt &&
-          healthAfterFragileHit(m.health ?? settingsFor(b).maxHealth, hit, settingsFor(b)) <= 0) {
-        // The explosive tag triggers the blast when its fragile casing runs out of hits.
-        m.health = 0;
+      } else if (m.bomb && settingsFor(b).explosive && hit > roadImpact(b).breaksAt) {
+        // The explosive tag triggers the blast when its fragile casing breaks.
         m.dead = true;
         shatter(b);
         for (let i = 0; i < 8; i++) {
@@ -3279,8 +3216,7 @@ export function createDelivery(
         }
         announce('The bomb went off on the road behind the truck.');
         return;
-      } else if (hit > roadImpact(b).breaksAt &&
-          (m.health = healthAfterFragileHit(m.health ?? settingsFor(b).maxHealth, hit, settingsFor(b))) <= 0) {
+      } else if (hit > roadImpact(b).breaksAt) {
         m.dead = true;
         smashOnRoad(b, r);
         event(b, 'smashed', `${ed.calledCap(b)} smashed on the road.`, '{n} {name} smashed on the road.');
@@ -3513,7 +3449,6 @@ export function createDelivery(
     }
     for (const b of ed.bodies) moveRunner(b);
     carryOff();
-    melt();
     strainUphill();
     movePuffs();
     moveBits();
@@ -3730,11 +3665,6 @@ export function createDelivery(
         P.alpha = 1;
       }
       if (!watching) drawHitFlash(P, b, now);
-      if (!m.dead && !m.animal && condition(b) < 85 && !watching) {
-        const { x, y } = b.position;
-        P.line(x - 5 * f, y - 10 * f, x + 2 * f, y, C.red, 2 * f);
-        P.line(x + 2 * f, y, x - 3 * f, y + 9 * f, C.red, 2 * f);
-      }
       if (lag) P.restore();
     }
     stopTags(P);

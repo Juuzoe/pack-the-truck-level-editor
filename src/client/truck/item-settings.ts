@@ -9,6 +9,7 @@ try {
   setPreviewLevels(parseTeamBalance({ version: 1, items: {}, levels: saved, glue: {} }).levels);
 } catch { /* A damaged or unavailable local draft must not stop the game. */ }
 import { ANIMALS, ITEM_CATALOG, defaultItemSettings, type ItemSettings } from '../../shared/items';
+import { canBreak } from '../../shared/fragile';
 
 import { DEFAULT_GRIP, parseGripSettings, type GripSettings } from '../../shared/specials';
 let gelConfig = { ...DEFAULT_GRIP };
@@ -21,14 +22,12 @@ type NumericKey = { [K in keyof ItemSettings]: ItemSettings[K] extends number ? 
 type Field = [NumericKey, string, number, number, string?];
 const FIELDS: Field[] = [
   ['weight', 'Weight', 0.001, 200], ['score', 'Base score', 0, 100000], ['size', 'Size multiplier', 0.1, 4],
-  ['maxHealth', 'Health', 1, 10000], ['resistance', 'Damage resistance', 0.05, 100],
-  ['hitsToBreak', 'Hits to break', 2, 20, 'fragile'],
-  ['safeImpact', 'Safe impact speed', 0, 50], ['impactDamage', 'Impact damage', 0, 1000],
+  ['safeImpact', 'Breaks at hit speed', 0, 50, 'breakable'],
   ['friction', 'Sliding friction', 0, 2], ['staticFriction', 'Resting grip', 0, 4],
   ['bounce', 'Bounciness', 0, 1], ['airDrag', 'Motion damping', 0, 0.5],
   ['moveStrength', 'Animal movement', 0, 5, 'animal'], ['pushStrength', 'Animal pushing', 0, 5, 'animal'],
   ['pullRadius', 'Gravity field radius', 0, 400, 'orb'], ['pullStrength', 'Gravity pull', 0, 0.001, 'orb'],
-  ['explosionRadius', 'Explosion radius', 0, 1000, 'bomb'], ['explosionDamage', 'Explosion damage', 0, 1000, 'bomb'],
+  ['explosionRadius', 'Explosion radius', 0, 1000, 'bomb'],
   ['explosionPush', 'Explosion push', 0, 0.05, 'bomb'],
 ];
 let overrides: Record<string, ItemSettings> = {};
@@ -44,7 +43,7 @@ try {
         const value = values[key];
         // A default outside a field's range (the bonus glue weighs nothing) stays as it is, or
         // reloading the page would turn unchanged settings into custom ones.
-        if (typeof value === 'number' && Number.isFinite(value) && value !== config[key]) config[key] = Math.max(min, Math.min(max, key === 'hitsToBreak' ? Math.ceil(value) : value));
+        if (typeof value === 'number' && Number.isFinite(value) && value !== config[key]) config[key] = Math.max(min, Math.min(max, value));
       }
       for (const key of ['fragile', 'invulnerable', 'explosive', 'anchored', 'shatterOnImpact'] as const) {
         if (typeof values[key] === 'boolean') config[key] = values[key];
@@ -133,13 +132,13 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
     if (select.value === '__publish') { fields.append(team.publishPanel); return; }
     if (select.value === '__physics') {
       const hint = document.createElement('p');
-      hint.textContent = 'These values apply to every delivery. Movement and jump strength increase the response to the road. Higher friction and damping reduce movement. Safe impact bonus ignores small hits; damage multiplier controls harder hits. Apply settings restarts the selected delivery with your draft.';
+      hint.textContent = 'These values apply to every delivery. Movement and jump strength increase the response to the road. Higher friction and damping reduce movement. Extra safe impact speed is added to every break speed; the hard hit multiplier sets how far past it a hit must be to break a piece. Apply settings restarts the selected delivery with your draft.';
       fields.append(hint);
       for (const [key, label] of [
         ['motionStrength', 'Movement strength'], ['jumpStrength', 'Jump strength'],
         ['frictionScale', 'Friction multiplier'], ['bounceBoost', 'Extra bounce'],
         ['dragScale', 'Motion damping multiplier'], ['safeImpactBonus', 'Extra safe impact speed'],
-        ['damageScale', 'Impact damage multiplier'], ['edgeAssist', 'Edge forgiveness'],
+        ['damageScale', 'Hard hit multiplier'], ['edgeAssist', 'Edge forgiveness'],
         ['edgeZone', 'Edge forgiveness distance'],
       ] as const) {
         const row = document.createElement('label'); row.textContent = label;
@@ -163,15 +162,14 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
     const config = draft[select.value]; const d = ITEM_CATALOG.get(select.value);
     if (!config || !d) return;
     const fragileHint = document.createElement('p');
-    fragileHint.textContent = 'Only items tagged Fragile can break from hits. Small bumps do nothing. Hits to break sets how many substantial hits a fragile item takes to break. Ice still melts in heat.';
+    fragileHint.textContent = 'Items have no health. Only items tagged Fragile can break, and they break on the first hit faster than their break speed. Ice melts away the same way without the tag. Everything else, animals included, never breaks.';
     fields.append(fragileHint);
     for (const [key, label, min, max, condition] of FIELDS) {
-      if (key === 'resistance' || key === 'maxHealth') continue;
-      if (condition === 'fragile' && !config.fragile) continue;
+      if (condition === 'breakable' && !canBreak(config, d.shape)) continue;
       if (condition === 'animal' && !ANIMALS.has(d.shape) || condition === 'bomb' && d.shape !== 'bomb' || condition === 'orb' && d.shape !== 'gravityorb') continue;
       const row = document.createElement('label'); row.textContent = label;
       const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max);
-      input.step = key === 'hitsToBreak' ? '1' : 'any'; input.required = true; input.value = String(config[key]);
+      input.step = 'any'; input.required = true; input.value = String(config[key]);
       input.oninput = () => { if (input.checkValidity()) config[key] = input.valueAsNumber; };
       row.append(input); fields.append(row);
     }

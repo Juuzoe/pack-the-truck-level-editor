@@ -2,7 +2,7 @@ import { EXTRA_CARGO } from './extra-cargo.ts';
 import { TEAM_BALANCE } from './team-balance.ts';
 import { GLASS_IMPACT, ICE_FRICTION } from './specials.ts';
 import { BONUS_POINTS, BONUS_CARGO, PET_NAMES, ORIGINAL_JOBS, piecesOf, type CargoDef } from './levels.ts';
-import { materialOf, strengthOf } from './materials.ts';
+import { materialOf } from './materials.ts';
 
 export const ANIMALS = new Set(['rabbit', 'penguin', 'tortoise', 'sheep', 'crocodile', 'elephant', 'giraffe', 'sloth', 'duck', 'duckling', 'gorilla', 'goose', 'cat']);
 /** Nominal bounding footprints at scale 1. A standard small carton is worth 100. */
@@ -38,12 +38,12 @@ for (const d of EXTRA_CARGO) {
     (Math.max(...points.map(p => p[1]))-Math.min(...points.map(p => p[1])));
 }
 export type ItemSettings = {
-  weight: number; score: number; size: number; maxHealth: number; resistance: number;
-  hitsToBreak: number;
-  safeImpact: number; impactDamage: number; friction: number; staticFriction: number;
+  weight: number; score: number; size: number;
+  /** Break speed: a piece that can break (fragile, or ice) breaks on its first hit faster than this. */
+  safeImpact: number; friction: number; staticFriction: number;
   bounce: number; airDrag: number; moveStrength: number; pushStrength: number;
   pullRadius: number; pullStrength: number;
-  explosionRadius: number; explosionDamage: number; explosionPush: number;
+  explosionRadius: number; explosionPush: number;
   anchored: boolean; shatterOnImpact: boolean;
   fragile: boolean; invulnerable: boolean; explosive: boolean;
 };
@@ -51,15 +51,14 @@ export function originalItemSettings(id: string): ItemSettings {
   const d = ITEM_CATALOG.get(id);
   if (!d) throw new Error(`Unknown item: ${id}`);
   const fragile = ['lamp', 'plant', 'oil', 'cake', 'aquarium', 'glass', 'bomb'].includes(d.shape);
-  // Only the Fragile tag permits impact damage. Tagged pieces take several substantial
-  // hits, independently of their material; materials still set grip, bounce and cushioning.
+  // Pieces have no health. Only the Fragile tag (and ice) lets a piece break, on its first
+  // hit past its break speed; materials still set grip, bounce and cushioning.
   const animal = ANIMALS.has(d.shape);
   const material = materialOf(id, d.shape);
-  const round = (v: number) => Math.round(v * 1000) / 1000;
   return {
     weight: d.shape === 'statue' ? 12 : d.mass, score: ['gravityorb', 'glue'].includes(d.shape) ? 0 : d.bonus ? BONUS_POINTS : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
-    size: 1, maxHealth: 100, hitsToBreak: 3, resistance: round(strengthOf(id, d.shape) / (fragile ? 2 / 3 : 1)),
-    safeImpact: d.shape === 'glass' ? GLASS_IMPACT : fragile ? 2.8 : 3.5, impactDamage: 9,
+    size: 1,
+    safeImpact: d.shape === 'glass' ? GLASS_IMPACT : fragile ? 2.8 : 3.5,
     friction: d.shape === 'ice' ? ICE_FRICTION : animal ? 0.55 : material.friction,
     // Paws grip less than a crate's corners: an animal can be shoved or slide on a slope.
     staticFriction: d.shape === 'ice' ? 0 : animal ? 0.45 : material.frictionStatic,
@@ -67,7 +66,7 @@ export function originalItemSettings(id: string): ItemSettings {
     // Low air drag lets passengers slide and bounce instead of stopping in midair.
     airDrag: ANIMALS.has(d.shape) ? 0.008 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
     pullRadius: 145, pullStrength: 0.00003,
-    explosionRadius: 130, explosionDamage: 45, explosionPush: 0.006,
+    explosionRadius: 130, explosionPush: 0.006,
     anchored: false, shatterOnImpact: false,
     fragile, invulnerable: ANIMALS.has(d.shape) || d.shape === 'statue', explosive: d.shape === 'bomb',
   };

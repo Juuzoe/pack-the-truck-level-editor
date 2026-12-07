@@ -1,4 +1,4 @@
-import { healthAfterFragileHit } from '../../shared/fragile.ts';
+import { breaksOnHit } from '../../shared/fragile.ts';
 import { originalItemSettings, type ItemSettings } from '../../shared/items.ts';
 import { ORIGINAL_PHYSICS, cargoAcceleration, collisionDamage } from '../../shared/physics.ts';
 import { test } from 'node:test';
@@ -35,7 +35,9 @@ function rig(load: Body[], tuning?: ItemSettings) {
   const engine = Engine.create({ positionIterations: 10, velocityIterations: 8 });
   Composite.add(engine.world, load);
   const tracker = createImpactTracker<Body>();
-  const health = new Map(load.map((b) => [b, 100]));
+  // A meter for each body that starts at 100. Without tuning it drops by every hit's amount, to
+  // measure the impacts; with a piece's tuning it drops to 0 when the piece breaks.
+  const meter = new Map(load.map((b) => [b, 100]));
   let age = 0;
   let peak = 0;
   const rule: Parameters<typeof setContactRule>[0] = (pair, a, b, collision) => {
@@ -51,12 +53,12 @@ function rig(load: Body[], tuning?: ItemSettings) {
       for (let i = 0; i < count; i++) {
         Engine.update(engine, 1000 / 60);
         for (const [b, amount] of tracker.flush(++age, !!tuning)) {
-          const before = health.get(b) ?? 100;
-          health.set(b, tuning ? healthAfterFragileHit(before, amount, tuning) : before - amount);
+          const before = meter.get(b) ?? 100;
+          meter.set(b, tuning ? (breaksOnHit(amount, tuning) ? 0 : before) : before - amount);
         }
       }
     },
-    health: (b: Body) => health.get(b) ?? 100,
+    meter: (b: Body) => meter.get(b) ?? 100,
     peak: () => peak,
     activePairs: () => engine.pairs.list.filter((pair: { isActive: boolean }) => pair.isActive).length,
     close: () => clearContactRule(rule),
@@ -70,8 +72,8 @@ await test('resting stacks survive a long ride without passive damage', () => {
   const r = rig([floor, bottom, top]);
   try {
     r.step(1800);
-    assert.equal(r.health(bottom), 100);
-    assert.equal(r.health(top), 100);
+    assert.equal(r.meter(bottom), 100);
+    assert.equal(r.meter(top), 100);
   } finally { r.close(); }
 });
 
@@ -83,7 +85,7 @@ await test('fast sideways sliding is not an impact with the floor', () => {
     body.setVelocity(box, { x: 12, y: 0 });
     r.step(60);
     assert.ok(box.position.x > 500);
-    assert.equal(r.health(box), 100);
+    assert.equal(r.meter(box), 100);
   } finally { r.close(); }
 });
 
@@ -95,10 +97,10 @@ await test('a falling object is measured before the solver removes its incoming 
     body.setVelocity(box, { x: 0, y: 10 });
     r.step(8);
     assert.ok(r.peak() > 9);
-    assert.ok(r.health(box) > 50 && r.health(box) < 90, 'a visible hard hit should hurt without destroying the cargo');
-    const landedHealth = r.health(box);
+    assert.ok(r.meter(box) > 50 && r.meter(box) < 90, 'a visible hard hit should register as one measured impact');
+    const landed = r.meter(box);
     r.step(120);
-    assert.equal(r.health(box), landedHealth);
+    assert.equal(r.meter(box), landed);
   } finally { r.close(); }
 });
 
@@ -108,11 +110,11 @@ await test('a hard strike is detected even when the bodies already have an activ
   const r = rig([floor, box]);
   try {
     r.step(20);
-    assert.equal(r.health(box), 100);
+    assert.equal(r.meter(box), 100);
     assert.ok(r.activePairs() > 0, 'the strike must happen inside an ongoing contact');
     body.setVelocity(box, { x: 0, y: 7 });
     r.step();
-    assert.ok(r.health(box) < 100);
+    assert.ok(r.meter(box) < 100);
   } finally { r.close(); }
 });
 
@@ -159,7 +161,7 @@ await test('sensors cannot hurt cargo', () => {
   try {
     body.setVelocity(box, { x: 0, y: 10 });
     r.step(15);
-    assert.equal(r.health(box), 100);
+    assert.equal(r.meter(box), 100);
   } finally { r.close(); }
 });
 
@@ -180,10 +182,10 @@ await test('small real taps stay harmless through repeated settle and strike cyc
       body.setVelocity(box, { x: 0, y: 4.5 });
       r.step();
     }
-    assert.equal(r.health(box), 100);
+    assert.equal(r.meter(box), 100);
     body.setVelocity(box, { x: 0, y: 11 });
     r.step();
-    assert.ok(r.health(box) < 100);
+    assert.ok(r.meter(box) < 100);
   } finally { r.close(); }
 });
 
@@ -209,27 +211,26 @@ await test('the stronger road response produces a visibly higher jump in the Mat
   assert.ok(stronger > old * 2 && stronger > 15, JSON.stringify({ old, stronger }));
 });
 
-await test('fragile cargo breaks on its third separate hard landing in the real solver', () => {
+await test('fragile cargo shrugs off small taps and breaks on its first hard landing in the real solver', () => {
   const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
   const box = bodies.rectangle(0, 80, 20, 20, { frictionAir: 0, restitution: 0 });
   const tuning = originalItemSettings('glass');
   const r = rig([floor, box], tuning);
   try {
-    r.step(30);
-    assert.equal(r.health(box), 100);
-    for (let hit = 1; hit <= 3; hit++) {
-      body.setVelocity(box, { x: 0, y: 11 });
-      r.step();
-      assert.ok(Math.abs(r.health(box) - 100 * (3 - hit) / 3) < 1e-8);
-      const landed = r.health(box);
+    for (let tap = 0; tap < 5; tap++) {
       r.step(30);
-      assert.equal(r.health(box), landed, 'a resting contact cannot spend another hit');
+      body.setVelocity(box, { x: 0, y: 4.5 });
+      r.step();
     }
-    assert.equal(r.health(box), 0);
+    assert.equal(r.meter(box), 100);
+    r.step(30);
+    body.setVelocity(box, { x: 0, y: 11 });
+    r.step();
+    assert.equal(r.meter(box), 0);
   } finally { r.close(); }
 });
 
-await test('untagged cargo never loses health under repeated real hard strikes', () => {
+await test('untagged cargo never breaks under repeated real hard strikes', () => {
   const floor = bodies.rectangle(0, 100, 600, 20, { isStatic: true });
   const box = bodies.rectangle(0, 80, 20, 20, { frictionAir: 0 });
   const r = rig([floor, box], originalItemSettings('carton'));
@@ -239,7 +240,7 @@ await test('untagged cargo never loses health under repeated real hard strikes',
       body.setVelocity(box, { x: 0, y: 11 });
       r.step();
     }
-    assert.equal(r.health(box), 100);
+    assert.equal(r.meter(box), 100);
   } finally { r.close(); }
 });
 

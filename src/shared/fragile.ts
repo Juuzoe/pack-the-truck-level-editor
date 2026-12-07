@@ -1,9 +1,15 @@
 import type { ItemSettings } from './items.ts';
 
-/** Only tagged pieces lose condition. One substantial impact spends one hit, even at extreme speed. */
-export function healthAfterFragileHit(health: number, amount: number, tuning: ItemSettings): number {
-  if (!tuning.fragile || tuning.invulnerable || !Number.isFinite(amount) || amount < 1 || health <= 0) return health;
-  const hits = Math.max(2, Math.ceil(tuning.hitsToBreak));
-  const remaining = Math.ceil(health / tuning.maxHealth * hits - 1e-9);
-  return tuning.maxHealth * Math.max(0, remaining - 1) / hits;
-}
+/**
+ * Pieces have no health. Only a piece tagged Fragile, or ice, which melts away, can break at
+ * all, and nothing marked invulnerable ever does.
+ */
+export const canBreak = (tuning: ItemSettings, shape?: string): boolean =>
+  !tuning.invulnerable && (tuning.fragile || shape === 'ice');
+
+/**
+ * A piece that can break breaks on its first substantial hit: one past its break speed
+ * (`safeImpact`), worth 1 or more once cushions and mass have had their say.
+ */
+export const breaksOnHit = (amount: number, tuning: ItemSettings, shape?: string): boolean =>
+  canBreak(tuning, shape) && Number.isFinite(amount) && amount >= 1;

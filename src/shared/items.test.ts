@@ -2,17 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ITEM_CATALOG, defaultItemSettings, originalItemSettings, itemBasePoints } from './items.ts';
 import { CLASSIC_COUNT, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, totalPieces } from './levels.ts';
-import { maxPoints, parseResult, piecePoints, pieceValues } from './score.ts';
+import { maxPoints, parseResult, pieceValues } from './score.ts';
 
-void test('larger cartons score more, and condition scales their value', () => {
+void test('larger cartons score more', () => {
   const small = ITEM_CATALOG.get('carton');
   const medium = ITEM_CATALOG.get('medium');
   assert.ok(small && medium);
   assert.equal(itemBasePoints(small, originalItemSettings(small.id)), 100);
   assert.ok(itemBasePoints(medium, originalItemSettings(medium.id)) > itemBasePoints(small, originalItemSettings(small.id)));
-  assert.equal(piecePoints(50, 400), 200);
-  assert.equal(piecePoints(Number.NaN, 400), 0);
-  assert.equal(piecePoints(100, Number.POSITIVE_INFINITY), 0);
   const settings = originalItemSettings(small.id);
   assert.equal(itemBasePoints(small, { ...settings, size: 2 }), 400);
 });

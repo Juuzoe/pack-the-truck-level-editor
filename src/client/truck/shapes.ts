@@ -114,7 +114,6 @@ function everyday(kind: string, x: number, y: number, s: number): Body {
     color,
     cargo: kind,
     fragile: FRAGILE.has(kind),
-    health: 100,
     visualScale: s,
     visualOffset,
   } satisfies Meta;
@@ -212,7 +211,7 @@ function keepsake(kind: string, x: number, y: number, s: number): Body {
     color = '#cfeef7';
   }
   const b = M.Body.create({ parts, friction: 0.82, frictionStatic: 1, restitution: 0.04, density: 0.0018 });
-  return settle(b, { color, cargo: kind, fragile: true, health: 100 }, x, y, s);
+  return settle(b, { color, cargo: kind, fragile: true }, x, y, s);
 }
 
 /** Passengers and the impact bomb. */
@@ -333,12 +332,10 @@ function special(kind: string, x: number, y: number, size: number): Body {
   const m = meta(b);
   if (ANIMALS.has(kind)) {
     m.animal = true;
-    m.health = 100;
     M.Body.setDensity(b, kind === 'elephant' ? 0.004 : 0.0018);
   }
   if (kind === 'bomb') {
     m.bomb = true;
-    m.health = 100;
     m.fuse = 0;
   }
   return b;
