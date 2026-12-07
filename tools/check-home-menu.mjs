@@ -14,7 +14,7 @@ try {
   browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
   const errors = [];
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.on('pageerror', e => errors.push(e.message));
+  page.on('pageerror', e => { errors.push(e.message); console.error('Browser error:', e.message); });
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('http://127.0.0.1:5199/');
   await page.waitForSelector('#home-world canvas');
@@ -45,12 +45,13 @@ try {
   assert.equal(await page.locator('#levels').evaluate(n => n === document.activeElement), true);
   await page.keyboard.press('Tab');
   assert.equal(await page.locator('#tutorial').evaluate(n => n === document.activeElement), true);
+  console.log('HOME_LAYOUT_JPEG:'+(await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
   // Only gameplay's real sheets may supply scenery; the old home illustration is gone.
   const sheetRequests = [];
   page.on('response', r => { if (r.url().includes('.webp')) sheetRequests.push(r.url()); });
-  await page.waitForFunction(() => document.getElementById('home-world').dataset.world === 'mountains', {timeout:25000});
+  await page.waitForFunction(() => document.getElementById('home-world').dataset.world === 'mountains', null, {timeout:25000});
   await page.screenshot({path:'test-artifacts/home-mountains.png'});
-  await page.waitForFunction(() => document.getElementById('home-world').dataset.world === 'meadow', {timeout:25000});
+  await page.waitForFunction(() => document.getElementById('home-world').dataset.world === 'meadow', null, {timeout:25000});
   await page.screenshot({path:'test-artifacts/home-meadow.png'});
   const jpeg = await page.screenshot({type:'jpeg',quality:65});
   console.log('HOME_REVIEW_JPEG:'+jpeg.toString('base64'));

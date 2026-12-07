@@ -22,6 +22,7 @@ export function startHomeWorld(parent: HTMLElement, logo: HTMLElement): () => vo
     private blend = -1;
     private road = 0;
     private unit = 1;
+    private lastFrame = performance.now();
 
     create(): void {
       for (let i = 0; i < 2; i++) {
@@ -40,7 +41,12 @@ export function startHomeWorld(parent: HTMLElement, logo: HTMLElement): () => vo
       const observer = new ResizeObserver(measure);
       observer.observe(parent);
       observer.observe(logo);
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => observer.disconnect());
+      const resume = () => { this.lastFrame = performance.now(); };
+      document.addEventListener('visibilitychange', resume);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        observer.disconnect();
+        document.removeEventListener('visibilitychange', resume);
+      });
       parent.dataset.world = WORLDS[0];
     }
 
@@ -61,11 +67,14 @@ export function startHomeWorld(parent: HTMLElement, logo: HTMLElement): () => vo
       P.end();
     }
 
-    override update(_time: number, delta: number): void {
+    override update(): void {
+      const now = performance.now();
+      const elapsed = now - this.lastFrame;
+      this.lastFrame = now;
       if (document.hidden) return;
-      const dt = reduced.matches ? 0 : Math.min(delta, 80);
+      const dt = reduced.matches ? 0 : Math.min(elapsed, 1000);
       this.clock += dt;
-      this.travel += dt * 0.128 * this.unit;
+      this.travel += dt * 0.1012 * this.unit;
       this.elapsed += dt;
       const world = WORLDS[this.current]!;
       const next = WORLDS[(this.current + 1) % WORLDS.length]!;
@@ -82,6 +91,8 @@ export function startHomeWorld(parent: HTMLElement, logo: HTMLElement): () => vo
         this.layers[other]!.holder.setDepth(1).setAlpha(Math.min(1, this.blend / FADE));
         this.draw(other, next);
         if (this.blend >= FADE) {
+          // Hide the outgoing atlas before loading the third sheet evicts its texture.
+          this.layers[this.active]!.holder.setVisible(false);
           this.current = (this.current + 1) % WORLDS.length;
           this.active = other;
           this.elapsed = 0;
