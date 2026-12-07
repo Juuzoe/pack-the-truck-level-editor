@@ -1,6 +1,6 @@
 import { ITEM_CATALOG, itemBasePoints, type ItemSettings } from './items.ts';
 import { PEDAL_SECONDS, clockWorth, loadPoints, roadPedals } from './clock.ts';
-import { bonusOf, piecesOf, totalPieces, type CargoDef, type Job, type Passenger, type Stop } from './levels.ts';
+import { bonusOf, piecesOf, totalPieces, type CargoDef, type Fixture, type FixtureKind, type Job, type Passenger, type Stop } from './levels.ts';
 import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
 import { isSceneName, type SceneName } from './scenes.ts';
 
@@ -34,10 +34,54 @@ export const PLACES: Readonly<Record<string, { name: string; sign: string }>> = 
   market: { name: 'the market', sign: 'MARKET' },
 };
 
-/** The cargo a player level can carry: kinds the game already has, at their usual sizes. */
-export const CARGO_KINDS = ['carton', 'medium', 'suitcase', 'parcel', 'books', 'flour', 'barrel', 'longcrate', 'bench', 'basket', 'rug', 'armchair', 'wardrobe', 'bicycle', 'ladder', 'lamp', 'plant', 'statue'] as const;
-/** The animals that can ride along, one of each. */
-export const ANIMAL_KINDS = ['rabbit', 'cat', 'sheep', 'tortoise', 'penguin', 'goose', 'duck', 'sloth'] as const;
+/**
+ * The cargo a player level can carry: every kind the game has, at its usual size. New kinds go
+ * at the end, so the lists of levels made earlier read the same.
+ */
+export const CARGO_KINDS = [
+  'carton', 'medium', 'suitcase', 'parcel', 'books', 'flour', 'barrel', 'longcrate', 'bench', 'basket', 'rug', 'armchair', 'wardrobe', 'bicycle', 'ladder', 'lamp', 'plant', 'statue',
+  'oil', 'cake', 'aquarium', 'ice', 'glass', 'mirror', 'antique_lamp', 'orchid', 'bust', 'clock', 'gravityorb', 'bomb',
+] as const;
+/** Kinds so big or so special that a truck takes one at most. */
+export const ONE_ONLY: readonly string[] = ['statue', 'clock', 'bust', 'aquarium', 'gravityorb', 'bomb'];
+/** The animals that can ride along, one of each: every one the game has. */
+export const ANIMAL_KINDS = ['rabbit', 'cat', 'sheep', 'tortoise', 'penguin', 'goose', 'duck', 'sloth', 'duckling', 'crocodile', 'elephant', 'giraffe', 'gorilla'] as const;
+
+/**
+ * The fixtures a player can put in the bed, and each one's size in bed units. `y` is how high
+ * its centre stands; a shelf and a canopy take their height from the author instead.
+ */
+export const FIXTURE_KINDS = ['grip', 'divider', 'shelf', 'canopy', 'step', 'ramp', 'arch'] as const satisfies readonly FixtureKind[];
+const FIXTURE_SIZES: Record<FixtureKind, { w: number; h: number; y: number; angle?: number }> = {
+  grip: { w: 90, h: 4, y: 2 },
+  divider: { w: 8, h: 50, y: 25 },
+  shelf: { w: 68, h: 7, y: 70 },
+  canopy: { w: 86, h: 7, y: 95 },
+  step: { w: 40, h: 22, y: 11 },
+  ramp: { w: 55, h: 9, y: 7, angle: -0.17 },
+  arch: { w: 36, h: 16, y: 8 },
+};
+/** A shelf or canopy stands this far up the bed, in percent of its height. */
+export const FIXTURE_HIGH = [25, 85] as const;
+export const FIXTURES_MOST = 5;
+
+/**
+ * One fixture of a bed laid out by the author: its kind, where its middle is along the bed in
+ * percent from the open back, and for a shelf or a canopy how high it is in percent of the bed.
+ */
+export type CustomFixture = { kind: FixtureKind; at: number; high?: number };
+
+/** The bed's fixtures in the game's bed units: kept inside the bed and below the roof. */
+export function customLayout(spec: Pick<CustomSpec, 'w' | 'h' | 'layout'>): Fixture[] {
+  return (spec.layout ?? []).map((p) => {
+    const size = FIXTURE_SIZES[p.kind];
+    const w = Math.min(size.w, spec.w * 0.45);
+    const h = p.kind === 'divider' ? Math.min(size.h, spec.h * 0.4) : size.h;
+    const y = p.kind === 'shelf' || p.kind === 'canopy' ? Math.round((spec.h * (p.high ?? 50)) / 100) : p.kind === 'divider' ? h / 2 : size.y;
+    const x = Math.min(spec.w - w / 2, Math.max(w / 2, (spec.w * p.at) / 100));
+    return { kind: p.kind, x: Math.round(x), y, w, h, ...(size.angle ? { angle: size.angle } : {}) };
+  });
+}
 
 export const CUSTOM_LIMITS = {
   w: [200, 420],
@@ -101,6 +145,8 @@ export type CustomSpec = {
   scene?: SceneName;
   /** The name its author gave it. Without one the level is named after its stops or its road. */
   name?: string;
+  /** The bed laid out by hand. Without it the bed has the fixtures a player level always gets. */
+  layout?: CustomFixture[];
 };
 
 /** How long a level's name can be, in characters. */
@@ -176,6 +222,7 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     load.push({ id: row.id, count: row.count });
   }
   if ((load.find((c) => c.id === 'statue')?.count ?? 0) > 1) return no('A truck carries one statue at most.');
+  if (load.some((c) => ONE_ONLY.includes(c.id) && c.count > 1)) return no('A truck carries one of each of the biggest pieces at most.');
   const riders: string[] = [];
   for (const a of animals) {
     if (!isAnimalKind(a) || riders.includes(a)) return no('An animal is not valid.');
@@ -230,6 +277,18 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     // Balance for a piece that is not on board, or that changes nothing, says nothing.
     if (!isUsual(entry) && (load.some((c) => c.id === entry.id) || riders.includes(entry.id))) tuned.push(entry);
   }
+  const bed: CustomFixture[] = [];
+  const layout = input.layout;
+  if (layout !== undefined) {
+    if (!Array.isArray(layout) || layout.length > FIXTURES_MOST) return no(`A bed has ${FIXTURES_MOST} fixtures at most.`);
+    for (const p of layout) {
+      if (!isRecord(p) || !(FIXTURE_KINDS as readonly unknown[]).includes(p.kind) || !isInt(p.at, 0, 100)) return no('A fixture in the bed is not valid.');
+      const kind = p.kind as FixtureKind;
+      const raised = kind === 'shelf' || kind === 'canopy';
+      if (raised && !isInt(p.high, FIXTURE_HIGH[0], FIXTURE_HIGH[1])) return no('A shelf in the bed is not valid.');
+      bed.push({ kind, at: p.at, ...(raised ? { high: p.high as number } : {}) });
+    }
+  }
   const { scene } = input;
   if (scene !== undefined && !isSceneName(scene)) return no('The world is not one the game has.');
   const named = input.name === undefined ? { ok: true as const, name: '' } : cleanLevelName(input.name);
@@ -245,6 +304,7 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
       // The green hills are what a level without a world gets, so they are not written down.
       ...(scene && scene !== 'meadow' ? { scene } : {}),
       ...(named.name ? { name: named.name } : {}),
+      ...(layout !== undefined ? { layout: bed } : {}),
     },
   };
 }
@@ -428,6 +488,7 @@ export function customLevel(spec: CustomSpec, name = customTitle(spec)): { job: 
     slower: spec.slower ?? pedals.slower,
     scene: spec.scene ?? 'meadow',
     ...(spec.roof ? { roof: true } : {}),
+    ...(spec.layout ? { layout: customLayout(spec) } : {}),
     ...(spec.glue ? { glue: spec.glue } : {}),
     ...(animals.length ? { animals } : {}),
     ...(tuned.size ? { balance: Object.fromEntries([...tuned].map(([id, b]) => [id, { weight: b.weight / 100, strength: b.strength / 100 }])) } : {}),

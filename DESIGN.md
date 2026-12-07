@@ -76,6 +76,9 @@ Each pedal is its own tank: sky for Slower and leaf for Faster, draining towards
 ## Your levels
 On the Players tab the player's own things come first, in groups under small ink-soft headings: Your drafts, Your levels, then By other players. Each row of your own is a white sticker for the level itself, with paper icon buttons of the same height beside it: a bin to delete, and on a published level two sheets to edit a copy. Deleting turns the row into a dashed-edged question with a coral Delete button and a white Keep button, and a line under the tabs says what was deleted.
 
+## Truck layout in the level editor
+The author keeps the usual fixtures or lays the bed out by hand: up to five fixtures (the green mat, a divider, a shelf, a high shelf, a raised step, a ramp, a wheel arch), each placed along the bed with a slider and, for a shelf, a height. A side view of the bed above the rows shows them in the colours the truck draws them in, with the open back on the left as a red dashed line and the cab on the right.
+
 ## Animal tips
 Each card is a paper card with a sky-blue picture framed in ink: the animal on plank-brown truck bed, with small cartons where the trick needs them and the red dashed line of the open back when the trick sends something out of it. The picture loops every 3.2 seconds and stands still under reduced motion. An animal whose trick changes how it stands steps through the game's own drawings of it: the tortoise inside its shell, the sloth rubbing its head and throwing, the crocodile's jaws open and shut. Before a delivery the card opens for each animal aboard the player has not met, with a line above the picture that says so, and Start packing in place of Got it. Under it come the animal's name and one sentence, then the sun Got it button. Shown again beside the animal, it is the same card without the button.
 

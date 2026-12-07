@@ -1,4 +1,4 @@
-import { ANIMAL_KINDS, BALANCE_SIDES, BALANCE_STEPS, CARGO_KINDS, CUSTOM_LIMITS, PLACES, ROAD_PARTS, customLevel, customMaximum, customTitle, isUsual, parseCustomSpec, type CustomSpec, type RoadPart } from '../../shared/custom';
+import { ANIMAL_KINDS, BALANCE_SIDES, BALANCE_STEPS, CARGO_KINDS, CUSTOM_LIMITS, FIXTURE_HIGH, FIXTURE_KINDS, FIXTURES_MOST, ONE_ONLY, PLACES, ROAD_PARTS, customLayout, customLevel, customMaximum, customTitle, isUsual, parseCustomSpec, type CustomFixture, type CustomSpec, type RoadPart } from '../../shared/custom';
 import { ITEM_CATALOG } from '../../shared/items';
 import { PEDAL_SECONDS, STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
@@ -14,6 +14,56 @@ const LENGTHS: [number, string][] = [[240, 'Short, 4.8 m'], [300, 'Medium, 6.0 m
 const HEIGHTS: [number, string][] = [[130, 'Low'], [160, 'Medium'], [190, 'High']];
 
 const SIDE_LABELS = { size: 'Size', weight: 'Weight', strength: 'Strength' } as const;
+
+/** The fixtures of a bed laid out by hand, by name, and the colours the truck draws them in. */
+const FIXTURE_NAMES: Readonly<Record<CustomFixture['kind'], string>> = {
+  grip: 'Green mat',
+  divider: 'Divider',
+  shelf: 'Shelf',
+  canopy: 'High shelf',
+  step: 'Raised step',
+  ramp: 'Ramp',
+  arch: 'Wheel arch',
+};
+const FIXTURE_COLOURS: Readonly<Record<CustomFixture['kind'], string>> = {
+  grip: '#7cc96b',
+  divider: '#c59a65',
+  shelf: '#829da1',
+  canopy: '#829da1',
+  step: '#4f948f',
+  ramp: '#c59a65',
+  arch: '#4f948f',
+};
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** A side view of the bed with its fixtures: the open back on the left, the cab on the right. */
+function bedPicture(spec: CustomSpec): SVGSVGElement {
+  const pad = 12;
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${spec.w + pad * 2 + 20} ${spec.h + pad * 2}`);
+  svg.setAttribute('class', 'custom-bed');
+  svg.setAttribute('aria-hidden', 'true');
+  const floor = pad + spec.h;
+  const shape = (tag: string, attrs: Record<string, string | number>) => {
+    const node = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    svg.append(node);
+    return node;
+  };
+  shape('rect', { x: pad, y: pad, width: spec.w, height: spec.h, fill: '#e8f5f8' });
+  shape('line', { x1: pad, y1: pad, x2: pad, y2: floor, stroke: '#d4343a', 'stroke-width': 2.5, 'stroke-dasharray': '6 5' });
+  if (spec.roof) shape('rect', { x: pad, y: pad - 6, width: spec.w + 6, height: 6, fill: '#5aa6a0', stroke: '#17132b', 'stroke-width': 2 });
+  shape('rect', { x: pad + spec.w, y: pad, width: 8, height: spec.h, fill: '#5aa6a0', stroke: '#17132b', 'stroke-width': 2 });
+  shape('rect', { x: pad + spec.w + 8, y: pad + spec.h * 0.35, width: 12, height: spec.h * 0.65, rx: 3, fill: '#ff7b5c', stroke: '#17132b', 'stroke-width': 2 });
+  shape('rect', { x: pad - 4, y: floor, width: spec.w + 12, height: 8, fill: '#5aa6a0', stroke: '#17132b', 'stroke-width': 2 });
+  for (const p of customLayout(spec)) {
+    const cx = pad + p.x;
+    const cy = floor - p.y;
+    const r = shape('rect', { x: cx - p.w / 2, y: cy - p.h / 2, width: p.w, height: p.h, rx: 2, fill: FIXTURE_COLOURS[p.kind], stroke: '#17132b', 'stroke-width': 2 });
+    if (p.angle) r.setAttribute('transform', `rotate(${(p.angle * 180) / Math.PI} ${cx} ${cy})`);
+  }
+  return svg;
+}
 
 /** A small picture of each world, for the list of worlds (tools/build-scenes.py). */
 const WORLD_PICTURES: Readonly<Record<SceneName, string>> = {
@@ -191,12 +241,98 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
     }
     body.append(section('Truck', truck, roof));
 
+    // ---- The bed: the usual fixtures, or the author's own, each placed along the bed.
+    const bed = make('div', '', 'custom-layout');
+    const own = draft.layout !== undefined;
+    const modes = select('Fixtures', [['usual', 'The usual ones for this truck'], ['own', 'Laid out by hand']], own ? 'own' : 'usual', (v) => {
+      if (v === 'own') draft.layout = draft.layout ?? [{ kind: 'grip', at: 30 }];
+      else delete draft.layout;
+    });
+    const modeControl = modes.querySelector('select');
+    if (modeControl) modeControl.dataset.at = 'layout-mode';
+    bed.append(modes);
+    const picture = bedPicture(draft);
+    if (own) bed.append(picture);
+    const redrawBed = () => {
+      keep();
+      check();
+      const next = bedPicture(draft);
+      bed.querySelector('.custom-bed')?.replaceWith(next);
+    };
+    const spot = (at: number) => (at < 25 ? 'near the open back' : at > 75 ? 'by the cab' : 'in the middle');
+    (draft.layout ?? []).forEach((p, i) => {
+      const row = make('fieldset', '', 'custom-fixture');
+      row.append(make('legend', `Fixture ${i + 1}`));
+      const kind = select('Kind', FIXTURE_KINDS.map((k) => [k, FIXTURE_NAMES[k]]), p.kind, (v) => {
+        const k = FIXTURE_KINDS.find((f) => f === v) ?? 'grip';
+        const raised = k === 'shelf' || k === 'canopy';
+        draft.layout?.splice(i, 1, { kind: k, at: p.at, ...(raised ? { high: p.high ?? (k === 'canopy' ? 65 : 45) } : {}) });
+      });
+      const kindControl = kind.querySelector('select');
+      if (kindControl) kindControl.dataset.at = `fixture-kind-${i}`;
+      const slider = (label: string, min: number, max: number, value: number, words: (v: number) => string, set: (v: number) => void, at: string) => {
+        const wrap = make('label', '', 'custom-field custom-slider');
+        const input = make('input');
+        input.type = 'range';
+        input.min = String(min);
+        input.max = String(max);
+        input.step = '5';
+        input.value = String(value);
+        input.dataset.at = at;
+        input.setAttribute('aria-valuetext', words(value));
+        const said = make('span', words(value), 'custom-slider-value');
+        input.oninput = () => {
+          const v = Number(input.value);
+          set(v);
+          input.setAttribute('aria-valuetext', words(v));
+          said.textContent = words(v);
+          redrawBed();
+        };
+        wrap.append(make('span', label), input, said);
+        return wrap;
+      };
+      row.append(
+        kind,
+        slider('Along the bed', 0, 100, p.at, (v) => `${v}%, ${spot(v)}`, (v) => (p.at = v), `fixture-at-${i}`)
+      );
+      if (p.kind === 'shelf' || p.kind === 'canopy')
+        row.append(slider('Height', FIXTURE_HIGH[0], FIXTURE_HIGH[1], p.high ?? 50, (v) => `${v}% of the way up`, (v) => (p.high = v), `fixture-high-${i}`));
+      const remove = make('button', 'Remove', 'custom-remove');
+      remove.type = 'button';
+      remove.dataset.at = `fixture-remove-${i}`;
+      remove.setAttribute('aria-label', `Remove fixture ${i + 1}, the ${FIXTURE_NAMES[p.kind].toLowerCase()}`);
+      remove.onclick = () => {
+        draft.layout?.splice(i, 1);
+        render();
+      };
+      row.append(remove);
+      bed.append(row);
+    });
+    if (own) {
+      const add = make('button', 'Add a fixture');
+      add.type = 'button';
+      add.dataset.at = 'fixture-add';
+      add.disabled = (draft.layout?.length ?? 0) >= FIXTURES_MOST;
+      add.onclick = () => {
+        draft.layout = [...(draft.layout ?? []), { kind: 'divider', at: 60 }];
+        render();
+      };
+      bed.append(add);
+    }
+    body.append(
+      section(
+        'Truck layout',
+        make('p', own ? `Put up to ${FIXTURES_MOST} fixtures in the bed. The open back is on the left and the cab on the right.` : 'The bed gets a green mat and one more fixture, as every player level does. Lay it out by hand to place your own.', 'custom-note'),
+        bed
+      )
+    );
+
     // ---- The cargo: a count for each kind, with buttons to take one off or add one.
     const cargo = make('div', '', 'custom-cargo');
     for (const id of CARGO_KINDS) {
       const count = draft.cargo.find((c) => c.id === id)?.count ?? 0;
       const row = make('div', '', 'custom-count');
-      const most = id === 'statue' ? 1 : CUSTOM_LIMITS.count[1];
+      const most = ONE_ONLY.includes(id) ? 1 : CUSTOM_LIMITS.count[1];
       const change = (by: number) => {
         const next = Math.max(0, Math.min(most, count + by));
         draft.cargo = draft.cargo.filter((c) => c.id !== id);

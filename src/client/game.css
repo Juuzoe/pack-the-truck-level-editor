@@ -4979,3 +4979,51 @@ button.icon[hidden] {
     animation: none;
   }
 }
+
+/* Truck layout in the level editor: a side view of the bed, then a row for each fixture. */
+.custom-layout {
+  display: grid;
+  gap: 10px;
+}
+
+.custom-bed {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.custom-fixture {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: end;
+  margin: 0;
+  padding: 10px;
+  border: 2px dashed rgb(23 19 43 / 0.3);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.custom-fixture legend {
+  padding: 0 4px;
+  font-weight: 800;
+}
+
+.custom-slider input {
+  width: 100%;
+  min-height: var(--tap);
+  accent-color: var(--ink);
+}
+
+.custom-slider-value {
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.custom-layout > button,
+.custom-remove {
+  justify-self: start;
+}

@@ -297,3 +297,36 @@ void test('a draft remembers which published level it changes', () => {
   const other = parseCustomDraft({ id: 'abcdefgh', spec: SPEC, updated: 5, of: '<script>' });
   assert.ok(other && !('of' in other));
 });
+
+void test('a bed laid out by hand is checked, kept, and its fixtures stay inside the bed', () => {
+  const layout = [{ kind: 'grip', at: 0 }, { kind: 'shelf', at: 100, high: 60 }, { kind: 'divider', at: 50 }] as const;
+  const parsed = parseCustomSpec({ ...SPEC, layout });
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.spec.layout, layout);
+  const { job } = customLevel(parsed.spec);
+  assert.equal(job.layout?.length, 3);
+  for (const p of job.layout ?? []) {
+    assert.ok(p.x - p.w / 2 >= 0 && p.x + p.w / 2 <= SPEC.w, `${p.kind} is inside the bed`);
+    assert.ok(p.y + p.h / 2 <= SPEC.h, `${p.kind} is below the top of the bed`);
+  }
+  // An empty bed is a layout too: no fixtures at all, rather than the usual ones.
+  const empty = parseCustomSpec({ ...SPEC, layout: [] });
+  assert.ok(empty.ok);
+  assert.deepEqual(customLevel(empty.spec).job.layout, []);
+  // Without one, the level keeps the fixtures every player level gets.
+  assert.equal(customLevel(SPEC).job.layout, undefined);
+  const bad: unknown[] = [
+    [{ kind: 'trapdoor', at: 10 }],
+    [{ kind: 'grip', at: 120 }],
+    [{ kind: 'shelf', at: 10 }],
+    Array.from({ length: 6 }, () => ({ kind: 'grip', at: 10 })),
+  ];
+  for (const b of bad) assert.equal(parseCustomSpec({ ...SPEC, layout: b }).ok, false);
+});
+
+void test('a player level can carry every piece and animal the game has, one of the biggest at most', () => {
+  const parsed = parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 1 }, { id: 'glass', count: 2 }, { id: 'carton', count: 2 }], animals: ['elephant', 'gorilla'], stops: [] });
+  assert.ok(parsed.ok);
+  assert.ok(customLevel(parsed.spec).job.cargo.some((c) => c.id === 'aquarium'));
+  assert.equal(parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 2 }, { id: 'carton', count: 3 }] }).ok, false);
+});
