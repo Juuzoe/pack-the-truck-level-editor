@@ -190,3 +190,15 @@ cargo-creativity:
     expire_in: 14 days
     paths:
       - test-artifacts/
+
+compound-inertia:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/compound-cargo-inertia"'
+  script:
+    - npm ci --no-audit --no-fund
+    - npm run type-check
+    - npm run lint
+    - npm test
+    - npm run build
+    - node tools/check-compound-inertia.mjs

@@ -1,4 +1,5 @@
 import { SvgArt, glueArtIcon } from './svg-art';
+import { compoundInertia } from '../../shared/compound-inertia';
 import { BONUS_POINTS } from '../../shared/levels';
 import { drawAnimal } from './animals';
 import { ANIMAL_BODIES } from './animal-bodies';
@@ -345,12 +346,13 @@ function special(kind: string, x: number, y: number, size: number): Body {
 
 /** Builds a cargo body centred on (x, y). It is not added to the world. */
 export function makeShape(kind: string, x: number, y: number, s = 1): Body {
-  const extra = makeExtraCargo(kind, x, y, s);
-  if (extra) return extra;
-  if (FURNITURE.has(kind)) return furniture(kind, x, y, s);
-  if (EVERYDAY.has(kind)) return everyday(kind, x, y, s);
-  if (KEEPSAKES.has(kind)) return keepsake(kind, x, y, s);
-  return special(kind, x, y, s);
+  const b = makeExtraCargo(kind, x, y, s) ??
+    (FURNITURE.has(kind) ? furniture(kind, x, y, s) :
+      EVERYDAY.has(kind) ? everyday(kind, x, y, s) :
+      KEEPSAKES.has(kind) ? keepsake(kind, x, y, s) : special(kind, x, y, s));
+  // Applied once at construction, before item mass tuning or an animal's rotation lock.
+  M.Body.setInertia(b, compoundInertia(b));
+  return b;
 }
 
 const icons = new Map<string, string>();
