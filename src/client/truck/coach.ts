@@ -97,7 +97,10 @@ const STEPS: Step[] = [
   },
   {
     id: 'pick',
-    anchor: () => byId('inventory'),
+    // The tip points at the next piece to pick: the one picked already if any are left of it,
+    // or else the first in the list with some left.
+    anchor: () =>
+      document.querySelector('#inventory .part.active:not(.empty)') ?? document.querySelector('#inventory .part:not(.empty)') ?? byId('inventory'),
     side: 'bottom',
     say: () => 'Nice one. Pick the next piece from your cargo, then put it in the truck the same way.',
     shows: (v) => v.phase === 'plan',
