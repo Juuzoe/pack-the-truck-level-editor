@@ -1,4 +1,5 @@
 import type { Painter } from './painter';
+import type { Vec } from './core';
 import { bandOf, type Layer, type Life } from './scenes';
 import { EDGE, type Scenery } from './scenery';
 
@@ -46,13 +47,29 @@ function sky(P: Painter, f: Frame): void {
   if (y1 > y) P.rect(x0, y, x1 - x0, y1 - y, colour);
 }
 
-/** The sun: a plain disc in a soft glow that slowly breathes. A low sun sets behind the hills. */
+/**
+ * The sun: a disc in a soft glow that slowly breathes, with a smile, rosy cheeks and happy
+ * eyes in a warm brown, not ink, as it is far away. A low sun sets behind the hills.
+ */
 function sun(P: Painter, f: Frame, W: number): void {
   const { colour, glow, rise, size = 1 } = f.scenery.scene.sun;
   const x = W * 0.82;
   const y = rise === undefined ? 91 : f.line - rise * f.unit;
-  P.circle(x, y, (50 + Math.sin(f.clock / 1900) * 2.5) * size, glow);
-  P.circle(x, y, 36 * size, colour);
+  const s = size;
+  P.circle(x, y, (50 + Math.sin(f.clock / 1900) * 2.5) * s, glow);
+  P.circle(x, y, 36 * s, colour);
+  const face = '#b8742a';
+  P.circle(x - 20 * s, y + 7 * s, 5.5 * s, '#ffb08a');
+  P.circle(x + 20 * s, y + 7 * s, 5.5 * s, '#ffb08a');
+  // Eyes shut in a smile, as little upturned arcs, and the smile itself.
+  const arc = (cx: number, cy: number, rx: number, ry: number, from: number, to: number): Vec[] =>
+    Array.from({ length: 9 }, (_, i) => {
+      const a = ((from + ((to - from) * i) / 8) * Math.PI) / 180;
+      return { x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry };
+    });
+  P.polyline(arc(x - 11 * s, y - 3 * s, 5.5 * s, 5 * s, 200, 340), 3.4 * s, face);
+  P.polyline(arc(x + 11 * s, y - 3 * s, 5.5 * s, 5 * s, 200, 340), 3.4 * s, face);
+  P.polyline(arc(x, y + 4 * s, 13 * s, 10 * s, 20, 160), 3.8 * s, face);
 }
 
 /** One band, copy after copy across the view, with its own colour under it. */

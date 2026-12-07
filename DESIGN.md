@@ -76,12 +76,15 @@ On the Players tab the player's own things come first, in groups under small ink
 ## Animal tips
 Each card is a paper card with a sky-blue picture framed in ink: the animal on plank-brown truck bed, with small cartons where the trick needs them and the red dashed line of the open back when the trick sends something out of it. The picture loops every 3.2 seconds and stands still under reduced motion. An animal whose trick changes how it stands steps through the game's own drawings of it: the tortoise inside its shell, the sloth rubbing its head and throwing, the crocodile's jaws open and shut. Before a delivery the card opens for each animal aboard the player has not met, with a line above the picture that says so, and Start packing in place of Got it. Under it come the animal's name and one sentence, then the sun Got it button. Shown again beside the animal, it is the same card without the button.
 
+## Controls
+The Controls dialog opens on a picture for each thing to do, like the animal tips: a sky-blue picture framed in ink with one sentence under it (place, move, turn, the pedals, pause, undo). The moves loop once every three seconds and stand still under reduced motion. Every key follows in a fold.
+
 ## Copy
 voice: plain, specific sentences that name the piece ("The small carton broke.")
 banned openers: Empower, Unlock, Transform, Elevate, Supercharge, Seamless
 
 ## Life in the scene
-Trees lean a degree or so in the wind, chimneys smoke, and the windmill and the wind pump turn. Each world has its own life: sheep on the green hills with a balloon over them, sailing boats and a lighthouse that glows and fades by the sea, bats and fireflies at dusk, vultures and a tumbleweed in the canyon, an eagle over the mountains, a caravan of camels past the pyramids. In the field butterflies, a crab or a beetle keep to their spots, and wings beat under three times a second. Reduced motion stills all of it.
+The sun smiles, with happy eyes and rosy cheeks drawn in a warm brown (#b8742a), not ink, as it is far away; the home screen's sun has the same face. Trees lean a degree or so in the wind, chimneys smoke, and the windmill and the wind pump turn. Each world has its own life: sheep on the green hills with a balloon over them, sailing boats and a lighthouse that glows and fades by the sea, bats and fireflies at dusk, vultures and a tumbleweed in the canyon, an eagle over the mountains, a caravan of camels past the pyramids. In the field butterflies, a crab or a beetle keep to their spots, and wings beat under three times a second. Reduced motion stills all of it.
 
 ## Home screen commitments
 1. FOCAL POINT: the truck, drawn large on the road, loaded far past its load limit.

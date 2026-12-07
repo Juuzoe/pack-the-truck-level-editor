@@ -1546,11 +1546,11 @@ button.link:active {
   top: 0;
   left: 0;
   z-index: 40;
-  width: min(330px, calc(100vw - 16px));
+  width: min(380px, calc(100vw - 16px));
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 10px 10px 10px 12px;
+  padding: 12px 12px 12px 14px;
   border: 3px solid var(--ink);
   border-radius: 18px;
   background: var(--paper);
@@ -1610,8 +1610,8 @@ button.link:active {
 
 .coach-face {
   flex: none;
-  width: 46px;
-  height: 46px;
+  width: 52px;
+  height: 52px;
 }
 
 .coach-face svg {
@@ -1641,12 +1641,12 @@ button.link:active {
 }
 
 .coach-who b {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 800;
 }
 
 .coach-who span {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--ink-soft);
 }
@@ -1686,7 +1686,7 @@ button.link:active {
   color: var(--ink);
   border-width: 2px;
   box-shadow: 0 3px 0 var(--ink);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .coach-skip:hover {
@@ -1694,7 +1694,7 @@ button.link:active {
 }
 
 .coach-text {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1.4;
   text-wrap: pretty;
@@ -4858,4 +4858,124 @@ button.icon[hidden] {
   font-size: 17px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Controls: a picture for each thing to do, like the animal tips' cards: a sky-blue picture
+ * framed in ink with one sentence under it. Every key comes after, in a fold.
+ */
+.controls-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+
+.controls-pictures figure {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.controls-pictures svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #bfe7f3;
+  border-bottom: 2.5px solid var(--ink);
+}
+
+.controls-pictures figcaption {
+  padding: 8px 10px 10px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.controls-keys summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* The pictures show the move slowly, once every three seconds. */
+.pic-drop {
+  animation: pic-drop 3s ease-in-out infinite;
+}
+
+.pic-slide {
+  animation: pic-slide 3s ease-in-out infinite;
+}
+
+.pic-turn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pic-turn 3s ease-in-out infinite;
+}
+
+.pic-fast {
+  animation: pic-press 3s ease-in-out infinite;
+}
+
+@keyframes pic-drop {
+  0%,
+  15% {
+    transform: translate(-80px, -10px);
+    opacity: 0;
+  }
+  45%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes pic-slide {
+  0%,
+  15% {
+    transform: none;
+  }
+  60%,
+  80% {
+    transform: translateX(64px);
+  }
+}
+
+@keyframes pic-turn {
+  0%,
+  100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes pic-press {
+  0%,
+  30%,
+  80%,
+  100% {
+    transform: none;
+  }
+  40%,
+  70% {
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pic-drop,
+  .pic-slide,
+  .pic-turn,
+  .pic-fast {
+    animation: none;
+  }
 }

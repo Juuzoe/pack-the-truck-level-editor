@@ -81,6 +81,7 @@ p {
   overflow: clip;
 }
 
+/* The sun smiles, as the game's does: happy eyes, rosy cheeks and a smile in a warm brown. */
 .sun {
   position: absolute;
   top: 22px;
@@ -88,7 +89,7 @@ p {
   width: clamp(48px, 8vw, 92px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #ffd45c;
+  background: #ffd45c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='22' cy='60' r='8' fill='%23ffb08a'/%3E%3Ccircle cx='78' cy='60' r='8' fill='%23ffb08a'/%3E%3Cg fill='none' stroke='%23b8742a' stroke-width='5.5' stroke-linecap='round'%3E%3Cpath d='M27 44q8-9 16 0M57 44q8-9 16 0'/%3E%3Cpath d='M32 58q18 18 36 0'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
   box-shadow: 0 0 0 clamp(8px, 1.4vw, 16px) rgb(255 255 255 / 0.4);
 }
 
