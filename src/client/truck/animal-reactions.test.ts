@@ -1,4 +1,4 @@
-import { CROCODILE_MOUTH, ELEPHANT_NOSTRIL } from './animal-art.ts';
+import { CROCODILE_JAW_LENGTH, CROCODILE_MOUTH, ELEPHANT_NOSTRIL } from './animal-art.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -186,7 +186,7 @@ await test('elephant visibly inhales before one directional sneeze', () => {
   assert.equal(front.velocity.x, vx);
 });
 
-await test('crocodile grips only mouth cargo and creates one reciprocal joint, cleaned up on loss', () => {
+await test('crocodile bites only mouth cargo and holds it with its joints, cleaned up on loss', () => {
   const b = passenger('crocodile');
   const c = cargo(0, -50);
   tick(b, [b, c], 70);
@@ -201,15 +201,68 @@ await test('crocodile grips only mouth cargo and creates one reciprocal joint, c
   });
   links.sync([b, c]);
   links.sync([b, c]);
-  assert.equal(joints.length, 1);
-  assert.equal(joints[0]?.bodyA, b);
-  assert.equal(joints[0]?.bodyB, c);
+  assert.equal(joints.length, 2);
+  for (const joint of joints) {
+    assert.equal(joint.bodyA, b);
+    assert.equal(joint.bodyB, c);
+  }
   assert.deepEqual(c.velocity, { x: 0, y: 0 });
   meta(c).lost = true;
   links.sync([b, c]);
   assert.equal(joints.length, 0);
   tick(b, [b, c], 72);
   assert.equal(meta(b).brain?.state, 'sleep');
+  links.clear();
+});
+
+/** A resting contact between the crocodile and a piece, as Matter reports it. */
+function touching(b: Body, other: Body, point: Vec): Pair {
+  return {
+    bodyA: b, bodyB: other, isActive: true, isSensor: false,
+    collision: { normal: { x: 0, y: 1 }, depth: 0.5, supports: [point] },
+    friction: 0.5, frictionStatic: 0.5, restitution: 0,
+  } satisfies Pair;
+}
+
+await test('crocodile bites a piece resting on its mouth, but not one lying on its back', () => {
+  const b = passenger('crocodile');
+  const c = cargo(0, -50);
+  const q = meta(b).brain;
+  assert.ok(q);
+  const back = { x: CROCODILE_MOUTH.x - 2 * CROCODILE_JAW_LENGTH, y: CROCODILE_MOUTH.y };
+  updateAnimalReaction(b, q, [b, c], 70, [touching(b, c, back)]);
+  assert.equal(q.state, 'sleep', 'a piece far from the jaws is left alone');
+  const onSnout = reactionPoint(b, CROCODILE_MOUTH.x + 4, CROCODILE_MOUTH.y - 10);
+  updateAnimalReaction(b, q, [b, c], 71, [touching(c, b, onSnout)]);
+  assert.equal(q.state, 'clamp');
+  assert.equal(q.victim, c);
+  assert.ok(q.reaction?.bitePoint && Math.abs(q.reaction.bitePoint.x - CROCODILE_MOUTH.x - 4) < 1e-6);
+});
+
+await test('a bitten piece is held down: it cannot slide off or turn while the crocodile stays put', () => {
+  const Engine = require(lib + 'core/Engine.js');
+  const Composite = require(lib + 'body/Composite.js');
+  const engine = Engine.create();
+  engine.gravity.y = 0;
+  const b = passenger('crocodile');
+  body.setStatic(b, true);
+  const at = reactionPoint(b, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y - 10);
+  const c = cargo(at.x, at.y - 10);
+  Composite.add(engine.world, [b, c]);
+  const q = meta(b).brain;
+  assert.ok(q);
+  updateAnimalReaction(b, q, [b, c], 70, [touching(c, b, at)]);
+  const links = createJawLinks({
+    add: (joint) => Composite.add(engine.world, joint),
+    removeConstraint: (joint) => Composite.remove(engine.world, joint),
+  });
+  links.sync([b, c]);
+  const start = { ...c.position };
+  body.setVelocity(c, { x: 0, y: -6 });
+  body.setAngularVelocity(c, 0.3);
+  for (let step = 0; step < 60; step++) Engine.update(engine, 1000 / 60);
+  assert.ok(Math.hypot(c.position.x - start.x, c.position.y - start.y) < 2, 'the piece must stay where it was bitten');
+  assert.ok(Math.abs(c.angle) < 0.1, 'the bite must stop the piece turning');
   links.clear();
 });
 

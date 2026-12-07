@@ -117,7 +117,7 @@ Five animals, the elephant, crocodile, sloth, sheep and tortoise, are traced fro
 python tools/trace-animals.py --debug <folder for check pictures>
 ```
 
-Standing still, as in the cargo list, each of the five is the picture unchanged. `src/client/truck/animal-art.ts` moves the parts for everything they do: the sloth and the crocodile sleep on the bed, the crocodile with its jaws held open until something gets between them, the elephant's trunk lifts for a sneeze, the tortoise pulls its head and feet into its shell. `node tools/check-cutout-art.mjs` draws them with the game's own code into `test-artifacts` for a look.
+Standing still, as in the cargo list, each of the five is the picture unchanged. `src/client/truck/animal-art.ts` moves the parts for everything they do: the sloth and the crocodile sleep on the bed, the crocodile with its jaws held open until something lands on its mouth, which it bites and holds down for the rest of the ride, the elephant's trunk lifts for a sneeze, the tortoise pulls its head and feet into its shell. `node tools/check-cutout-art.mjs` draws them with the game's own code into `test-artifacts` for a look.
 
 ## Scores and leaderboards
 
