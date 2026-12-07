@@ -6,7 +6,7 @@ import { createPackingHistory } from './packing-history';
 import { createRotationRing } from './rotation-ring';
 import { animalOutcome, animalPoster } from './animal-posters';
 import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
-import { REACTIVE_ANIMALS, createJawLinks, recordAnimalImpact } from './animal-reactions';
+import { REACTIVE_ANIMALS, createJawLinks, drawnOverBitten, recordAnimalImpact } from './animal-reactions';
 import { sceneFor } from '../../shared/scenes';
 import { SCENE_LIST } from './scenes';
 import {
@@ -3657,7 +3657,8 @@ export function createDelivery(
     }
     if (!watching) drawWind(P);
     const now = performance.now();
-    const pieces = shown();
+    // A crocodile is drawn over what it bites, its teeth in the piece.
+    const pieces = drawnOverBitten(shown());
     for (const b of pieces) {
       const m = meta(b);
       if (m.redeemed) continue;

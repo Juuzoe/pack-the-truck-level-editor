@@ -300,3 +300,20 @@ export function createJawLinks(world: ClampWorld) {
     },
   };
 }
+
+/**
+ * The draw order with each biting crocodile moved just after the piece in its jaws, so its
+ * teeth are drawn over that piece, sunk into it.
+ */
+export function drawnOverBitten(list: readonly Body[]): Body[] {
+  const out = [...list];
+  for (const b of list) {
+    const q = meta(b).brain;
+    if (meta(b).shape !== 'crocodile' || q?.state !== 'clamp' || !q.victim) continue;
+    const at = out.indexOf(b);
+    if (out.indexOf(q.victim) < at) continue;
+    out.splice(at, 1);
+    out.splice(out.indexOf(q.victim) + 1, 0, b);
+  }
+  return out;
+}

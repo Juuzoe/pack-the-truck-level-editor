@@ -40,6 +40,8 @@ const GAPE = { head: (CUTOUTS.crocodile?.pose.head ?? -30) * DEG, jaw: (CUTOUTS.
 /** How long the crocodile's jaws take to slam shut on a bite, then to spring back onto what they hold, in seconds. */
 const BITE_SNAP = 0.1;
 const BITE_SETTLE = 0.25;
+/** How far the jaws stay open on what they hold, against just touching its top and bottom: the rest is teeth sunk into it. */
+const BITE_OPEN = 0.4;
 
 /** How long the crocodile's upper jaw is, from its hinge to the snout, in drawing units. */
 export const CROCODILE_JAW_LENGTH = Math.hypot(point('crocodile', 'snout').x - point('crocodile', 'hinge').x, point('crocodile', 'snout').y - point('crocodile', 'hinge').y);
@@ -288,14 +290,14 @@ function crocodile(pose: CutoutPose, pivot: (name: string) => readonly [number, 
   let head = 0;
   let jaw = 0;
   if (activity === 'clamp') {
-    // The bite: the jaws slam shut, spring back onto what it holds, and keep a firm grip on it,
-    // at least half shut however big the piece is, with a gnaw now and then.
+    // The bite: the jaws slam shut, spring back a little and stay sunk into what it holds, the
+    // teeth drawn over the piece as if bitten right through, with a gnaw now and then.
     const reach = Math.abs(CROCODILE_MOUTH.x - hinge[0]) || 1;
     // Only a piece that reaches down between the jaws holds them apart; one lying on top of
     // the snout is pinned under a shut mouth.
     const between = bite && bite.bottom > hinge[1];
-    const holdHead = between ? clamp(Math.atan2(bite.top - hinge[1], reach), GAPE.head * 0.5, -3 * DEG) : -3 * DEG;
-    const holdJaw = between ? clamp(Math.atan2(bite.bottom - hinge[1], reach), 0, GAPE.jaw * 0.5) : 2 * DEG;
+    const holdHead = between ? clamp(Math.atan2(bite.top - hinge[1], reach), GAPE.head * 0.5, -3 * DEG) * BITE_OPEN : -3 * DEG;
+    const holdJaw = between ? clamp(Math.atan2(bite.bottom - hinge[1], reach), 0, GAPE.jaw * 0.5) * BITE_OPEN : 2 * DEG;
     const since = pose.bitten ?? Infinity;
     if (since < BITE_SNAP) {
       const k = ease(since / BITE_SNAP);
