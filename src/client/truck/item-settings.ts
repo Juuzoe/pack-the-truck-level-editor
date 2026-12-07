@@ -26,6 +26,7 @@ const FIELDS: Field[] = [
   ['friction', 'Sliding friction', 0, 2], ['staticFriction', 'Resting grip', 0, 4],
   ['bounce', 'Bounciness', 0, 1], ['airDrag', 'Motion damping', 0, 0.5],
   ['moveStrength', 'Animal movement', 0, 5, 'animal'], ['pushStrength', 'Animal pushing', 0, 5, 'animal'],
+  ['woolBounce', 'Wool bounce strength', 0, 10, 'sheep'],
   ['pullRadius', 'Gravity field radius', 0, 400, 'orb'], ['pullStrength', 'Gravity pull', 0, 0.001, 'orb'],
   ['explosionRadius', 'Explosion radius', 0, 1000, 'bomb'],
   ['explosionPush', 'Explosion push', 0, 0.05, 'bomb'],
@@ -166,7 +167,7 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
     fields.append(fragileHint);
     for (const [key, label, min, max, condition] of FIELDS) {
       if (condition === 'breakable' && !canBreak(config, d.shape)) continue;
-      if (condition === 'animal' && !ANIMALS.has(d.shape) || condition === 'bomb' && d.shape !== 'bomb' || condition === 'orb' && d.shape !== 'gravityorb') continue;
+      if (condition === 'animal' && !ANIMALS.has(d.shape) || condition === 'bomb' && d.shape !== 'bomb' || condition === 'orb' && d.shape !== 'gravityorb' || condition === 'sheep' && d.shape !== 'sheep') continue;
       const row = document.createElement('label'); row.textContent = label;
       const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max);
       input.step = 'any'; input.required = true; input.value = String(config[key]);

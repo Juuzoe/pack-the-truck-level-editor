@@ -10,7 +10,7 @@ export type TeamBalance = { version: 1; items: Record<string, Partial<ItemSettin
 export const ITEM_RANGES = {
   weight: [0.001, 200], score: [0, 100000], size: [0.1, 4],
   safeImpact: [0, 50], friction: [0, 2], staticFriction: [0, 4], bounce: [0, 1], airDrag: [0, 0.5],
-  moveStrength: [0, 5], pushStrength: [0, 5], pullRadius: [0, 400], pullStrength: [0, 0.001],
+  moveStrength: [0, 5], pushStrength: [0, 5], woolBounce: [0, 10], pullRadius: [0, 400], pullStrength: [0, 0.001],
   explosionRadius: [0, 1000], explosionPush: [0, 0.05],
 } as const;
 /** Settings from when pieces had health. Older drafts and saves still carry them; they are dropped. */
