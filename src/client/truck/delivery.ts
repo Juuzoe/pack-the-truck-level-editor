@@ -3339,6 +3339,15 @@ export function createDelivery(
     return { dx, dy, da: (p.a - b.angle) * back };
   }
 
+  /** The most a heavy piece weighs while it flies or falls during packing: see `before`. */
+  const PACKING_WEIGHT_MOST = 1;
+  /** Faster than this, in layout units a step, a heavy piece is flying or falling. */
+  const FLYING_SPEED = 1;
+  /** Slower than this, and hardly turning, it has landed and gets its own weight back. */
+  const LANDED_SPEED = 0.5;
+  /** The own weight of each heavy piece lightened for a throw or a fall. */
+  const lightened = new WeakMap<Body, number>();
+
   function before(): void {
     remember();
     if (watching) {
@@ -3352,6 +3361,21 @@ export function createDelivery(
     }
     for (const b of ed.bodies) {
       const m = meta(b);
+      // While packing, a heavy piece that flies or falls weighs no more than
+      // PACKING_WEIGHT_MOST. A statue is forty times a wardrobe, and Matter answers it landing on
+      // lighter pieces by flinging them aside and making the statue itself hop and spin. Once it
+      // has slowed down it gets its own weight back, so a stack that can't carry it shows that
+      // while packing, not only when the drive starts.
+      if (st.phase === 'plan' && b !== ed.held && !m.animal && !b.isStatic) {
+        const own = lightened.get(b);
+        if (own === undefined && b.mass > PACKING_WEIGHT_MOST && b.speed > FLYING_SPEED * f) {
+          lightened.set(b, b.mass);
+          M.Body.setMass(b, PACKING_WEIGHT_MOST);
+        } else if (own !== undefined && b.speed < LANDED_SPEED * f && Math.abs(b.angularVelocity) < 0.02) {
+          lightened.delete(b);
+          M.Body.setMass(b, own);
+        }
+      }
       // While packing, a piece that has come to rest is held still. Matter nudges resting
       // stacks a little every step, and left alone a whole stack creeps towards the open
       // back. Anything the player does wakes them all (see onChange). A slow rock on the floor
