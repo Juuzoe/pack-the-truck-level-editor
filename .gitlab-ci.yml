@@ -1,9 +1,3 @@
-spec:
-  inputs:
-    approved-logo-url:
-      type: string
-      default: ''
----
 image: node:24
 
 stages:
@@ -228,6 +222,7 @@ home-menu:
   stage: check
   rules:
     - if: '$CI_COMMIT_BRANCH == "codex/centered-cycling-home"'
+    - if: '$CI_COMMIT_BRANCH == "codex/approved-truck-artwork"'
   script:
     - npm ci --no-audit --no-fund
     - npm run type-check
@@ -243,38 +238,3 @@ home-menu:
     expire_in: 14 days
     paths:
       - test-artifacts/
-
-approved-logo-import:
-  image: node:24
-  stage: check
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "codex/approved-truck-artwork"'
-  variables:
-    APPROVED_LOGO_URL: >-
-      $[[ inputs.approved-logo-url ]]
-  script:
-    - |
-      node --input-type=module <<'JS'
-      import {mkdtempSync} from 'node:fs';
-      import {tmpdir} from 'node:os';
-      import {join} from 'node:path';
-      import {spawnSync} from 'node:child_process';
-      import {createRequire} from 'node:module';
-      const url = process.env.APPROVED_LOGO_URL;
-      if(!url) { console.log('No artwork transfer requested.'); process.exit(0); }
-      const parsed = new URL(url);
-      if(parsed.protocol!=='https:' || !parsed.hostname.endsWith('.oaiusercontent.com')) throw new Error('Unexpected artwork download host');
-      const response = await fetch(url);
-      if(!response.ok) throw new Error('Approved artwork download failed: '+response.status);
-      const original = Buffer.from(await response.arrayBuffer());
-      const work = mkdtempSync(join(tmpdir(), 'approved-logo-'));
-      const npm = spawnSync('npm',['install','--prefix',work,'--no-save','--no-audit','--no-fund','sharp'],{encoding:'utf8'});
-      if(npm.status !== 0) { console.error('Artwork optimization setup failed.'); process.exit(1); }
-      const sharp = createRequire(join(work,'package.json'))('sharp');
-      const meta = await sharp(original).metadata();
-      const image = await sharp(original).trim().webp({quality:95,alphaQuality:100,effort:6}).toBuffer();
-      const result = await sharp(image).metadata();
-      console.log('LOGO_META:'+JSON.stringify({original:{width:meta.width,height:meta.height,hasAlpha:meta.hasAlpha,bytes:original.length},optimized:{width:result.width,height:result.height,hasAlpha:result.hasAlpha,bytes:image.length}}));
-      const data = image.toString('base64');
-      for(let i=0;i<data.length;i+=2000) console.log('LOGO_DATA:'+String(i).padStart(8,'0')+':'+data.slice(i,i+2000));
-      JS
