@@ -1,3 +1,9 @@
+spec:
+  inputs:
+    approved-logo-url:
+      type: string
+      default: ''
+---
 image: node:24
 
 stages:
@@ -243,24 +249,27 @@ approved-logo-import:
   stage: check
   rules:
     - if: '$CI_COMMIT_BRANCH == "codex/approved-truck-artwork"'
-      when: manual
+  variables:
+    APPROVED_LOGO_URL: >-
+      $[[ inputs.approved-logo-url ]]
   script:
     - |
       node --input-type=module <<'JS'
-      import {mkdtempSync, writeFileSync, readFileSync} from 'node:fs';
+      import {mkdtempSync} from 'node:fs';
       import {tmpdir} from 'node:os';
       import {join} from 'node:path';
       import {spawnSync} from 'node:child_process';
+      const url = process.env.APPROVED_LOGO_URL;
+      if(!url) { console.log('No artwork transfer requested.'); process.exit(0); }
+      const parsed = new URL(url);
+      if(parsed.protocol!=='https:' || !parsed.hostname.endsWith('.oaiusercontent.com')) throw new Error('Unexpected artwork download host');
+      const response = await fetch(url);
+      if(!response.ok) throw new Error('Approved artwork download failed: '+response.status);
+      const original = Buffer.from(await response.arrayBuffer());
       const work = mkdtempSync(join(tmpdir(), 'approved-logo-'));
-      writeFileSync(join(work,'library_file_transfer.py'), process.env.LIBRARY_TRANSFER_HELPER);
-      writeFileSync(join(work,'library_hosted_apps.py'), process.env.LIBRARY_HOSTED_HELPER);
-      const target = join(work,'approved.png');
-      const transfer = spawnSync('python3',[join(work,'library_file_transfer.py'),'materialize',target],{input:process.env.APPROVED_LOGO_TRANSFER,encoding:'utf8'});
-      if(transfer.status !== 0){ console.error('Approved artwork materialization failed; exit '+transfer.status); process.exit(1); }
       const npm = spawnSync('npm',['install','--prefix',work,'--no-save','--no-audit','--no-fund','sharp'],{encoding:'utf8'});
       if(npm.status !== 0) { console.error('Artwork optimization setup failed.'); process.exit(1); }
       const {default:sharp} = await import(join(work,'node_modules/sharp/lib/index.js'));
-      const original = readFileSync(target);
       const meta = await sharp(original).metadata();
       const image = await sharp(original).trim().webp({quality:95,alphaQuality:100,effort:6}).toBuffer();
       const result = await sharp(image).metadata();
