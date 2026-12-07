@@ -222,6 +222,7 @@ home-menu:
   stage: check
   rules:
     - if: '$CI_COMMIT_BRANCH == "codex/centered-cycling-home"'
+    - if: '$CI_COMMIT_BRANCH == "codex/approved-truck-artwork"'
   script:
     - npm ci --no-audit --no-fund
     - npm run type-check

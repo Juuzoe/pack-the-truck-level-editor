@@ -15,6 +15,9 @@ opens('start');
 opens('levels', () => requestOpeningMenu('all'));
 opens('tutorial', requestTutorial);
 
+const approvedLogo = new URL('./art/approved-truck-logo.webp', import.meta.url).href;
+document.querySelectorAll<SVGImageElement>('.wheel-art').forEach(image => image.setAttribute('href', approvedLogo));
+
 const world = document.getElementById('home-world');
 const logo = document.querySelector<HTMLElement>('.logo');
 if (world && logo) {

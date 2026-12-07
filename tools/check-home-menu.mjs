@@ -19,6 +19,12 @@ try {
   await page.goto('http://127.0.0.1:5199/');
   await page.waitForSelector('#home-world canvas');
   await page.waitForFunction(() => document.getElementById('home-world').dataset.world === 'dusk');
+  await page.waitForFunction(() => {
+    const image = document.getElementById('home-logo-art');
+    return image instanceof HTMLImageElement && image.complete && image.naturalWidth === 1705;
+  });
+  assert.equal(await page.locator('#home-logo-art').getAttribute('alt'), 'Pack the Truck');
+  assert.equal(await page.locator('.logo path').count(), 0, 'Use the approved illustration, not redrawn lettering or truck geometry');
   const labels = await page.locator('.home-menu a').allTextContents();
   assert.deepEqual(labels.map(s => s.trim()), ['Daily Level', 'More Levels', 'Tutorial']);
   assert.equal(await page.locator('#play').count(), 0);

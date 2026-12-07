@@ -77,3 +77,8 @@ body { color: var(--ink); background: #241a17; font: 18px/1.35 var(--font); font
   .logo .load, .logo .wheel-turn { animation: none; }
   .home-button { transition: none; }
 }
+
+/* Use the approved illustration itself; wheel clips reuse its pixels instead of redrawing them. */
+.logo-suspension { display: block; position: relative; }
+.logo img { display: block; width: 100%; height: auto; }
+.logo .logo-wheels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

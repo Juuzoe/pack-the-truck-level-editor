@@ -34,8 +34,8 @@ export function startHomeWorld(parent: HTMLElement, logo: HTMLElement): () => vo
       const measure = () => {
         const frame = parent.getBoundingClientRect();
         const truck = logo.getBoundingClientRect();
-        this.road = truck.bottom - frame.top - truck.width * 2 / 900;
-        this.unit = Math.max(0.35, truck.width / 900 * 33 / 29);
+        this.road = truck.bottom - frame.top - truck.width * 2 / 1705;
+        this.unit = Math.max(0.35, truck.width / 1705 * 79 / 29);
       };
       measure();
       const observer = new ResizeObserver(measure);
