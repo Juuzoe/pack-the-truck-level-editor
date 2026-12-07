@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { bindMatter, M, meta, type Body, type Brain, type Pair, type Vec } from './core.ts';
-import { createJawLinks, reactionPoint, recordAnimalImpact, updateAnimalReaction } from './animal-reactions.ts';
+import { createJawLinks, drawnOverBitten, reactionPoint, recordAnimalImpact, updateAnimalReaction } from './animal-reactions.ts';
 import { WOOL_BOUNCE, originalItemSettings } from '../../shared/items.ts';
 
 const require = createRequire(import.meta.url);
@@ -333,4 +333,17 @@ await test('a moving held parcel physically drags the crocodile through the join
   assert.ok(Math.abs(c.position.x - b.position.x - CROCODILE_MOUTH.x) < 3, 'the jaws must keep their grip');
   links.clear();
   assert.equal(engine.world.constraints.length, 0);
+});
+
+await test('a biting crocodile is drawn just after the piece in its jaws, others keep their order', () => {
+  const b = passenger('crocodile');
+  const c = cargo(0, -50);
+  const d = cargo(60, -50);
+  const q = meta(b).brain;
+  assert.ok(q);
+  assert.deepEqual(drawnOverBitten([b, c, d]), [b, c, d], 'nothing bitten: the order is unchanged');
+  q.state = 'clamp';
+  q.victim = c;
+  assert.deepEqual(drawnOverBitten([b, c, d]), [c, b, d]);
+  assert.deepEqual(drawnOverBitten([c, d, b]), [c, d, b], 'already drawn after it');
 });
