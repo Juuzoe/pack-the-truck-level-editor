@@ -3,7 +3,8 @@ import type { Painter } from './painter';
 
 /**
  * The garage in the game: what the player has earned (shared/garage.ts has the rules), which
- * paint and outfit they picked, how those are drawn, and the dialog to pick them. It is all
+ * paint, wheels, extra, driver and outfit they picked, how those are drawn, and the dialog to
+ * pick them. It is all
  * kept in this browser.
  */
 
@@ -41,9 +42,33 @@ export const WHEELS: Readonly<Record<string, WheelLook>> = {
   goldrims: { rim: '#d9a520', face: '#f2d06b', edge: '#9c7410', hub: '#c08f15', shine: '#fff3c4' },
 };
 
+/**
+ * Who drives: their skin, the hair that shows under the cap (or under any hat), a beard or
+ * moustache, round glasses or freckles, and the jacket. Sam is the driver everyone starts with.
+ */
+export type DriverLook = {
+  name: string;
+  skin: string;
+  hair: string;
+  style: 'tucked' | 'ponytail' | 'bob' | 'curls' | 'sides';
+  beard?: 'full' | 'goatee' | 'moustache';
+  glasses?: boolean;
+  freckles?: boolean;
+  jacket: string;
+};
+
+export const DRIVERS: Readonly<Record<string, DriverLook>> = {
+  sam: { name: 'Sam', skin: '#e3b58a', hair: '#5a3d2b', style: 'tucked', jacket: '#87936b' },
+  rosa: { name: 'Rosa', skin: '#b97a52', hair: '#2b1d18', style: 'ponytail', jacket: '#c9584c' },
+  ben: { name: 'Ben', skin: '#f1cba8', hair: '#c2652f', style: 'sides', beard: 'full', jacket: '#4f7fa8' },
+  mei: { name: 'Mei', skin: '#f0cfa8', hair: '#1f1a22', style: 'bob', freckles: true, jacket: '#3e9c9a' },
+  ayo: { name: 'Ayo', skin: '#7a4b30', hair: '#1d1513', style: 'curls', beard: 'goatee', jacket: '#e0b23e' },
+  joe: { name: 'Joe', skin: '#e8bf98', hair: '#d9d5cc', style: 'sides', beard: 'moustache', glasses: true, jacket: '#8f6aa8' },
+};
+
 const KEY = 'pack-the-truck:garage:v1';
 
-type State = { stats: GarageStats; paint: string; outfit: string; wheels: string; extra: string };
+type State = { stats: GarageStats; paint: string; outfit: string; wheels: string; extra: string; driver: string };
 let state: State | null = null;
 
 function load(): State {
@@ -53,6 +78,7 @@ function load(): State {
   let outfit = 'none';
   let wheels = 'hubcaps';
   let extra = 'plain';
+  let driver = 'sam';
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (typeof raw === 'object' && raw !== null) {
@@ -62,6 +88,7 @@ function load(): State {
       if (typeof f.outfit === 'string') outfit = f.outfit;
       if (typeof f.wheels === 'string') wheels = f.wheels;
       if (typeof f.extra === 'string') extra = f.extra;
+      if (typeof f.driver === 'string') driver = f.driver;
     }
   } catch {
     // No storage, or a damaged entry: start with nothing earned.
@@ -74,6 +101,7 @@ function load(): State {
     outfit: have.has(outfit) ? outfit : 'none',
     wheels: have.has(wheels) && WHEELS[wheels] ? wheels : 'hubcaps',
     extra: have.has(extra) ? extra : 'plain',
+    driver: have.has(driver) && DRIVERS[driver] ? driver : 'sam',
   };
   return state;
 }
@@ -91,12 +119,64 @@ export const currentPaint = (): TruckPaint => PAINTS[load().paint] ?? PAINTS.cla
 export const currentOutfit = (): string => load().outfit;
 export const currentWheels = (): WheelLook => WHEELS[load().wheels] ?? WHEELS.hubcaps!;
 export const currentExtra = (): string => load().extra;
+export const currentDriver = (): DriverLook => DRIVERS[load().driver] ?? DRIVERS.sam!;
 
 /** What the result card says a run earned: "New paint for your truck: Sky blue." */
 export function unlockText(r: Reward): string {
   const what =
-    r.kind === 'paint' ? 'New paint for your truck' : r.kind === 'wheels' ? 'New wheels for your truck' : r.kind === 'extra' ? 'New extra for your truck' : 'New outfit for the driver';
+    r.kind === 'paint'
+      ? 'New paint for your truck'
+      : r.kind === 'wheels'
+        ? 'New wheels for your truck'
+        : r.kind === 'extra'
+          ? 'New extra for your truck'
+          : r.kind === 'driver'
+            ? 'New driver for your truck'
+            : 'New outfit for the driver';
   return `${what}: ${r.name}.`;
+}
+
+/**
+ * A driver's face for the tips and the garage, facing you, in the usual green cap: the hair
+ * that shows under it, a beard, glasses or freckles, and the jacket's collar.
+ */
+export function driverFace(d: DriverLook): string {
+  const ink = '#17132b';
+  const hair =
+    d.style === 'ponytail'
+      ? `<path d="M33 20c6 1 8 7 6 13-1-4-3-6-6-7z" fill="${d.hair}" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round"/>`
+      : d.style === 'bob'
+        ? `<path d="M13.5 22v9c0 3 2 4 4 4v-12zM34.5 22v9c0 3-2 4-4 4v-12z" fill="${d.hair}" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round"/>`
+        : d.style === 'curls'
+          ? `<g fill="${d.hair}" stroke="${ink}" stroke-width="1.5"><circle cx="14" cy="24" r="2.8"/><circle cx="14.5" cy="28.5" r="2.4"/><circle cx="34" cy="24" r="2.8"/><circle cx="33.5" cy="28.5" r="2.4"/></g>`
+          : d.style === 'sides'
+            ? `<path d="M13.5 22.5v6l3-1.5v-4.5zM34.5 22.5v6l-3-1.5v-4.5z" fill="${d.hair}" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/>`
+            : '';
+  const beard =
+    d.beard === 'full'
+      ? `<path d="M14.5 27c0 6 4 10 9.5 10s9.5-4 9.5-10c-2 2-4 3-5 3h-9c-1 0-3-1-5-3z" fill="${d.hair}" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round"/><path d="M21 31.5q3 1.6 6 0" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"/>`
+      : d.beard === 'goatee'
+        ? `<path d="M21 33.5h6l-1 3.5h-4z" fill="${d.hair}" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>`
+        : d.beard === 'moustache'
+          ? `<path d="M18.5 31c2-2.4 4-2 5.5-1 1.5-1 3.5-1.4 5.5 1-2 1-4 .6-5.5-.2-1.5.8-3.5 1.2-5.5.2z" fill="${d.hair}" stroke="${ink}" stroke-width="1.3" stroke-linejoin="round"/>`
+          : '';
+  const smile = d.beard === 'full' ? '' : `<path d="M20.5 ${d.beard === 'moustache' ? 32.8 : 31.5}q3.5 3 7 0" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/>`;
+  const glasses = d.glasses
+    ? `<g fill="rgba(255,255,255,0.35)" stroke="${ink}" stroke-width="1.5"><circle cx="20" cy="27" r="3.6"/><circle cx="28" cy="27" r="3.6"/></g><path d="M23.6 27h0.8" stroke="${ink}" stroke-width="1.5"/>`
+    : '';
+  const freckles = d.freckles ? `<g fill="#c98a64"><circle cx="16.8" cy="29" r="0.8"/><circle cx="18.6" cy="30.2" r="0.8"/><circle cx="29.4" cy="30.2" r="0.8"/><circle cx="31.2" cy="29" r="0.8"/></g>` : '';
+  return `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <circle cx="24" cy="24" r="21.5" fill="#bfe7f3" stroke="${ink}" stroke-width="2.5"/>
+  <path d="M10 41c2-7 8-10 14-10s12 3 14 10a21 21 0 0 1-28 0z" fill="${d.jacket}" stroke="${ink}" stroke-width="2.2"/>
+  ${d.style === 'ponytail' ? hair : ''}
+  <circle cx="24" cy="25" r="10.5" fill="${d.skin}" stroke="${ink}" stroke-width="2.2"/>
+  ${d.style === 'ponytail' ? '' : hair}
+  <path d="M13 22c0-7 5-11 11-11s11 4 11 11z" fill="#6b7d5a" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M22 21.5h15.5a2 2 0 0 1 0 3.5H22z" fill="#6b7d5a" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="20" cy="27" r="1.6" fill="${ink}"/><circle cx="28" cy="27" r="1.6" fill="${ink}"/>
+  <circle cx="17.5" cy="30.5" r="2" fill="#ee9a82" opacity="0.8"/><circle cx="30.5" cy="30.5" r="2" fill="#ee9a82" opacity="0.8"/>
+  ${freckles}${beard}${smile}${glasses}
+</svg>`;
 }
 
 /** Counts a finished run. Returns what it earned that the player did not have before. */
@@ -271,7 +351,7 @@ function wheelIcon(w: WheelLook): string {
 }
 
 /**
- * The Garage: every paint, set of wheels, extra and outfit, with what earns each one that is
+ * The Garage: every paint, set of wheels, extra, driver and outfit, with what earns each one that is
  * still locked and how far along the player is. Picking an earned one puts it on straight away.
  */
 export function openGarage(): void {
@@ -296,7 +376,7 @@ export function openGarage(): void {
 
   const have = REWARDS.filter((r) => isEarned(r, s.stats)).length;
   const intro = document.createElement('p');
-  intro.textContent = `Paint, wheels and extras for your truck, and outfits for your driver, earned by playing. You have ${have} of ${REWARDS.length}.`;
+  intro.textContent = `Paint, wheels and extras for your truck, drivers, and outfits for your driver, earned by playing. You have ${have} of ${REWARDS.length}.`;
   const body = document.createElement('div');
   body.className = 'garage-body';
 
@@ -307,6 +387,7 @@ export function openGarage(): void {
       ['paint', 'Truck paint'],
       ['wheels', 'Wheels'],
       ['extra', 'Extras'],
+      ['driver', 'Drivers'],
       ['outfit', 'Driver outfits'],
     ] as const;
     for (const [kind, heading] of sections) {
@@ -329,6 +410,10 @@ export function openGarage(): void {
         if (kind === 'paint') {
           const paint = PAINTS[r.id];
           if (paint) chip.style.background = `linear-gradient(135deg, ${paint.light} 0 45%, ${paint.body} 45% 100%)`;
+        } else if (kind === 'driver') {
+          const driver = DRIVERS[r.id];
+          chip.classList.add('face');
+          if (driver) chip.innerHTML = driverFace(driver);
         } else {
           const wheels = WHEELS[r.id];
           const icon = kind === 'wheels' ? (wheels ? wheelIcon(wheels) : '') : kind === 'extra' ? EXTRA_ICONS[r.id] : OUTFIT_ICONS[r.id];

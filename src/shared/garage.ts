@@ -1,6 +1,6 @@
 /**
- * The garage: paints, wheels and extras for the truck and outfits for the driver, earned by
- * playing. This file holds what there is to earn and the rules; the colours and drawings are
+ * The garage: paints, wheels and extras for the truck, drivers, and outfits for the driver,
+ * earned by playing. This file holds what there is to earn and the rules; the colours and drawings are
  * in the client, and so is the storage, since what a player has earned is kept in their browser.
  */
 
@@ -24,7 +24,7 @@ export const EMPTY_STATS: GarageStats = { deliveries: 0, threeStars: [], mission
 
 export type Reward = {
   id: string;
-  kind: 'paint' | 'wheels' | 'extra' | 'outfit';
+  kind: 'paint' | 'wheels' | 'extra' | 'driver' | 'outfit';
   /** In the garage: "Sky blue". */
   name: string;
   /** What earns it, as a sentence: "Finish five deliveries." Empty for the ones a player starts with. */
@@ -36,8 +36,8 @@ export type Reward = {
 const reward = (id: string, kind: Reward['kind'], name: string, rule: string, progress: Reward['progress']): Reward => ({ id, kind, name, rule, progress });
 
 /**
- * Everything in the garage, in the order it is shown. The first of each kind (for outfits, the
- * usual green cap, and for extras, none) is there from the start; the early ones come within a
+ * Everything in the garage, in the order it is shown. The first of each kind (Sam for drivers,
+ * the usual green cap for outfits, and for extras, none) is there from the start; the early ones come within a
  * first session, so a new player sees the garage fill, and the last ones take days.
  */
 export const REWARDS: readonly Reward[] = [
@@ -61,6 +61,12 @@ export const REWARDS: readonly Reward[] = [
   reward('pennant', 'extra', 'Pennant', 'Finish two deliveries.', (s) => [s.deliveries, 2]),
   reward('beacon', 'extra', 'Roof light', 'Bring an animal home.', (s) => [s.animals, 1]),
   reward('dice', 'extra', 'Fuzzy dice', 'Finish the delivery of the day two days in a row.', (s) => [s.bestStreak, 2]),
+  reward('sam', 'driver', 'Sam', '', () => [1, 1]),
+  reward('rosa', 'driver', 'Rosa', 'Finish four deliveries.', (s) => [s.deliveries, 4]),
+  reward('ben', 'driver', 'Ben', 'Bring two animals home.', (s) => [s.animals, 2]),
+  reward('mei', 'driver', 'Mei', 'Unload five pieces at stops on the way.', (s) => [s.unloaded, 5]),
+  reward('ayo', 'driver', 'Ayo', 'Earn three stars on two deliveries.', (s) => [s.threeStars.length, 2]),
+  reward('joe', 'driver', 'Joe', 'Complete four missions.', (s) => [s.missions.length, 4]),
   reward('none', 'outfit', 'Green cap', '', () => [1, 1]),
   reward('cap', 'outfit', 'Driver’s cap', 'Bring three animals home.', (s) => [s.animals, 3]),
   reward('party', 'outfit', 'Party hat', 'Finish the delivery of the day.', (s) => [s.bestStreak, 1]),

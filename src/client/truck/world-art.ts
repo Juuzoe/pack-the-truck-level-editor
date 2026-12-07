@@ -2,7 +2,7 @@ import type { Painter } from './painter';
 import { meta, partsOf, type Body, type Vec } from './core';
 import type { Bed } from './fixtures';
 import { INK } from './ink-art';
-import type { TruckPaint, WheelLook } from './garage';
+import type { DriverLook, TruckPaint, WheelLook } from './garage';
 import { drawBackdrop } from './backdrop';
 import { drawFence, drawField, drawGround, drawRoadside, drawTreeLine, type Scenery } from './scenery';
 import type { Scene } from './scenes';
@@ -38,8 +38,17 @@ const box = (
  * The driver's head from the eyes up, in what they wear: their usual green cap, or an outfit
  * from the garage. The window leaves little room over the head, so the hats are low ones.
  */
-function driverOutfit(P: Painter, outfit: string): void {
+function driverOutfit(P: Painter, outfit: string, d: DriverLook): void {
   const capped = outfit === 'none' || outfit === 'cap' || outfit === 'shades' || outfit === 'flower';
+  // The hair that shows at the back of the head, under whatever is on top of it.
+  if (d.style === 'bob') {
+    poly(P, [[39, -44], [45.5, -42.5], [47.5, -36.5], [46, -30], [41, -29.5], [38.5, -35]], d.hair, INK, 1.1);
+    poly(P, [[50.5, -45.5], [57, -45.5], [56.5, -42.5], [51.5, -43.5]], d.hair, null);
+  } else if (d.style === 'curls') {
+    for (const [x, y] of [[41, -42], [39.8, -38], [42.8, -38.8], [41.4, -34.8]] as const) P.circle(x, y, 2.3, d.hair, INK, 0.9);
+  } else if (d.style === 'sides') {
+    poly(P, [[39.5, -43.5], [44.8, -42], [44.2, -37], [40.6, -36]], d.hair, INK, 1);
+  }
   if (capped) {
     // The cap, green as ever, or red with a white front for the Driver's cap.
     const cap = outfit === 'cap' ? '#d6453d' : '#6b7d5a';
@@ -48,7 +57,7 @@ function driverOutfit(P: Painter, outfit: string): void {
     if (outfit === 'cap') poly(P, [[47, -53], [52, -54], [57, -50], [56, -47], [48, -47]], '#ffffff', null);
   } else {
     // Hair, with the hat on top of it.
-    poly(P, [[39, -43], [38, -48], [42, -52], [51, -53], [57, -49], [56, -45], [47, -45], [44, -40]], '#5a3d2b', INK, 1.3);
+    poly(P, [[39, -43], [38, -48], [42, -52], [51, -53], [57, -49], [56, -45], [47, -45], [44, -40]], d.hair, INK, 1.3);
   }
   if (outfit === 'flower') {
     for (let i = 0; i < 5; i++) {
@@ -90,7 +99,33 @@ function driverOutfit(P: Painter, outfit: string): void {
     P.rect(50.5, -41.5, 8.5, 5.5, INK, 2);
     P.line(51, -40, 44, -42, INK, 1.2);
     P.line(52.5, -40, 55.5, -40, '#8ebbd2', 1);
-  } else P.ellipse(55, -38, 1, 1.6, INK);
+  } else {
+    P.ellipse(55, -38, 1, 1.6, INK);
+    if (d.glasses) {
+      P.circle(55, -38, 3.3, 'rgba(255,255,255,0.3)', INK, 1);
+      P.line(51.7, -38.5, 45, -39.5, INK, 1);
+    }
+  }
+  if (d.freckles) for (const [x, y] of [[51.5, -34.5], [53.5, -33.6], [55.5, -34.2]] as const) P.circle(x, y, 0.55, '#c98a64');
+}
+
+/** The ponytail hangs out behind the head, so it is drawn before the head. */
+function driverPonytail(P: Painter, d: DriverLook): void {
+  if (d.style !== 'ponytail') return;
+  poly(P, [[41, -44.5], [35.5, -43], [32.5, -37.5], [33.5, -32], [37, -35], [40.5, -39.5]], d.hair, INK, 1.1);
+  P.circle(40.2, -42, 1.4, '#e0b23e', INK, 0.7);
+}
+
+/** A beard or moustache over the jaw, then the mouth where it still shows. */
+function driverBeard(P: Painter, d: DriverLook): void {
+  if (d.beard === 'full') {
+    poly(P, [[44.5, -34], [48.5, -33], [54, -32.8], [59.5, -33], [58.5, -29.5], [54.5, -25.5], [47.5, -26.5], [43.5, -30]], d.hair, INK, 1);
+    P.line(54.5, -30.6, 57.5, -30.6, INK, 0.9);
+    return;
+  }
+  if (d.beard === 'goatee') poly(P, [[53, -29.8], [57, -30.2], [56.2, -26.4], [53.6, -26]], d.hair, INK, 0.9);
+  if (d.beard === 'moustache') poly(P, [[53.5, -33.4], [57.5, -33.8], [60.5, -32.6], [59.5, -31.2], [56, -32], [53, -31.4]], d.hair, INK, 0.9);
+  P.line(55, -31, 58, -31, INK, 0.9);
 }
 
 /** Pure drawing: the road pose and all truck/cargo collision bodies stay untouched. */
@@ -107,6 +142,8 @@ export function illustratedTruck(
   rims: WheelLook,
   /** The extra from the garage: 'plain' for none, or 'pennant', 'beacon' or 'dice'. */
   extra: string,
+  /** Who drives, from the garage. */
+  driver: DriverLook,
   /** Whether the truck has left the road over a crest: its shadow then stays off. */
   airborne = false
 ): void {
@@ -210,9 +247,10 @@ export function illustratedTruck(
       [56, -27],
       [61, -18],
     ],
-    '#87936b',
+    driver.jacket,
     null
   );
+  driverPonytail(P, driver);
   poly(
     P,
     [
@@ -228,12 +266,12 @@ export function illustratedTruck(
       [44, -28],
       [40, -34],
     ],
-    '#e3b58a',
+    driver.skin,
     INK,
     1.3
   );
-  driverOutfit(P, outfit);
-  P.line(55, -31, 58, -31, INK, 0.9);
+  driverOutfit(P, outfit, driver);
+  driverBeard(P, driver);
   P.restore();
   P.ellipse(72, -27, 7, 5, null, INK, 2);
   P.polyline(
@@ -243,7 +281,7 @@ export function illustratedTruck(
       { x: 68, y: -27 },
     ],
     4,
-    '#e3b58a'
+    driver.skin
   );
   // The door overlaps the body, so the driver sits inside the cab; it covers his jacket to below the sill.
   P.rect(27, -20, 57, 8, paint.body);

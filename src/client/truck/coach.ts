@@ -1,5 +1,5 @@
 /**
- * Sam, the driver, shows a new player round their first delivery: one tip at a time, next to
+ * The driver (Sam, unless another was picked in the garage) shows a new player round their first delivery: one tip at a time, next to
  * the thing it is about, moving on as soon as the player does it. Nothing waits for a Next
  * button, and Skip ends the tips for good. It runs once per browser for players with no
  * finished delivery yet, and `?tips` in the address shows it again.
@@ -7,6 +7,7 @@
 
 import { arrow, autoUpdate, computePosition, flip, offset, shift, type Placement, type VirtualElement } from '@floating-ui/dom';
 import type { Phase } from './delivery';
+import { currentDriver, driverFace } from './garage';
 import { celebrate, hasKeyboard, pedalHelp } from './hud';
 import { coachStep, playedBefore, saveCoachStep } from './storage';
 
@@ -149,18 +150,6 @@ const STEPS: Step[] = [
   },
 ];
 
-/** Sam's face: the driver from the cab, with the olive cap. */
-const FACE = `<svg viewBox="0 0 48 48" aria-hidden="true">
-  <circle cx="24" cy="24" r="21.5" fill="#bfe7f3" stroke="#17132b" stroke-width="2.5"/>
-  <path d="M10 41c2-7 8-10 14-10s12 3 14 10a21 21 0 0 1-28 0z" fill="#c97956" stroke="#17132b" stroke-width="2.2"/>
-  <circle cx="24" cy="25" r="10.5" fill="#e3b58a" stroke="#17132b" stroke-width="2.2"/>
-  <path d="M13 22c0-7 5-11 11-11s11 4 11 11z" fill="#6b7d5a" stroke="#17132b" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M22 21.5h15.5a2 2 0 0 1 0 3.5H22z" fill="#6b7d5a" stroke="#17132b" stroke-width="2" stroke-linejoin="round"/>
-  <circle cx="20" cy="27" r="1.6" fill="#17132b"/><circle cx="28" cy="27" r="1.6" fill="#17132b"/>
-  <circle cx="17.5" cy="30.5" r="2" fill="#ee9a82"/><circle cx="30.5" cy="30.5" r="2" fill="#ee9a82"/>
-  <path d="M20.5 31.5q3.5 3 7 0" fill="none" stroke="#17132b" stroke-width="1.8" stroke-linecap="round"/>
-</svg>`;
-
 type Bubble = {
   root: HTMLElement;
   arrow: HTMLElement;
@@ -183,17 +172,21 @@ function makeBubble(): Bubble | null {
   root.id = 'coach';
   root.className = 'coach';
   root.hidden = true;
+  // The face and name of the driver picked in the garage: Sam for a new player.
+  const driver = currentDriver();
   root.innerHTML = `<div class="coach-arrow"></div>
-    <div class="coach-face">${FACE}</div>
+    <div class="coach-face">${driverFace(driver)}</div>
     <div class="coach-body">
       <div class="coach-head">
-        <p class="coach-who"><b>Sam</b><span>Your driver</span></p>
+        <p class="coach-who"><b></b><span>Your driver</span></p>
         <span class="coach-dots" aria-hidden="true">${STEPS.map(() => '<i></i>').join('')}</span>
         <span class="coach-count visually-hidden"></span>
         <button type="button" class="coach-skip" aria-label="Skip the tips">Skip</button>
       </div>
       <p class="coach-text"></p>
     </div>`;
+  const who = root.querySelector('.coach-who b');
+  if (who) who.textContent = driver.name;
   const live = document.createElement('p');
   live.className = 'visually-hidden';
   live.setAttribute('role', 'status');

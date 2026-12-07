@@ -2842,6 +2842,12 @@ button.icon[hidden] {
   height: 28px;
 }
 
+/* A driver's face fills the chip, like the face on Sam's tips. */
+.garage-chip.face svg {
+  width: 36px;
+  height: 36px;
+}
+
 .garage-list button[aria-disabled='true'] .garage-chip {
   filter: grayscale(0.7);
   opacity: 0.6;

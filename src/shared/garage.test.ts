@@ -9,15 +9,15 @@ const reward = (id: string) => {
   return found;
 };
 
-/** What a player starts with: the first paint, the plain hubcaps, no extra and the usual cap. */
-const STARTERS = ['classic', 'hubcaps', 'none', 'plain'];
+/** What a player starts with: the first paint, the plain hubcaps, no extra, Sam and the usual cap. */
+const STARTERS = ['classic', 'hubcaps', 'none', 'plain', 'sam'];
 
 void test('a new player has the first of each kind, and nothing else', () => {
   assert.deepEqual([...earned(EMPTY_STATS)].sort(), STARTERS);
 });
 
 void test('the garage has something to earn of every kind', () => {
-  for (const kind of ['paint', 'wheels', 'extra', 'outfit']) {
+  for (const kind of ['paint', 'wheels', 'extra', 'driver', 'outfit']) {
     const all = REWARDS.filter((r) => r.kind === kind);
     assert.ok(all.length >= 4, kind);
     assert.equal(all.filter((r) => isEarned(r, EMPTY_STATS)).length, 1, kind);
@@ -74,6 +74,15 @@ void test('the streak rewards follow the longest streak, which never shrinks', (
   assert.equal(earned(s).has('crown'), false);
   s = countRun(s, run({ bestStreak: 1 }));
   assert.equal(s.bestStreak, 3);
+});
+
+void test('each driver after Sam comes with a different kind of play', () => {
+  let s = EMPTY_STATS;
+  for (let i = 0; i < 4; i++) s = countRun(s, run({ level: i, stars: i < 2 ? 3 : 0, mission: true, animals: i < 2 ? 1 : 0, unloaded: 1 }));
+  assert.deepEqual([...earned(s)].filter((id) => reward(id).kind === 'driver').sort(), ['ayo', 'ben', 'joe', 'rosa', 'sam']);
+  assert.equal(progressText(reward('mei'), s), '4 of 5');
+  s = countRun(s, run({ level: 9, unloaded: 1 }));
+  assert.ok(earned(s).has('mei'));
 });
 
 void test('progress never reads past what a reward takes', () => {

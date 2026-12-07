@@ -66,7 +66,7 @@ import { currentCustom, markPublished, nameDraft, playingTutorial, publishedAs }
 import { saveProof } from './drafts';
 import { factsFor } from './fun-facts';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
-import { currentExtra, currentOutfit, currentPaint, currentWheels, openGarage, recordGarageRun, rerollAnimalLooks, unlockText } from './garage';
+import { currentDriver, currentExtra, currentOutfit, currentPaint, currentWheels, openGarage, recordGarageRun, rerollAnimalLooks, unlockText } from './garage';
 import { attachCoach, coachPicked, coachPointsAtSpot, coachShowsOutline, coachUpdate, coachWantsOutline } from './coach';
 import { openRoutePreview } from './route-preview';
 import { climbing, createClimbStrain, shudderVelocity } from './climb';
@@ -3598,6 +3598,7 @@ export function createDelivery(
       currentOutfit(),
       currentWheels(),
       currentExtra(),
+      currentDriver(),
       airborne
     );
     for (const b of walls) illustratedTruckSurface(P, b, f);
