@@ -217,3 +217,23 @@ airborne-cargo:
     - npm run lint
     - npm test
     - npm run build
+
+home-menu:
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/centered-cycling-home"'
+  script:
+    - npm ci --no-audit --no-fund
+    - npm run type-check
+    - npm run lint
+    - npm test
+    - npm install --no-save --package-lock=false --no-audit --no-fund playwright
+    - npx playwright install --with-deps chromium
+    - npx vite build --mode test
+    - node tools/build-web-api.mjs
+    - node tools/check-home-menu.mjs
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-artifacts/
