@@ -19,6 +19,7 @@ function load(file) {
   const imports = id => {
     if (id in stubs) return stubs[id];
     if (id==='./extra-cargo') return load('src/client/truck/extra-cargo.ts');
+    if (id==='./ink-art') return load('src/client/truck/ink-art.ts');
     if (id.includes('shared/extra-cargo')) return load('src/shared/extra-cargo.ts');
     if (id.includes('shared/compound-inertia')) return load('src/shared/compound-inertia.ts');
     throw new Error('Unexpected shape dependency '+id);
