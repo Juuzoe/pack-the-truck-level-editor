@@ -237,3 +237,34 @@ home-menu:
     expire_in: 14 days
     paths:
       - test-artifacts/
+
+approved-logo-import:
+  image: node:24
+  stage: check
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "codex/approved-truck-artwork"'
+      when: manual
+  script:
+    - |
+      node --input-type=module <<'JS'
+      import {mkdtempSync, writeFileSync, readFileSync} from 'node:fs';
+      import {tmpdir} from 'node:os';
+      import {join} from 'node:path';
+      import {spawnSync} from 'node:child_process';
+      const work = mkdtempSync(join(tmpdir(), 'approved-logo-'));
+      writeFileSync(join(work,'library_file_transfer.py'), process.env.LIBRARY_TRANSFER_HELPER);
+      writeFileSync(join(work,'library_hosted_apps.py'), process.env.LIBRARY_HOSTED_HELPER);
+      const target = join(work,'approved.png');
+      const transfer = spawnSync('python3',[join(work,'library_file_transfer.py'),'materialize',target],{input:process.env.APPROVED_LOGO_TRANSFER,encoding:'utf8'});
+      if(transfer.status !== 0){ console.error('Approved artwork materialization failed; exit '+transfer.status); process.exit(1); }
+      const npm = spawnSync('npm',['install','--prefix',work,'--no-save','--no-audit','--no-fund','sharp'],{encoding:'utf8'});
+      if(npm.status !== 0) { console.error('Artwork optimization setup failed.'); process.exit(1); }
+      const {default:sharp} = await import(join(work,'node_modules/sharp/lib/index.js'));
+      const original = readFileSync(target);
+      const meta = await sharp(original).metadata();
+      const image = await sharp(original).trim().webp({quality:95,alphaQuality:100,effort:6}).toBuffer();
+      const result = await sharp(image).metadata();
+      console.log('LOGO_META:'+JSON.stringify({original:{width:meta.width,height:meta.height,hasAlpha:meta.hasAlpha,bytes:original.length},optimized:{width:result.width,height:result.height,hasAlpha:result.hasAlpha,bytes:image.length}}));
+      const data = image.toString('base64');
+      for(let i=0;i<data.length;i+=2000) console.log('LOGO_DATA:'+String(i).padStart(8,'0')+':'+data.slice(i,i+2000));
+      JS
