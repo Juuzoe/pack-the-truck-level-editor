@@ -278,8 +278,8 @@ void test('a level can balance the pieces on board, within the steps the editor 
   const scale = (j: typeof job) => j.cargo.find((c) => c.id === 'carton')?.scale ?? 0;
   assert.ok(Math.abs(scale(job) - scale(plain) * 1.25) < 1e-9);
   assert.ok(customMaximum(job) > customMaximum(plain), 'bigger pieces are worth more');
-  const usual = { weight: 0.4, resistance: 2, hitsToBreak: 6 } as Parameters<typeof balancedSettings>[0];
-  assert.deepEqual(balancedSettings(usual, job, 'carton'), { weight: 0.8, resistance: 1, hitsToBreak: 3 });
+  const usual = { weight: 0.4, safeImpact: 4 } as Parameters<typeof balancedSettings>[0];
+  assert.deepEqual(balancedSettings(usual, job, 'carton'), { weight: 0.8, safeImpact: 2 });
   assert.equal(balancedSettings(usual, job, 'parcel'), usual);
   assert.equal(balancedSettings(usual, plain, 'carton'), usual);
   assert.deepEqual(balanceHints(parsed.spec), ['The small cartons are bigger, heavier and easier to break than usual on this level.']);

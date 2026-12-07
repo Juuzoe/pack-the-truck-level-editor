@@ -11,7 +11,7 @@ export type DeliveryResult = {
   delivered: number;
   broken: number;
   lost: number;
-  /** Sum of delivered size-based values multiplied by condition, plus the bonus and the clock. */
+  /** Sum of the delivered pieces' size-based values, plus the bonus and the clock. Pieces have no condition. */
   points: number;
   /** What the clock added or took away. Older games leave it out. */
   time?: number;
@@ -27,9 +27,6 @@ export type DeliveryResult = {
 };
 
 export const POINTS_PER_PIECE = 100;
-
-/** Points for one delivered piece in the given condition. */
-export const piecePoints = (health: number, base = POINTS_PER_PIECE) => Math.round(Math.max(0, Math.min(100, Number.isFinite(health) ? health : 0)) / 100 * Math.max(0, Number.isFinite(base) ? base : 0));
 
 export function pieceValues(level: number, losses: Loss[] = []): number[] {
   return piecesOf(jobAt(level)).filter(d => !d.bonus).flatMap(d => {

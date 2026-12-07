@@ -8,11 +8,13 @@ export type PieceBalance = { limit: number; scale: number };
 export type LevelBalance = { name?: string; w?: number; h?: number; roof?: boolean; light?: boolean; glue?: number; faster?: number; slower?: number; scene?: SceneName; pieces?: Record<string, PieceBalance> };
 export type TeamBalance = { version: 1; items: Record<string, Partial<ItemSettings>>; levels: Record<string, LevelBalance>; glue: Partial<GripSettings>; physics?: Partial<PhysicsSettings> };
 export const ITEM_RANGES = {
-  weight: [0.001, 200], score: [0, 100000], size: [0.1, 4], maxHealth: [1, 10000], resistance: [0.05, 100],
-  hitsToBreak: [2, 20], safeImpact: [0, 50], impactDamage: [0, 1000], friction: [0, 2], staticFriction: [0, 4], bounce: [0, 1], airDrag: [0, 0.5],
+  weight: [0.001, 200], score: [0, 100000], size: [0.1, 4],
+  safeImpact: [0, 50], friction: [0, 2], staticFriction: [0, 4], bounce: [0, 1], airDrag: [0, 0.5],
   moveStrength: [0, 5], pushStrength: [0, 5], pullRadius: [0, 400], pullStrength: [0, 0.001],
-  explosionRadius: [0, 1000], explosionDamage: [0, 1000], explosionPush: [0, 0.05],
+  explosionRadius: [0, 1000], explosionPush: [0, 0.05],
 } as const;
+/** Settings from when pieces had health. Older drafts and saves still carry them; they are dropped. */
+export const RETIRED_ITEM_KEYS = ['maxHealth', 'resistance', 'hitsToBreak', 'impactDamage', 'explosionDamage'] as const;
 const FLAGS = ['fragile', 'invulnerable', 'explosive', 'anchored', 'shatterOnImpact'] as const;
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const between = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -23,13 +25,12 @@ export function parseTeamBalance(input: unknown): TeamBalance {
   if (!isRecord(input) || input.version !== 1 || !keysOnly(input, ['version', 'items', 'levels', 'glue', 'physics']) || !isRecord(input.items) || !isRecord(input.levels) || !isRecord(input.glue)) throw new Error('This is not a valid balance file.');
   const out: TeamBalance = { version: 1, items: {}, levels: {}, glue: {} };
   for (const [id, raw] of Object.entries(input.items)) {
-    if (!idOK(id) || !isRecord(raw) || !keysOnly(raw, [...Object.keys(ITEM_RANGES), ...FLAGS])) throw new Error('An item setting is invalid.');
+    if (!idOK(id) || !isRecord(raw) || !keysOnly(raw, [...Object.keys(ITEM_RANGES), ...FLAGS, ...RETIRED_ITEM_KEYS])) throw new Error('An item setting is invalid.');
     const item: Partial<ItemSettings> = {};
     for (const key of Object.keys(ITEM_RANGES) as (keyof typeof ITEM_RANGES)[]) {
       const value = raw[key];
       if (value === undefined) continue;
       if (!between(value, ITEM_RANGES[key][0], ITEM_RANGES[key][1])) throw new Error('An item number is outside its allowed range.');
-      if (key === 'hitsToBreak' && !Number.isInteger(value)) throw new Error('Hits to break must be a whole number.');
       item[key] = value;
     }
     for (const key of FLAGS) {
@@ -93,10 +94,11 @@ export function balanceFingerprint(value: unknown): string {
 }
 export const BALANCE_REVISION = Object.keys(TEAM_BALANCE.items).length || Object.keys(TEAM_BALANCE.levels).length || Object.keys(TEAM_BALANCE.glue).length || Object.keys(TEAM_BALANCE.physics ?? {}).length ? balanceFingerprint(TEAM_BALANCE) : 'standard';
 /**
- * Where the leaderboards, stats, replays and personal bests are kept. Until 22 November 2026
+ * Where the leaderboards, stats, replays and personal bests are kept. Changed on 7 December 2026
+ * when pieces lost their health and scoring by condition ended. Until 22 November 2026
  * this was the balance revision, so every tuning commit started every board again; the boards
  * are now frozen in the namespace they had then, and tuning a piece or a delivery keeps them.
  * Change it on purpose to start every board afresh. The balance revision still makes a game
  * built for older tuning reload before it saves a score.
  */
-export const BOARD_SEASON = '3a25de0b';
+export const BOARD_SEASON = 'b7e41c90';

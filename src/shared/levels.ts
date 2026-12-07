@@ -70,7 +70,7 @@ export type Job = {
    * behind scores nothing, and the stars count against these points rather than the whole load.
    */
   par?: number;
-  /** A hot day: ice melts on the way, losing condition and dripping. */
+  /** A hot day: the desert. Ice no longer melts on its own; like anywhere, a hard hit melts it away. */
   heat?: boolean;
   /** The world it drives through (scenes.ts). Without one it gets the world its number gives it. */
   scene?: SceneName;
@@ -412,7 +412,7 @@ const BASE_JOBS: readonly Job[] = [
       kind: 'arrive',
       piece: 'ice',
       count: 3,
-      goal: 'Mission: deliver at least three ice cubes. They melt in the heat and slide on anything.',
+      goal: 'Mission: deliver at least three ice cubes. They slide on anything and melt away on a hard hit.',
       chip: 'Mission: keep 3 ice cubes',
       done: 'Mission complete: enough ice arrived to cool the party.',
       failed: 'Mission failed: too little ice arrived.',
@@ -746,7 +746,7 @@ const BASE_JOBS: readonly Job[] = [
       kind: 'arrive',
       piece: 'ice',
       count: 4,
-      goal: 'Mission: deliver at least four ice cubes. Slow melts them, fast throws them.',
+      goal: 'Mission: deliver at least four ice cubes. A hard hit melts them, and fast throws them.',
       chip: 'Mission: keep 4 ice cubes',
       done: 'Mission complete: enough ice arrived.',
       failed: 'Mission failed: too little ice arrived.',

@@ -101,7 +101,6 @@ export type Meta = {
   kind?: string;
   shape?: string;
   name?: string;
-  health?: number;
   tuning?: import('../../shared/items').ItemSettings;
   basePoints?: number;
   redeemed?: boolean;
@@ -162,8 +161,6 @@ export type Meta = {
   dropped?: { at: number; x: number; y: number };
   /** A piece for a stop that was out of reach there: it rides on and scores nothing. */
   missed?: boolean;
-  /** Ice that has started to drip on a hot day. */
-  dripping?: boolean;
 };
 
 export type Trip = {

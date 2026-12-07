@@ -59,7 +59,7 @@ try {
     }
     const bodies = scene.matter.world.engine.world.bodies.filter(b => b.plugin.kind && !b.plugin.debris)
       .map(b => ({ kind: b.plugin.kind, x: b.position.x, y: b.position.y, a: b.angle, vx: b.velocity.x, vy: b.velocity.y,
-        health: b.plugin.health ?? 100, lost: !!b.plugin.lost, dead: !!b.plugin.dead }));
+        lost: !!b.plugin.lost, dead: !!b.plugin.dead }));
     scene.state.sim = false;
     return { failed: scene.failed, phase: scene.state.phase, ticks: scene.state.tick - startTick, peakSpeed, bodies };
   }, { batch, mode, input });
@@ -97,7 +97,7 @@ try {
             assert.equal(a.kind, b.kind);
             assert.equal(a.lost, b.lost);
             assert.equal(a.dead, b.dead);
-            for (const field of ['x', 'y', 'a', 'vx', 'vy', 'health']) {
+            for (const field of ['x', 'y', 'a', 'vx', 'vy']) {
               assert.ok(Math.abs(a[field] - b[field]) < 1e-5,
                 JSON.stringify({ width, level, piece: a.kind, field, at60: a[field], at30: b[field] }));
             }

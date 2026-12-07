@@ -23,7 +23,7 @@ export function parsePhysicsPatch(input: unknown): Partial<PhysicsSettings> {
   }
   return out;
 }
-/** A dead zone followed by a soft onset; tiny threshold crossings do not chip health. */
+/** A dead zone followed by a soft onset, so a hit just past a piece's break speed does not count yet. */
 export function collisionDamage(speed: number, safeImpact: number, coefficient: number, physics: PhysicsSettings): number {
   const excess = Math.max(0, speed - safeImpact - physics.safeImpactBonus);
   return excess * Math.min(1, excess / 2) * coefficient * physics.damageScale;

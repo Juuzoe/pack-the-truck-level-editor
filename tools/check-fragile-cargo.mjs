@@ -31,23 +31,24 @@ try {
     await waitPlan();
     await openItem('glass');
     assert.equal(await page.getByLabel('Fragile', { exact: true }).isChecked(), true);
-    assert.equal(await page.getByLabel('Hits to break', { exact: true }).inputValue(), '3');
-    assert.equal(await page.getByLabel('Break on the first hit', { exact: true }).count(), 0);
+    assert.equal(await page.getByLabel('Breaks at hit speed', { exact: true }).count(), 1);
+    assert.equal(await page.getByLabel('Health', { exact: true }).count(), 0);
+    assert.equal(await page.getByLabel('Hits to break', { exact: true }).count(), 0);
     await page.locator('dialog.item-settings select').first().selectOption('carton');
     assert.equal(await page.getByLabel('Fragile', { exact: true }).isChecked(), false);
-    assert.equal(await page.getByLabel('Hits to break', { exact: true }).count(), 0);
+    assert.equal(await page.getByLabel('Breaks at hit speed', { exact: true }).count(), 0);
     await page.getByLabel('Fragile', { exact: true }).check();
-    await page.getByLabel('Hits to break', { exact: true }).fill('5');
+    await page.getByLabel('Breaks at hit speed', { exact: true }).fill('5');
     await page.getByRole('button', { name: 'Apply settings', exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('dialog[open]'));
     await page.reload(); await waitPlan();
     await openItem('carton');
     assert.equal(await page.getByLabel('Fragile', { exact: true }).isChecked(), true);
-    assert.equal(await page.getByLabel('Hits to break', { exact: true }).inputValue(), '5');
-    await page.getByLabel('Hits to break', { exact: true }).fill('7');
+    assert.equal(await page.getByLabel('Breaks at hit speed', { exact: true }).inputValue(), '5');
+    await page.getByLabel('Breaks at hit speed', { exact: true }).fill('7');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await openItem('carton');
-    assert.equal(await page.getByLabel('Hits to break', { exact: true }).inputValue(), '5');
+    assert.equal(await page.getByLabel('Breaks at hit speed', { exact: true }).inputValue(), '5');
     await page.getByRole('button', { name: 'Reset selected values', exact: true }).click();
     assert.equal(await page.getByLabel('Fragile', { exact: true }).isChecked(), false);
     await page.locator('dialog.item-settings select').first().selectOption('glass');
@@ -69,7 +70,7 @@ try {
       let steps = 0;
       for (; steps < 1000 && scene.state.phase === 'run'; steps++) scene.update(0, 1000 / 60);
       return { failed: scene.failed, steps, durable: durable.length,
-        damagedDurable: durable.filter(b => b.plugin.health !== b.plugin.tuning.maxHealth || b.plugin.dead).map(b => b.plugin.kind) };
+        damagedDurable: durable.filter(b => b.plugin.dead).map(b => b.plugin.kind) };
     });
     assert.equal(result.failed, false);
     assert.ok(result.durable > 0);
@@ -80,7 +81,7 @@ try {
   }
   assert.deepEqual(errors, []);
   await writeFile('test-artifacts/fragile-metrics.json', JSON.stringify(metrics, null, 2));
-  console.log('Fragile tags, hit-count persistence, Cancel, Reset and durable cargo on bumpy drives passed.', JSON.stringify(metrics));
+  console.log('Fragile tags, break-speed persistence, Cancel, Reset and durable cargo on bumpy drives passed.', JSON.stringify(metrics));
 } finally {
   if (browser) await browser.close();
   server.kill();

@@ -5,7 +5,7 @@ import { isLeaderboard } from './api.ts';
 import { BUILT_IN_COUNT, CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { clockWorth } from './clock.ts';
-import { bestPoints, maxPoints, parseResult, piecePoints, pointsFromRankScore, rankScore } from './score.ts';
+import { bestPoints, maxPoints, parseResult, pointsFromRankScore, rankScore } from './score.ts';
 
 const baseJobAt = (index: number) => ORIGINAL_JOBS[levelIndex(index)]!;
 
@@ -171,12 +171,6 @@ void test('the clock can add to a score or take from it, within what it is worth
   // A penalty bigger than what the load earned stops the score at zero.
   const wreck = { level: 0, delivered: 0, broken: 0, lost: totalPieces(job), bonus: 0 };
   assert.equal(parseResult({ ...wreck, points: 0, time: -worth }).ok, true);
-});
-
-void test('piece points are clamped to 0-100', () => {
-  assert.equal(piecePoints(140), 100);
-  assert.equal(piecePoints(-5), 0);
-  assert.equal(piecePoints(72.4), 72);
 });
 
 void test('rank score orders by points, then by who got there first', () => {

@@ -53,7 +53,7 @@ try {
         }
       }
       return { failed: scene.failed, phase: scene.state.phase, steps, cargo: cargo.length, peakSpeed, lift,
-        damaged: cargo.filter(b => b.plugin.health < (b.plugin.tuning?.maxHealth ?? 100)).length,
+        damaged: cargo.filter(b => b.plugin.dead).length,
         lost: cargo.filter(b => b.plugin.lost).length };
     });
 
