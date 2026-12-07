@@ -1,3 +1,4 @@
+import { EXTRA_CARGO } from './extra-cargo.ts';
 import { TEAM_BALANCE } from './team-balance.ts';
 import { GLASS_IMPACT, ICE_FRICTION } from './specials.ts';
 import { BONUS_POINTS, BONUS_CARGO, PET_NAMES, ORIGINAL_JOBS, piecesOf, type CargoDef } from './levels.ts';
@@ -28,6 +29,13 @@ for (const job of ORIGINAL_JOBS) {
 for (const [shape, label, scale, mass] of BONUS_CARGO) {
   const id = 'bonus_' + shape;
   if (!ITEM_CATALOG.has(id)) ITEM_CATALOG.set(id, { id, shape, name: 'Bonus ' + label.toLowerCase(), single: 'bonus ' + label.toLowerCase(), limit: 1, scale, mass, bonus: true, ...(PET_NAMES[shape] ? { pet: PET_NAMES[shape] } : {}) });
+}
+// Editor-only cargo has no dependency on a built-in delivery containing it.
+for (const d of EXTRA_CARGO) {
+  ITEM_CATALOG.set(d.id, { id: d.id, shape: d.id, name: d.name, single: d.single, limit: 1, scale: d.scale, mass: d.mass });
+  const points = d.polygons.flat();
+  FOOTPRINT[d.id] = (Math.max(...points.map(p => p[0]))-Math.min(...points.map(p => p[0]))) *
+    (Math.max(...points.map(p => p[1]))-Math.min(...points.map(p => p[1])));
 }
 export type ItemSettings = {
   weight: number; score: number; size: number; maxHealth: number; resistance: number;

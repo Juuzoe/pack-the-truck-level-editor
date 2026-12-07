@@ -1,17 +1,14 @@
-import { ANIMAL_KINDS, BALANCE_SIDES, BALANCE_STEPS, CARGO_KINDS, CUSTOM_LIMITS, FIXTURE_HIGH, FIXTURE_KINDS, FIXTURES_MOST, ONE_ONLY, PLACES, ROAD_PARTS, customLayout, customLevel, customMaximum, customTitle, isUsual, parseCustomSpec, type CustomFixture, type CustomSpec, type RoadPart } from '../../shared/custom';
+import { ANIMAL_KINDS, BALANCE_SIDES, CARGO_KINDS, CUSTOM_LIMITS, FIXTURE_HIGH, FIXTURE_KINDS, PLACES, ROAD_PARTS, customLayout, customLevel, customMaximum, customTitle, isUsual, parseCustomSpec, type CustomFixture, type CustomSpec, type RoadPart } from '../../shared/custom';
 import { ITEM_CATALOG } from '../../shared/items';
-import { PEDAL_SECONDS, STEPS_PER_SECOND } from '../../shared/clock';
+import { STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
 import { SCENES, SCENE_LABELS, type SceneName } from '../../shared/scenes';
 import { planClock } from './drive';
 import { firstAnimalTip, peekOnRest } from './animal-tips';
 import { playDraft } from './custom-play';
 import { findDraft, listDrafts, saveDraft, startDraft, syncDrafts } from './drafts';
+import { shapeIcon } from './shapes';
 import { createRoadMap } from './road-map';
-
-/** The truck sizes the editor offers, in bed units (50 per metre). */
-const LENGTHS: [number, string][] = [[240, 'Short, 4.8 m'], [300, 'Medium, 6.0 m'], [360, 'Long, 7.2 m'], [420, 'Extra long, 8.4 m']];
-const HEIGHTS: [number, string][] = [[130, 'Low'], [160, 'Medium'], [190, 'High']];
 
 const SIDE_LABELS = { size: 'Size', weight: 'Weight', strength: 'Strength' } as const;
 
@@ -148,6 +145,44 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
     return wrap;
   };
 
+  /** Free numeric values keep the author from having to click through preset steps. */
+  const numberField = (label: string, value: number, min: number, integer: boolean, set: (v: number) => void): HTMLLabelElement => {
+    const wrap = make('label', '', 'custom-field');
+    const input = make('input'); input.type = 'number'; input.min = String(min);
+    input.step = integer ? '1' : 'any'; input.required = true; input.value = String(value);
+    input.onchange = () => {
+      const n = input.valueAsNumber;
+      const valid = input.reportValidity() && Number.isFinite(n) && (!integer || Number.isSafeInteger(n));
+      if (!valid) { input.value = String(value); return; }
+      set(n); render();
+    };
+    wrap.append(make('span', label), input);
+    return wrap;
+  };
+
+  const countRow = (id: string, count: number, set: (v: number) => void, animal = false): HTMLElement => {
+    const row = make('div', '', 'custom-count');
+    const picture = make('span', '', 'custom-cargo-icon'); picture.innerHTML = shapeIcon(ITEM_CATALOG.get(id)?.shape ?? id); picture.setAttribute('aria-hidden', 'true');
+    const label = make('span', nameOf(id), 'custom-name');
+    peekOnRest(label, id, () => nameOf(id), label);
+    const less = make('button', '−'); less.type = 'button'; less.disabled = count <= 0;
+    less.dataset.at = `less-${id}`; less.setAttribute('aria-label', `One ${oneOfKind(id)} fewer`);
+    less.onclick = () => { set(count-1); render(); };
+    const number = make('input'); number.type = 'number'; number.min = '0'; number.step = '1';
+    number.required = true; number.value = String(count); number.dataset.at = `count-${id}`;
+    number.setAttribute('aria-label', `Quantity of ${nameOf(id).toLowerCase()}`);
+    const change = (next: number) => {
+      if (!Number.isSafeInteger(next) || next < 0) { number.value = String(count); return; }
+      set(next); render();
+      if (animal && count === 0 && next > 0) firstAnimalTip(id, nameOf(id));
+    };
+    number.onchange = () => { if (number.reportValidity()) change(number.valueAsNumber); else number.value = String(count); };
+    const more = make('button', '+'); more.type = 'button'; more.dataset.at = `more-${id}`;
+    more.setAttribute('aria-label', `One more ${oneOfKind(id)}`); more.onclick = () => change(count+1);
+    row.append(picture,label,less,number,more);
+    return row;
+  };
+
   const section = (heading: string, ...children: Node[]): HTMLElement => {
     const s = make('section', '', 'custom-section');
     s.append(make('h3', heading), ...children);
@@ -156,7 +191,7 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
 
   /** Everything a stop can ask for: the cargo and animals on board that no other stop takes. */
   const takeable = (index: number): string[] =>
-    [...draft.cargo.map((c) => c.id), ...draft.animals].filter((id) => !draft.stops.some((s, i) => i !== index && s.piece === id));
+    [...new Set([...draft.cargo.map((c) => c.id), ...draft.animals])].filter((id) => !draft.stops.some((s, i) => i !== index && s.piece === id));
 
   /**
    * Drops stops that no longer make sense after a change, and keeps the rest in road order.
@@ -230,12 +265,12 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
     roof.append(roofBox, make('span', 'Closed roof'));
     const truck = make('div', '', 'custom-road');
     const fields: [string, HTMLLabelElement][] = [
-      ['length', select('Length', LENGTHS.map(([v, t]) => [String(v), t]), String(draft.w), (v) => (draft.w = Number(v)))],
-      ['height', select('Height', HEIGHTS.map(([v, t]) => [String(v), t]), String(draft.h), (v) => (draft.h = Number(v)))],
-      ['glue', select('Glue', [0, 1, 2, 3].map((n) => [String(n), n === 0 ? 'None' : `${n} ${n === 1 ? 'use' : 'uses'}`]), String(draft.glue), (v) => (draft.glue = Number(v)))],
+      ['length', numberField('Bed length in metres', draft.w / 50, 0.02, false, v => { draft.w = Math.round(v * 50); })],
+      ['height', numberField('Bed height in metres', draft.h / 50, 0.02, false, v => { draft.h = Math.round(v * 50); })],
+      ['glue', numberField('Glue uses', draft.glue, 0, true, v => { draft.glue = v; })],
     ];
     for (const [key, field] of fields) {
-      const control = field.querySelector('select');
+      const control = field.querySelector('input');
       if (control) control.dataset.at = `truck-${key}`;
       truck.append(field);
     }
@@ -312,7 +347,6 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       const add = make('button', 'Add a fixture');
       add.type = 'button';
       add.dataset.at = 'fixture-add';
-      add.disabled = (draft.layout?.length ?? 0) >= FIXTURES_MOST;
       add.onclick = () => {
         draft.layout = [...(draft.layout ?? []), { kind: 'divider', at: 60 }];
         render();
@@ -322,76 +356,43 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
     body.append(
       section(
         'Truck layout',
-        make('p', own ? `Put up to ${FIXTURES_MOST} fixtures in the bed. The open back is on the left and the cab on the right.` : 'The bed gets a green mat and one more fixture, as every player level does. Lay it out by hand to place your own.', 'custom-note'),
+        make('p', own ? 'Place fixtures in the bed. The open back is on the left and the cab on the right.' : 'The bed gets a green mat and one more fixture, as every player level does. Lay it out by hand to place your own.', 'custom-note'),
         bed
       )
     );
 
-    // ---- The cargo: a count for each kind, with buttons to take one off or add one.
+    // Cargo and passengers both have editable quantities, with no gameplay count cap.
     const cargo = make('div', '', 'custom-cargo');
     for (const id of CARGO_KINDS) {
-      const count = draft.cargo.find((c) => c.id === id)?.count ?? 0;
-      const row = make('div', '', 'custom-count');
-      const most = ONE_ONLY.includes(id) ? 1 : CUSTOM_LIMITS.count[1];
-      const change = (by: number) => {
-        const next = Math.max(0, Math.min(most, count + by));
-        draft.cargo = draft.cargo.filter((c) => c.id !== id);
+      const count = draft.cargo.find(c => c.id === id)?.count ?? 0;
+      cargo.append(countRow(id,count,next => {
+        draft.cargo = draft.cargo.filter(c => c.id !== id);
         if (next > 0) draft.cargo.push({ id, count: next });
-        // Kept in the catalogue's order, so the list reads the same however it was built.
-        draft.cargo.sort((a, b) => (CARGO_KINDS as readonly string[]).indexOf(a.id) - (CARGO_KINDS as readonly string[]).indexOf(b.id));
-        render();
-      };
-      const less = make('button', '−');
-      less.type = 'button';
-      less.disabled = count <= 0;
-      less.dataset.at = `less-${id}`;
-      less.setAttribute('aria-label', `One ${oneOfKind(id)} fewer`);
-      less.onclick = () => change(-1);
-      const more = make('button', '+');
-      more.type = 'button';
-      more.disabled = count >= most;
-      more.dataset.at = `more-${id}`;
-      more.setAttribute('aria-label', `One more ${oneOfKind(id)}`);
-      more.onclick = () => change(1);
-      const label = make('span', nameOf(id), 'custom-name');
-      const number = make('b', String(count));
-      number.setAttribute('aria-label', `${count} on board`);
-      row.append(label, less, number, more);
-      cargo.append(row);
+        draft.cargo.sort((a,b) => CARGO_KINDS.indexOf(a.id)-CARGO_KINDS.indexOf(b.id));
+      }));
     }
-    body.append(section('Cargo', cargo));
-
-    // ---- The passengers.
-    const riders = make('div', '', 'custom-riders');
+    body.append(section('Cargo',cargo));
+    const riders = make('div', '', 'custom-cargo');
     for (const id of ANIMAL_KINDS) {
-      const wrap = make('label', '', 'custom-check');
-      const box = make('input');
-      box.type = 'checkbox';
-      box.checked = draft.animals.includes(id);
-      box.dataset.at = `animal-${id}`;
-      box.onchange = () => {
-        draft.animals = box.checked ? [...draft.animals, id] : draft.animals.filter((a) => a !== id);
-        render();
-        // The first time an animal with a trick goes on, its card says what the trick is.
-        if (box.checked) firstAnimalTip(id, nameOf(id));
-      };
-      wrap.append(box, make('span', nameOf(id)));
-      peekOnRest(wrap, id, () => nameOf(id), box);
-      riders.append(wrap);
+      const count = draft.animals.filter(a => a === id).length;
+      riders.append(countRow(id,count,next => {
+        draft.animals = draft.animals.filter(a => a !== id);
+        for (let i=0; i<next; i++) draft.animals.push(id);
+      },true));
     }
-    body.append(section('Passengers', riders));
+    body.append(section('Passengers',riders));
 
     // ---- The balance: each piece on board can be changed for this level only.
     const balance = make('div', '', 'custom-balance');
-    for (const id of [...draft.cargo.map((c) => c.id), ...draft.animals]) {
+    for (const id of new Set([...draft.cargo.map((c) => c.id), ...draft.animals])) {
       const now = draft.balance?.find((b) => b.id === id) ?? { id, size: 100, weight: 100, strength: 100 };
       const row = make('fieldset', '', 'custom-balance-row');
       row.append(make('legend', nameOf(id)));
       for (const side of BALANCE_SIDES) {
-        const field = select(SIDE_LABELS[side], BALANCE_STEPS[side].map((n) => [String(n), n === 100 ? 'Usual' : `${n}%`]), String(now[side]), (v) => {
+        const field = numberField(`${SIDE_LABELS[side]} in percent`, now[side], 0.01, false, (v) => {
           draft.balance = [...(draft.balance ?? []).filter((b) => b.id !== id), { ...now, [side]: Number(v) }];
         });
-        const control = field.querySelector('select');
+        const control = field.querySelector('input');
         if (control) control.dataset.at = `balance-${id}-${side}`;
         row.append(field);
       }
@@ -455,7 +456,6 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
     const longer = make('button', 'Add a part');
     longer.type = 'button';
     longer.dataset.at = 'road-add';
-    longer.disabled = draft.road.length >= CUSTOM_LIMITS.road[1];
     longer.onclick = () => {
       draft.road.push('flat');
       render();
@@ -501,43 +501,23 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
     const add = make('button', 'Add a stop');
     add.type = 'button';
     add.dataset.at = 'stop-add';
-    add.disabled = draft.stops.length >= CUSTOM_LIMITS.stops || !freePlace || !freePiece;
+    add.disabled = !freePlace || !freePiece;
     add.onclick = () => {
       if (!freePlace || !freePiece) return;
       draft.stops.push({ place: freePlace, piece: freePiece, after: draft.stops.at(-1)?.after ?? 0 });
       render();
     };
-    body.append(section(`Stops, up to ${CUSTOM_LIMITS.stops}`, stops, add));
+    body.append(section('Stops', stops, add));
 
-    // ---- The pedals: how many seconds of each the driver gets on this level.
+    // The author sets each pedal's allowance directly.
     const given = customLevel(draft).job;
-    const pedals = make('div', '', 'custom-cargo');
-    for (const side of ['faster', 'slower'] as const) {
-      const word = cap(side);
-      const value = draft[side] ?? given[side] ?? 0;
-      const row = make('div', '', 'custom-count seconds');
-      const change = (by: number) => {
-        draft[side] = Math.max(PEDAL_SECONDS[0], Math.min(PEDAL_SECONDS[1], value + by));
-        render();
-      };
-      const less = make('button', '−');
-      less.type = 'button';
-      less.disabled = value <= PEDAL_SECONDS[0];
-      less.dataset.at = `less-${side}`;
-      less.setAttribute('aria-label', `One second less of ${word}`);
-      less.onclick = () => change(-1);
-      const more = make('button', '+');
-      more.type = 'button';
-      more.disabled = value >= PEDAL_SECONDS[1];
-      more.dataset.at = `more-${side}`;
-      more.setAttribute('aria-label', `One second more of ${word}`);
-      more.onclick = () => change(1);
-      const number = make('b', `${value}s`);
-      number.setAttribute('aria-label', `${value} ${value === 1 ? 'second' : 'seconds'} of ${word}`);
-      row.append(make('span', word, 'custom-name'), less, number, more);
-      pedals.append(row);
+    const pedals = make('div', '', 'custom-road');
+    for (const side of ['faster','slower'] as const) {
+      const field = numberField(`${cap(side)} seconds`,draft[side] ?? given[side] ?? 0,0,true,v => { draft[side] = v; });
+      const input = field.querySelector('input'); if (input) input.dataset.at = `pedal-${side}`;
+      pedals.append(field);
     }
-    body.append(section('Speed pedals', pedals));
+    body.append(section('Speed pedals',pedals));
 
     check();
     if (focused) body.querySelector<HTMLElement>(`[data-at="${focused}"]`)?.focus({ preventScroll: true });

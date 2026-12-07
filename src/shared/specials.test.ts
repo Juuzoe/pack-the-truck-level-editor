@@ -49,7 +49,8 @@ void test('gel testing values are bounded and cannot corrupt contact physics', (
 void test('replays preserve valid grip coatings and reject unsafe indices and floor positions', () => {
   const replay = { v: 1, level: 0, step: 3, pieces: ['carton'], frames: [[0, 0, 0, 0, 0, 10, 20, 0, 1]] };
   assert.equal(isReplay({ ...replay, grip: { pieces: [0], floor: [25.5] } }), true);
-  for (const grip of [{ pieces: [1], floor: [] }, { pieces: [0], floor: [NaN] }, { pieces: [], floor: [-2] }, { pieces: [], floor: Array(11).fill(1) }]) assert.equal(isReplay({ ...replay, grip }), false);
+  assert.equal(isReplay({ ...replay, grip: { pieces: [], floor: Array(20).fill(2500) } }), true, 'large custom beds and extra glue patches are supported');
+  for (const grip of [{ pieces: [1], floor: [] }, { pieces: [0], floor: [NaN] }, { pieces: [], floor: [-2] }, { pieces: [], floor: [Infinity] }]) assert.equal(isReplay({ ...replay, grip }), false);
 });
 
 void test('default black hole pull is one quarter of the previous strength', () => {

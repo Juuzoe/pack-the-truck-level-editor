@@ -3,6 +3,7 @@ import { BONUS_POINTS } from '../../shared/levels';
 import { drawAnimal } from './animals';
 import { ANIMAL_BODIES } from './animal-bodies';
 import { animalLook } from './garage';
+import { makeExtraCargo, drawExtraCargo } from './extra-cargo';
 import { drawIllustratedCargo } from './cargo-art';
 import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
 import type { Painter } from './painter';
@@ -344,6 +345,8 @@ function special(kind: string, x: number, y: number, size: number): Body {
 
 /** Builds a cargo body centred on (x, y). It is not added to the world. */
 export function makeShape(kind: string, x: number, y: number, s = 1): Body {
+  const extra = makeExtraCargo(kind, x, y, s);
+  if (extra) return extra;
   if (FURNITURE.has(kind)) return furniture(kind, x, y, s);
   if (EVERYDAY.has(kind)) return everyday(kind, x, y, s);
   if (KEEPSAKES.has(kind)) return keepsake(kind, x, y, s);
@@ -472,6 +475,7 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
     drawAnimal(P, b);
     return;
   }
+  if (drawExtraCargo(P, b)) return;
   if (drawIllustratedCargo(P, b, tick)) return;
   drawBody(P, b);
   const k = m.shape ?? m.cargo ?? m.kind ?? '';

@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { EXTRA_CARGO, convexCargoParts, polygonArea2 } from './extra-cargo.ts';
+import { ITEM_CATALOG, defaultItemSettings, itemBasePoints } from './items.ts';
+import { ANIMAL_KINDS, CARGO_KINDS, customLevel, customMaximum, customPieces, parseCustomRun, parseCustomSpec, parseCustomDraft } from './custom.ts';
+import { totalPieces, passengersOf } from './levels.ts';
+import { isReplay } from './replay.ts';
+
+void test('all 15 approved objects have ordinary settings and usable convex collision parts', () => {
+  assert.equal(EXTRA_CARGO.length,15);
+  assert.equal(new Set(EXTRA_CARGO.map(d => d.id)).size,15);
+  for (const def of EXTRA_CARGO) {
+    assert.ok(CARGO_KINDS.includes(def.id),def.id);
+    assert.ok(ITEM_CATALOG.has(def.id),def.id);
+    const settings = defaultItemSettings(def.id);
+    assert.equal(settings.fragile,false,def.id);
+    assert.equal(settings.explosive,false,def.id);
+    assert.ok(itemBasePoints(ITEM_CATALOG.get(def.id)!) > 0,def.id);
+    for (const poly of def.polygons) {
+      const parts = convexCargoParts(poly);
+      assert.ok(parts.length > 0,def.id);
+      const area = parts.reduce((sum,p) => sum + Math.abs(polygonArea2(p)),0);
+      assert.ok(Math.abs(area-Math.abs(polygonArea2(poly))) < 1e-5,def.id+' collision covers the outline');
+      for (const p of parts) {
+        assert.ok(Math.abs(polygonArea2(p)) > 1e-8,def.id+' nonzero collision part');
+        assert.equal(convexCargoParts(p).length,1,def.id+' every part is convex');
+      }
+    }
+  }
+});
+
+const base = { v: 1 as const, w: 600, h: 300, roof: false, glue: 20,
+  cargo: [{ id: 'wheelbarrow', count: 80 }, { id: 'statue', count: 3 }, { id: 'aquarium', count: 4 }],
+  animals: ['elephant','elephant','duckling','duckling','duckling'],
+  stops: [], road: ['flat' as const],
+};
+
+void test('large creative loads persist, group repeated passengers and score without old caps', () => {
+  const saved = parseCustomSpec(JSON.parse(JSON.stringify(base)));
+  assert.ok(saved.ok);
+  assert.equal(customPieces(saved.spec),92);
+  const draft = parseCustomDraft({ id: 'test1234',updated: 1,spec: saved.spec });
+  assert.ok(draft);
+  assert.deepEqual(draft.spec,saved.spec);
+  const { job } = customLevel(saved.spec);
+  assert.equal(totalPieces(job),92);
+  assert.deepEqual(passengersOf(job).map(p => [p.id,p.limit]),[['elephant',2],['duckling',3]]);
+  assert.ok(parseCustomRun({ delivered: 92,broken: 0,lost: 0,missed: 0,mission: true,points: customMaximum(job) },job).ok);
+});
+
+void test('every catalogue object and passenger is available, without manually maintained allowlists', () => {
+  for (const d of ITEM_CATALOG.values()) if (!d.bonus) {
+    assert.ok(CARGO_KINDS.includes(d.id) || ANIMAL_KINDS.includes(d.id),d.id);
+    const animal = ANIMAL_KINDS.includes(d.id);
+    assert.ok(parseCustomSpec({ ...base,cargo: animal ? [] : [{ id: d.id,count: 2 }],animals: animal ? [d.id,d.id] : [] }).ok,d.id);
+  }
+  for (const bad of [0,-1,1.5,Infinity,NaN,'20',Number.MAX_SAFE_INTEGER+1])
+    assert.equal(parseCustomSpec({ ...base,cargo: [{ id: 'wheelbarrow',count: bad }] }).ok,false,String(bad));
+});
+
+void test('roads, obstacles, fixtures, pedals and balance accept values beyond the old presets', () => {
+  const parsed = parseCustomSpec({ ...base,
+    road: Array.from({ length: 12 },() => 'flat'),
+    obstacles: Array.from({ length: 65 },(_,i) => ({ kind: 'log',part: i%12,at: i%101 })),
+    layout: Array.from({ length: 9 },(_,i) => ({ kind: 'divider',at: i*10 })),
+    faster: 90, slower: 120, balance: [{ id: 'wheelbarrow',size: 150,weight: 450,strength: 101 }],
+  });
+  assert.ok(parsed.ok);
+  const { job,route } = customLevel(parsed.spec);
+  assert.equal(route.parts.length,12); assert.equal(route.obstacles.length,65);
+  assert.equal(job.layout?.length,9); assert.equal(job.faster,90);
+  assert.ok(parseCustomSpec({ ...base,cargo: [{ id: 'trident',count: 1 }],animals: [] }).ok);
+  assert.equal(parseCustomSpec({ ...base,cargo: [],animals: [] }).ok,false);
+});
+
+void test('a stop unloads all repeated passengers and cannot leave an empty depot delivery', () => {
+  const spec = { ...base,cargo: [],animals: ['elephant','elephant'],stops: [{ place: 'vet',piece: 'elephant',after: 0 }] };
+  assert.equal(parseCustomSpec(spec).ok,false);
+  const valid = parseCustomSpec({ ...spec,cargo: [{ id: 'trident',count: 1 }] });
+  assert.ok(valid.ok);
+  assert.equal(passengersOf(customLevel(valid.spec).job)[0]?.limit,2);
+});
+
+void test('replay validation keeps every piece of a large load and its grip coating', () => {
+  const pieces = Array.from({ length: 92 },() => 'wheelbarrow');
+  const replay = { v: 1,level: 1000,step: 3,pieces,frames: [[0,0,0,0,0,...pieces.flatMap(() => [0,0,0,1])]],grip: { pieces: pieces.map((_,i) => i),floor: Array.from({ length: 20 },(_,i) => i*10) } };
+  assert.equal(isReplay(replay),true);
+  assert.equal(isReplay({ ...replay,frames: [[0,0,0,0,0]] }),false);
+  assert.equal(isReplay({ ...replay,grip: { pieces: [92],floor: [] } }),false);
+});
