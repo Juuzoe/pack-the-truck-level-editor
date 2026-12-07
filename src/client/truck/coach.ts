@@ -67,14 +67,21 @@ let outlineOn = false;
 /** Whether the first tip is up and points at the place in the truck where the picked piece fits. */
 let spotOn = false;
 
-/** The "Tap here" outline in the truck, as an element Floating UI can point at. */
-const outline: VirtualElement = {
+/** Where the piece the tips talk about is: the one picked in the truck, or the last one put in. */
+let pieceTarget: (() => ClientBox | null) | null = null;
+
+/** A box from the delivery as an element Floating UI can point at, or the stage without one. */
+const boxElement = (box: () => ClientBox | null): VirtualElement => ({
   getBoundingClientRect() {
-    const box = target?.() ?? null;
-    const r = box ?? byId('stage')?.getBoundingClientRect() ?? { x: 0, y: 0, width: 0, height: 0 };
+    const r = box() ?? byId('stage')?.getBoundingClientRect() ?? { x: 0, y: 0, width: 0, height: 0 };
     return { x: r.x, y: r.y, width: r.width, height: r.height, left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
   },
-};
+});
+
+/** The "Tap here" outline in the truck. */
+const outline = boxElement(() => target?.() ?? null);
+/** The piece in the truck that the tip about moving and turning is about. */
+const piece = boxElement(() => pieceTarget?.() ?? null);
 
 const STEPS: Step[] = [
   {
@@ -98,9 +105,9 @@ const STEPS: Step[] = [
   },
   {
     id: 'more',
-    // The tutorial has no Auto-pack button, so the tip then points at Drive.
-    anchor: () => control('pack') ?? control('start'),
-    side: 'top',
+    // The tip is about a piece, so it points at one in the truck, not at a button.
+    anchor: () => (pieceTarget?.() ? piece : byId('stage')),
+    side: 'bottom',
     say: () =>
       keyboard
         ? 'Hold R and move the mouse to turn the piece in the air. Release R to move it again.'
@@ -268,8 +275,9 @@ function show(s: Step, at: Element | VirtualElement, v: CoachView): void {
         if (at instanceof Element && !at.isConnected) schedule();
         else void position(b, at, s.side);
       };
-      // The outline in the truck moves with the camera, so it is followed every frame.
-      stopFollowing = autoUpdate(at, b.root, place, { animationFrame: at === outline });
+      // The outline and the piece in the truck move with the camera and the player's drag, so
+      // they are followed every frame.
+      stopFollowing = autoUpdate(at, b.root, place, { animationFrame: at === outline || at === piece });
     }
   }
   b.root.hidden = false;
@@ -369,14 +377,17 @@ export function coachActive(): boolean {
 
 /**
  * Called by each delivery as it opens. `outlineAt` says where the "Tap here" outline is on
- * the page. Returns the function to call when the delivery closes.
+ * the page, and `pieceAt` where the picked piece in the truck is (or the last one put in).
+ * Returns the function to call when the delivery closes.
  */
-export function attachCoach(outlineAt: () => ClientBox | null): () => void {
+export function attachCoach(outlineAt: () => ClientBox | null, pieceAt: () => ClientBox | null): () => void {
   startOnce();
   target = outlineAt;
+  pieceTarget = pieceAt;
   view = null;
   return () => {
     if (target === outlineAt) target = null;
+    if (pieceTarget === pieceAt) pieceTarget = null;
     view = null;
     outlineOn = false;
     spotOn = false;

@@ -968,12 +968,23 @@ export function createDelivery(
    * outline where the picked piece fits, and the tip points at it.
    */
   let spot: ReturnType<Editor['freeSpot']> = null;
-  const detachCoach = attachCoach(() => {
-    if (!spot || !coachPointsAtSpot()) return null;
-    const a = env.toClient({ x: spot.x0, y: spot.y0 });
-    const b = env.toClient({ x: spot.x1, y: spot.y1 });
-    return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
-  });
+  const detachCoach = attachCoach(
+    () => {
+      if (!spot || !coachPointsAtSpot()) return null;
+      const a = env.toClient({ x: spot.x0, y: spot.y0 });
+      const b = env.toClient({ x: spot.x1, y: spot.y1 });
+      return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+    },
+    // The tip about moving and turning points at the piece picked in the truck, or else at the
+    // last one put in.
+    () => {
+      const b = ed.selected ?? ed.bodies.filter((p) => p !== ed.held).at(-1);
+      if (!b || st.phase !== 'plan') return null;
+      const a = env.toClient({ x: b.bounds.min.x, y: b.bounds.min.y });
+      const c = env.toClient({ x: b.bounds.max.x, y: b.bounds.max.y });
+      return { x: a.x, y: a.y, width: c.x - a.x, height: c.y - a.y };
+    }
+  );
   /**
    * Photos for the result card: the load as it set off and the load at the depot. `box` is
    * the truck and its load in the bed's own units, fixed when the first photo is taken so

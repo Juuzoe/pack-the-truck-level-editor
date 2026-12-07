@@ -25,8 +25,9 @@ let playing: CustomPlay | null = null;
 
 /**
  * The tutorial's truck: three different everyday pieces, one of them long enough to want
- * turning, on a short road with one gentle hill, with no pedals. Its bed has only the green
- * mat by the open back, with no wheel arch or shelf in the way.
+ * turning, on a short road with one gentle hill. It has a little of both pedals, so the tips
+ * can show Faster and Slower on the way. Its bed has only the green mat by the open back, with
+ * no wheel arch or shelf in the way.
  */
 const TUTORIAL_SPEC: CustomSpec = {
   v: 1,
@@ -42,8 +43,8 @@ const TUTORIAL_SPEC: CustomSpec = {
   animals: [],
   stops: [],
   road: ['flat', 'hill'],
-  faster: 0,
-  slower: 0,
+  faster: 10,
+  slower: 10,
   layout: [{ kind: 'grip', at: 30 }],
 };
 
