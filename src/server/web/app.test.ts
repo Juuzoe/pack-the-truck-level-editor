@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isCustomDeletedResponse, isCustomDraftsResponse, isCustomMineResponse, isCustomRenamedResponse, isDailyResponse, isLeaderboardResponse } from '../../shared/api.ts';
-import type { CustomSpec } from '../../shared/custom.ts';
+import { PUBLISH_WITHOUT_PROOF, type CustomSpec } from '../../shared/custom.ts';
 import { dailyLevel, dayOf } from '../../shared/daily.ts';
 import { jobAt, totalPieces } from '../../shared/levels.ts';
 import type { Replay } from '../../shared/replay.ts';
@@ -396,14 +396,35 @@ void test('drafts and deletes with no store say the leaderboard is not set up', 
   assert.equal((await app.request('/api/custom/mine', { headers: asPlayer('Maks') })).status, 501);
 });
 
-void test('a level is published only with a run that proves it can be done', async () => {
+void test('a level is published with a run that proves it can be done, and with no run only while PUBLISH_WITHOUT_PROOF is on', async () => {
   const store = memoryStore();
   const app = createWebApp(store, memoryCounter());
   const publish = (body: unknown) => app.request('/api/custom', { method: 'POST', headers: asPlayer('Maks'), body: JSON.stringify(body) });
-  assert.equal((await publish({ spec: SPEC })).status, 400, 'no run, no level');
-  assert.equal((await publish({ spec: SPEC, proof: { ...customRun, points: 10 } })).status, 400);
+  assert.equal((await publish({ spec: SPEC })).status, PUBLISH_WITHOUT_PROOF ? 200 : 400, 'a level with no run');
+  assert.equal((await publish({ spec: SPEC, proof: { ...customRun, points: 10 } })).status, 400, 'a run that was sent has to prove the level');
   assert.equal((await publish({ spec: SPEC, proof: customRun })).status, 200);
-  assert.equal((await listCustom(balanceStore(store))).length, 1);
+  assert.equal((await listCustom(balanceStore(store))).length, PUBLISH_WITHOUT_PROOF ? 2 : 1);
+});
+
+void test('a new player publishes a finished five-piece level with no stops and no test drive, and the other checks still hold', { skip: !PUBLISH_WITHOUT_PROOF }, async () => {
+  const store = memoryStore();
+  const app = createWebApp(store, memoryCounter());
+  const valley: CustomSpec = { v: 1, w: 300, h: 160, roof: false, glue: 0, cargo: [{ id: 'carton', count: 3 }, { id: 'medium', count: 2 }], animals: [], stops: [], road: ['bumps', 'hill', 'valley'] };
+  const publish = (body: unknown, headers: Record<string, string> = asPlayer('Nova')) => app.request('/api/custom', { method: 'POST', headers, body: JSON.stringify(body) });
+  const res = await publish({ spec: valley });
+  assert.equal(res.status, 200);
+  const body: unknown = await res.json();
+  assert.ok(typeof body === 'object' && body !== null && 'type' in body && body.type === 'custom-published');
+  const [level] = await listCustom(balanceStore(store));
+  assert.equal(level?.author, 'Nova');
+  assert.equal(level?.title, 'Valley run');
+  assert.equal((await publish({ spec: { ...valley, cargo: [], animals: [] } })).status, 400, 'a level with no pieces is not a level');
+  assert.equal((await publish({ spec: valley, of: 'nothere12' }, asPlayer('Nova'))).status, 200, 'changes to a level that is gone publish afresh');
+  const unsigned = await publish({ spec: valley }, { 'Content-Type': 'application/json', 'X-Balance-Revision': BALANCE_REVISION });
+  const asked: unknown = await unsigned.json();
+  assert.ok(typeof asked === 'object' && asked !== null && 'need' in asked && asked.need === 'name', 'a browser with no name is asked for one');
+  assert.equal((await publish({ spec: { ...valley, name: 'x'.repeat(20000) } })).status, 413, 'the size limit holds');
+  assert.equal((await listCustom(balanceStore(store))).length, 2);
 });
 
 void test('publishing changes replaces the author’s own level, never anyone else’s', async () => {

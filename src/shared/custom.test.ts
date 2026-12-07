@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, TEAM_LEVELS_IN_NEW, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
+import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, PUBLISH_WITHOUT_PROOF, TEAM_LEVELS_IN_NEW, draftPublishable, publishProof, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -329,4 +329,31 @@ void test('players see only the real Publish: the team tool that puts a draft in
   // On the website a draft row showed that tool's upload arrow to every player. Pressing it kept
   // the level on their own device, so a player who meant to publish never sent it to the server.
   assert.equal(TEAM_LEVELS_IN_NEW, false);
+});
+
+void test('PUBLISH_WITHOUT_PROOF on: a whole draft publishes with no run, and a run that is sent must still prove it', () => {
+  const spec: CustomSpec = { ...SPEC, cargo: [{ id: 'carton', count: 3 }, { id: 'medium', count: 2 }], stops: [], road: ['bumps', 'hill', 'valley'] };
+  const { job } = customLevel(spec);
+  const perfect = { delivered: totalPieces(job), broken: 0, lost: 0, missed: 0, points: customMaximum(job), mission: true };
+  assert.deepEqual(publishProof(undefined, job, true), { ok: true, run: null });
+  assert.deepEqual(publishProof(perfect, job, true), { ok: true, run: perfect });
+  assert.equal(publishProof({ ...perfect, points: 0 }, job, true).ok, false);
+  assert.equal(draftPublishable(spec, false, true), true, 'Publish shows on a draft that was never driven');
+  assert.equal(draftPublishable({ ...spec, cargo: [], animals: [] }, false, true), false, 'a draft that is not a whole level gets no Publish');
+});
+
+void test('PUBLISH_WITHOUT_PROOF off: publishing needs a run with two stars and its mission complete, as before', () => {
+  const { job } = customLevel(SPEC);
+  const n = totalPieces(job);
+  const perfect = { delivered: n, broken: 0, lost: 0, missed: 0, points: customMaximum(job), mission: true };
+  assert.deepEqual(publishProof(undefined, job, false), { ok: false, error: 'The game sent no result.' });
+  assert.deepEqual(publishProof({ ...perfect, mission: false }, job, false), { ok: false, error: 'Finish your level with its mission complete and two stars before you publish it.' });
+  assert.deepEqual(publishProof({ ...perfect, points: 10 }, job, false), { ok: false, error: 'Finish your level with its mission complete and two stars before you publish it.' });
+  assert.deepEqual(publishProof(perfect, job, false), { ok: true, run: perfect });
+  assert.equal(draftPublishable(SPEC, false, false), false, 'no Publish before a test drive proves it');
+  assert.equal(draftPublishable(SPEC, true, false), true);
+});
+
+void test('the temporary switch is on for now', () => {
+  assert.equal(PUBLISH_WITHOUT_PROOF, true);
 });

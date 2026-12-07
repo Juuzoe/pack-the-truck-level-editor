@@ -18,7 +18,7 @@ import {
   type ReplayResponse,
   type ScoreResponse,
 } from '../../shared/api.ts';
-import { DRAFTS_KEPT, cleanLevelName, customLevel, customTitle, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel } from '../../shared/custom.ts';
+import { DRAFTS_KEPT, cleanLevelName, customLevel, customTitle, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, publishProof } from '../../shared/custom.ts';
 import { dayOf, runDay } from '../../shared/daily.ts';
 import { JOBS } from '../../shared/levels.ts';
 import { isRunId } from '../../shared/player.ts';
@@ -270,7 +270,8 @@ export function gameApi(platform: Platform): Hono {
 
   /**
    * Publishing: the level's description, and the author's own run of it as proof it can be done.
-   * With `of`, it replaces the level the author published under that id.
+   * With `of`, it replaces the level the author published under that id. While the temporary
+   * `PUBLISH_WITHOUT_PROOF` is on, a level may come without a run.
    */
   api.post('/custom', bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json(fail('The level is too large to save.'), 413) }), async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
@@ -278,9 +279,8 @@ export function gameApi(platform: Platform): Hono {
     const parsed = parseCustomSpec(fields.spec);
     if (!parsed.ok) return c.json(fail(parsed.error), 400);
     const { job } = customLevel(parsed.spec);
-    const proof = parseCustomRun(fields.proof, job);
+    const proof = publishProof(fields.proof, job);
     if (!proof.ok) return c.json(fail(proof.error), 400);
-    if (!provesLevel(proof.run, job)) return c.json(fail('Finish your level with its mission complete and two stars before you publish it.'), 400);
     try {
       const saver = await platform.saver(c);
       if (!saver.ok) {
@@ -290,7 +290,7 @@ export function gameApi(platform: Platform): Hono {
       if (isCustomId(fields.of)) {
         const updated = await updateCustom(store, saver.name, fields.of, parsed.spec);
         if (updated.ok) {
-          await recordCustomRun(store, fields.of, saver.name, proof.run, Date.now());
+          if (proof.run) await recordCustomRun(store, fields.of, saver.name, proof.run, Date.now());
           return c.json<CustomPublishResponse>({ type: 'custom-published', id: fields.of });
         }
         // A level deleted in the meantime is published afresh; someone else's is not touched.
@@ -298,8 +298,8 @@ export function gameApi(platform: Platform): Hono {
       }
       const published = await publishCustom(store, saver.name, parsed.spec, Date.now());
       if (!published.ok) return c.json(fail(published.error), 409);
-      // The author's proof run opens the level's board.
-      await recordCustomRun(store, published.id, saver.name, proof.run, Date.now());
+      // The author's proof run, if there is one, opens the level's board.
+      if (proof.run) await recordCustomRun(store, published.id, saver.name, proof.run, Date.now());
       return c.json<CustomPublishResponse>({ type: 'custom-published', id: published.id });
     } catch (error) {
       console.error('A player level could not be published:', error);

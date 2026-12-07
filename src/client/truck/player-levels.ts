@@ -1,5 +1,5 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
-import { LEVEL_NAME_MAX, MAX_DRAFTS, cleanLevelName, customPieces, customTitle, parseCustomSpec, unnamed, type CustomDraft } from '../../shared/custom';
+import { LEVEL_NAME_MAX, MAX_DRAFTS, cleanLevelName, customPieces, customTitle, draftPublishable, parseCustomSpec, unnamed, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
 import { askAgain, deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, notPublished, publishCustom, renameCustomLevel } from './api';
 import { openCustomEditor } from './custom-editor';
@@ -183,22 +183,25 @@ export function showPlayerLevels(tab: PlayerTab): void {
   };
 
   /**
-   * Publishes a draft whose test drive proved it, as a new level or in place of the one it
-   * changes, under the name the player typed. An empty name leaves the one made from the level.
+   * Publishes a draft whose test drive proved it, or any whole draft while `PUBLISH_WITHOUT_PROOF`
+   * is on, as a new level or in place of the one it changes, under the name the player typed. An
+   * empty name leaves the one made from the level. A run that proved it goes with it.
    */
   const publish = async (draft: CustomDraft, name: string): Promise<void> => {
     // Read again: the draft may have changed on another device since the row was drawn.
     const latest = findDraft(draft.id);
     const proof = latest ? proofOf(latest) : null;
-    if (!latest || !proof || publishing) return;
+    const level = latest ? parseCustomSpec(latest.spec) : null;
+    if (!latest || !level?.ok || !draftPublishable(latest.spec, proof !== null) || publishing) return;
     // The draft keeps the name, also if publishing fails. A test drive does not prove a name.
-    const spec = name ? { ...unnamed(proof.spec), name } : unnamed(proof.spec);
+    const base = proof?.spec ?? level.spec;
+    const spec = name ? { ...unnamed(base), name } : unnamed(base);
     saveDraft(latest.id, spec);
     const title = customTitle(spec);
     publishing = draft.id;
     say(`Publishing ${title}…`);
     render();
-    const send = () => publishCustom(spec, proof.run, latest.of);
+    const send = () => publishCustom(spec, proof?.run ?? null, latest.of);
     let outcome = await send();
     // A web player without a name gets a made-up one, as for a first score.
     for (let tries = 0; !outcome.ok && outcome.kind === 'needs-name' && tries < 3; tries++) {
@@ -386,7 +389,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
   const draftRow = (draft: CustomDraft): HTMLLIElement => {
     const key = `draft:${draft.id}`;
     const title = customTitle(draft.spec);
-    if (naming?.id === draft.id && proofOf(draft)) return namingRow(draft, naming);
+    if (naming?.id === draft.id && draftPublishable(draft.spec, proofOf(draft) !== null)) return namingRow(draft, naming);
     if (confirming === key) {
       return confirmRow(key, `Delete the draft ${title}?`, 'Delete draft', 'Keep draft', () => {
         confirming = null;
@@ -398,7 +401,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
     }
     // A draft that is a whole level plays; one still missing something opens in the editor.
     const whole = parseCustomSpec(draft.spec).ok;
-    const proven = whole && proofOf(draft) !== null;
+    const publishable = draftPublishable(draft.spec, proofOf(draft) !== null);
     const details = `${draft.of ? 'Changes to your published level. ' : ''}${customPieces(draft.spec)} pieces, ${stopsOf(draft.spec.stops.length)}. ${savedWhen(draft.updated)}`;
     const open = whole
       ? button(key, `Play ${title}, a draft. ${details}`, () => testDrive(draft), 'player-level')
@@ -418,8 +421,9 @@ export function showPlayerLevels(tab: PlayerTab): void {
       item.append(iconButton(`text:${key}`, `Copy ${title} as text`, CLIPBOARD, () => void copyText(draft, title)));
     }
     item.append(remove);
-    // A draft a run finished publishes from here. Until then the row says what it takes.
-    if (!noServer && proven) {
+    // A draft a run finished publishes from here, or any whole draft while PUBLISH_WITHOUT_PROOF is
+    // on. Until then the row says what it takes.
+    if (!noServer && publishable) {
       const words = draft.of ? 'Publish changes' : 'Publish';
       const askName = () => {
         naming = { id: draft.id, typed: draft.spec.name ?? '', note: '' };

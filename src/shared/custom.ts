@@ -571,6 +571,33 @@ export const isWreck = (run: CustomRun): boolean => run.broken + run.lost + run.
 export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[1] * customRequired(job);
 
 /**
+ * TEMPORARY, for internal use only, and to be scrapped after the hackathon: every draft that is a
+ * whole level gets Publish in its row at once, with no test drive, and the server takes a level
+ * without its author's run. Set it to false to bring back the rule that publishing needs a run of
+ * the level with two stars and its mission complete, exactly as before.
+ */
+export const PUBLISH_WITHOUT_PROOF = true;
+
+const UNPROVEN = 'Finish your level with its mission complete and two stars before you publish it.';
+
+/**
+ * Checks the author's run sent with a level to publish: it must prove the level. With
+ * `withoutProof`, a level may also come with no run at all.
+ */
+export function publishProof(sent: unknown, job: Job, withoutProof = PUBLISH_WITHOUT_PROOF): { ok: true; run: CustomRun | null } | { ok: false; error: string } {
+  if (withoutProof && sent === undefined) return { ok: true, run: null };
+  const proof = parseCustomRun(sent, job);
+  if (!proof.ok) return proof;
+  return provesLevel(proof.run, job) ? { ok: true, run: proof.run } : { ok: false, error: UNPROVEN };
+}
+
+/**
+ * Whether a draft's row offers Publish: the draft is a whole level, and a test drive proved it
+ * or `withoutProof` lets it go without one.
+ */
+export const draftPublishable = (spec: unknown, proven: boolean, withoutProof = PUBLISH_WITHOUT_PROOF): boolean => parseCustomSpec(spec).ok && (withoutProof || proven);
+
+/**
  * Whether a run got three stars. The game says how many it showed, and the score has to allow
  * three: the mission complete and the load worth the third star, so a run can't claim them. A
  * game that sent no stars is judged by its score alone, which counts a bonus piece in.

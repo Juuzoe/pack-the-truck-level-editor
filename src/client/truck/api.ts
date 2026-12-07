@@ -283,10 +283,13 @@ export async function fetchCustom(id: string): Promise<Outcome<{ level: CustomSu
   return failure(res);
 }
 
-/** Publishes a level with the author's own run of it as proof, in place of their level `of` if there is one. Returns its id. */
-export async function publishCustom(spec: CustomSpec, proof: CustomRun, of?: string): Promise<Outcome<string>> {
+/**
+ * Publishes a level with the author's own run of it as proof, in place of their level `of` if there
+ * is one. With no run, while `PUBLISH_WITHOUT_PROOF` allows it, the level goes alone. Returns its id.
+ */
+export async function publishCustom(spec: CustomSpec, proof: CustomRun | null, of?: string): Promise<Outcome<string>> {
   askAgain();
-  const res = await call('/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, proof, ...(of ? { of } : {}) }) });
+  const res = await call('/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, ...(proof ? { proof } : {}), ...(of ? { of } : {}) }) });
   if (res && isCustomPublishResponse(res.body)) return { ok: true, value: res.body.id };
   return failure(res);
 }
