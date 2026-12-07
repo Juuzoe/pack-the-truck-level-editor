@@ -5,7 +5,7 @@ import {
   animalOutcome, animalPoster, posterCrop, POSTER_ANIMALS, POSTER_SHEET_SIZE,
 } from './animal-posters.ts';
 
-void test('approved sheet dimensions and all ten crops agree with the actual PNG', () => {
+void test('approved sheet dimensions and all eight crops agree with the actual PNG', () => {
   const png = readFileSync(new URL('./Animals_Ref.png', import.meta.url));
   assert.equal(png.readUInt32BE(16), POSTER_SHEET_SIZE.width);
   assert.equal(png.readUInt32BE(20), POSTER_SHEET_SIZE.height);
@@ -31,8 +31,9 @@ void test('approved sheet dimensions and all ten crops agree with the actual PNG
       assert.doesNotMatch(poster.art, /NaN|undefined/);
     }
   }
-  assert.equal(seen.size, 10);
+  assert.equal(seen.size, 8);
   assert.equal(animalPoster('rabbit', 'arrived'), null);
+  assert.equal(animalPoster('elephant', 'arrived'), null);
 });
 
 void test('passenger result distinguishes real losses from successful stop unloads', () => {

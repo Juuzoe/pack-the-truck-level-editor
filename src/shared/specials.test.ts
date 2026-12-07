@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { originalItemSettings as defaultItemSettings, itemBasePoints } from './items.ts';
 import { BONUS_POINTS, ORIGINAL_JOBS as JOBS, bonusOf, piecesOf } from './levels.ts';
 import { isReplay } from './replay.ts';
-import { DEFAULT_GRIP, ICE_FRICTION, PUSH_WINDUP_TICKS, gravityPull, parseGripSettings } from './specials.ts';
+import { DEFAULT_GRIP, ICE_FRICTION, gravityPull, parseGripSettings } from './specials.ts';
 
 void test('every route offers a special bonus that differs from its required load', () => {
   const ordinary = new Set(['box', 'bonus', 'suitcase', 'longcrate']);
@@ -26,7 +26,6 @@ void test('special behaviours and testing values are defined for ordinary and bo
   assert.equal(defaultItemSettings('bonus_ice').friction, ICE_FRICTION);
   assert.equal(defaultItemSettings('bonus_glass').shatterOnImpact, false);
   assert.equal(defaultItemSettings('bonus_statue').anchored, false);
-  assert.ok(PUSH_WINDUP_TICKS >= 42);
 });
 
 void test('the gravity field is weak, directional and finite, without pulling distant cargo', () => {
@@ -82,6 +81,5 @@ void test('statues stay compact and heavy while remaining movable', () => {
     assert.equal(settings.anchored, false);
     assert.ok(d.scale <= (d.bonus ? 0.36 : 0.58));
     assert.ok(settings.weight > defaultItemSettings('carton').weight * 10);
-    assert.ok(settings.weight < defaultItemSettings('elephant').weight);
   }
 });

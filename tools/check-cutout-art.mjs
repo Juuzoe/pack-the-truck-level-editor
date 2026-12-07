@@ -12,7 +12,6 @@ const modules = {
   './ink-art': { INK: '#302b29' },
   './animal-reactions': { REACTIVE_ANIMALS: new Set(), reactionPoint: (b, x, y) => ({ x, y }), updateAnimalReaction() {} },
   './garage': { currentOutfit: () => 'none', animalLook: () => 'none', drawOutfit() {}, drawShades() {} },
-  '../../shared/specials': { PUSH_WINDUP_TICKS: 30 },
 };
 function load(path) {
   const source = readFileSync(path, 'utf8');
@@ -66,7 +65,6 @@ const states = {
   tortoise: ['look', 'hide', 'emerge'],
   sloth: ['sleep', 'grumpy', 'throw'],
   crocodile: ['sleep', 'clamp'],
-  elephant: ['look', 'inhale', 'sneeze'],
 };
 for (const [kind, poses] of Object.entries(states)) {
   const frames = new Set();
@@ -118,10 +116,10 @@ for (const [kind, poses] of Object.entries(states)) {
   row++;
 }
 writeFileSync('test-artifacts/animal-poses.svg', sheet(animalCells, 600, 1000));
-console.log('Cutout art checks passed: 22 cargo skins, matching SVGs and all five animal reaction families.');
+console.log('Cutout art checks passed: 22 cargo skins, matching SVGs and all four animal reaction families.');
 
 const portraitCells = [];
-const portraits = ['elephant', 'crocodile', 'sloth', 'sheep', 'tortoise'];
+const portraits = ['crocodile', 'sloth', 'sheep', 'tortoise'];
 for (const [i, kind] of portraits.entries()) {
   // As in a list: never on the bed, so drawn as it was painted.
   const b = body(kind);

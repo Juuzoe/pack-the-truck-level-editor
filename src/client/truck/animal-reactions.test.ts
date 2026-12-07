@@ -1,4 +1,4 @@
-import { CROCODILE_JAW_LENGTH, CROCODILE_MOUTH, ELEPHANT_NOSTRIL } from './animal-art.ts';
+import { CROCODILE_JAW_LENGTH, CROCODILE_MOUTH } from './animal-art.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -59,8 +59,8 @@ function impact(b: Body, other: Body, point: Vec, speed = 3, age = 70, normal: V
   } satisfies Pair, age);
 }
 
-await test('all five remain quiet indefinitely without their specific trigger', () => {
-  for (const shape of ['sheep', 'tortoise', 'sloth', 'crocodile', 'elephant']) {
+await test('all four remain quiet indefinitely without their specific trigger', () => {
+  for (const shape of ['sheep', 'tortoise', 'sloth', 'crocodile']) {
     const b = passenger(shape);
     const q = meta(b).brain;
     const initial = q?.state;
@@ -176,35 +176,6 @@ await test('tortoise back impacts leave its head out', () => {
   assert.equal(meta(b).brain?.state, 'look');
 });
 
-await test('elephant ignores body cargo and a momentary nostril intrusion', () => {
-  const b = passenger('elephant');
-  const c = cargo(0, -50);
-  for (let age = 60; age < 100; age++) tick(b, [b, c], age);
-  assert.equal(meta(b).brain?.state, 'look');
-  body.setPosition(c, reactionPoint(b, ELEPHANT_NOSTRIL.x, ELEPHANT_NOSTRIL.y));
-  for (let age = 100; age < 110; age++) tick(b, [b, c], age);
-  body.setPosition(c, { x: -100, y: -50 });
-  for (let age = 110; age < 250; age++) tick(b, [b, c], age);
-  assert.equal(meta(b).brain?.actionCount, 0);
-});
-
-await test('elephant visibly inhales before one directional sneeze', () => {
-  const b = passenger('elephant');
-  const c = cargo(ELEPHANT_NOSTRIL.x, ELEPHANT_NOSTRIL.y);
-  const front = cargo(ELEPHANT_NOSTRIL.x + 40, ELEPHANT_NOSTRIL.y - 10);
-  const behind = cargo(-100, 0);
-  for (let age = 60; age <= 77; age++) tick(b, [b, c, front, behind], age);
-  assert.equal(meta(b).brain?.state, 'inhale');
-  assert.equal(front.velocity.x, 0);
-  tick(b, [b, c, front, behind], 142);
-  assert.equal(meta(b).brain?.state, 'sneeze');
-  assert.ok(front.velocity.x > 0);
-  assert.equal(behind.velocity.x, 0);
-  const vx = front.velocity.x;
-  tick(b, [b, c, front, behind], 143);
-  assert.equal(front.velocity.x, vx);
-});
-
 await test('crocodile bites only mouth cargo and holds it with its joints, cleaned up on loss', () => {
   const b = passenger('crocodile');
   const c = cargo(0, -50);
@@ -304,7 +275,7 @@ await test('a bitten piece is held down: it cannot slide off or turn while the c
 });
 
 await test('reaction geometry includes scale, rotation, and compound drawing offsets', () => {
-  const b = passenger('elephant', 300, 200);
+  const b = passenger('sheep', 300, 200);
   meta(b).visualScale = 2;
   meta(b).visualOffset = { x: 10, y: 20 };
   body.setAngle(b, Math.PI / 2);

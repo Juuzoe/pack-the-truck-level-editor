@@ -14,10 +14,10 @@ void test('valid item, truck and glue changes round-trip as JSON data', () => {
 void test('a level edit changes cargo and passengers without mutating the original or its bonus index', () => {
   const base = ORIGINAL_JOBS[6]!;
   const before = JSON.stringify(base);
-  const edited = applyLevelBalance(base, { w: 500, name: 'Test convoy', pieces: { carton: { limit: 2, scale: 0.7 }, giraffe: { limit: 2, scale: 1.2 } } }, 6);
+  const edited = applyLevelBalance(base, { w: 500, name: 'Test convoy', pieces: { carton: { limit: 2, scale: 0.7 }, crocodile: { limit: 2, scale: 1.2 } } }, 6);
   assert.equal(edited.w, 500);
   assert.equal(piecesOf(edited).find(d => d.id === 'carton')?.limit, 2);
-  assert.equal(piecesOf(edited).find(d => d.id === 'giraffe')?.limit, 2);
+  assert.equal(piecesOf(edited).find(d => d.id === 'crocodile')?.limit, 2);
   assert.equal(bonusOf(edited).id, bonusOf(base).id);
   assert.equal(JSON.stringify(base), before);
 });

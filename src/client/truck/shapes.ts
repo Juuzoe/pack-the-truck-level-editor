@@ -8,22 +8,8 @@ import { makeExtraCargo, drawExtraCargo } from './extra-cargo';
 import { drawIllustratedCargo } from './cargo-art';
 import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
 import type { Painter } from './painter';
+import { ANIMALS } from '../../shared/items';
 
-const ANIMALS = new Set([
-  'elephant',
-  'giraffe',
-  'sheep',
-  'crocodile',
-  'penguin',
-  'rabbit',
-  'tortoise',
-  'sloth',
-  'duck',
-  'duckling',
-  'gorilla',
-  'goose',
-  'cat',
-]);
 const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'bonus']);
 const FURNITURE = new Set([
   'barrel',
@@ -39,8 +25,6 @@ const FURNITURE = new Set([
 /** Mission pieces: delicate, with their own drawings. */
 const KEEPSAKES = new Set(['cake', 'aquarium']);
 const FRAGILE = new Set(['lamp', 'plant', 'oil', 'cake', 'aquarium']);
-/** A duckling is the duck's own shape at this size. */
-const DUCKLING_SIZE = 0.62;
 
 type Builder = {
   parts: Body[];
@@ -216,79 +200,23 @@ function keepsake(kind: string, x: number, y: number, s: number): Body {
 
 /** Passengers and the impact bomb. */
 function special(kind: string, x: number, y: number, size: number): Body {
-  const s = kind === 'duckling' ? size * DUCKLING_SIZE : size;
+  const s = size;
   const { parts, R, D } = builder(x, y, s);
   let color: string;
-  // The five animals traced from a picture have no shapes here: their bodies come with their
+  // The animals are traced from a picture and have no shapes here: their bodies come with their
   // drawings (animal-bodies.ts).
   switch (kind) {
-    case 'elephant':
-      color = '#979aa7';
-      break;
-    case 'giraffe':
-      R(-9, 14, 95, 44);
-      R(30, -37, 19, 111);
-      R(47, -91, 49, 25);
-      R(-40, 56, 12, 53);
-      R(18, 56, 12, 53);
-      color = '#d5b86e';
-      break;
     case 'sheep':
       color = '#feecd4';
       break;
     case 'crocodile':
       color = '#a6a661';
       break;
-    case 'penguin':
-      parts.push(M.Bodies.polygon(x, y, 12, 34 * s));
-      D(0, -34, 22);
-      R(-17, 37, 32, 12);
-      R(17, 37, 32, 12);
-      color = '#557786';
-      break;
-    case 'rabbit':
-      D(0, 9, 27);
-      D(19, -18, 22);
-      R(14, -51, 12, 47, -0.15);
-      R(32, -48, 12, 44, 0.2);
-      D(-24, 18, 13);
-      R(17, 37, 40, 13);
-      color = '#ccb4ce';
-      break;
     case 'tortoise':
       color = '#a29759';
       break;
-    case 'duck':
-    case 'duckling':
-      D(0, 4, 24);
-      D(22, -18, 13);
-      R(2, 28, 28, 6);
-      color = kind === 'duck' ? '#f6f2e6' : '#ffd84d';
-      break;
     case 'sloth':
       color = '#b69480';
-      break;
-    case 'gorilla':
-      // A broad body, the head up front, knuckles on the floor and short hind legs.
-      D(-8, 2, 34);
-      D(22, -30, 19);
-      R(33, 18, 15, 46);
-      R(-18, 32, 26, 22);
-      color = '#4a4552';
-      break;
-    case 'goose':
-      D(-6, 10, 22);
-      D(12, 12, 17);
-      R(24, -12, 9, 34);
-      D(27, -34, 10);
-      R(5, 34, 18, 6);
-      color = '#f4f2ea';
-      break;
-    case 'cat':
-      R(-2, 8, 46, 22);
-      D(26, -6, 13);
-      R(-2, 23, 40, 10);
-      color = '#e9a35a';
       break;
     case 'ice':
       R(0, 0, 58, 58); color = '#a5e8fa'; break;
@@ -332,7 +260,7 @@ function special(kind: string, x: number, y: number, size: number): Body {
   const m = meta(b);
   if (ANIMALS.has(kind)) {
     m.animal = true;
-    M.Body.setDensity(b, kind === 'elephant' ? 0.004 : 0.0018);
+    M.Body.setDensity(b, 0.0018);
   }
   if (kind === 'bomb') {
     m.bomb = true;
@@ -374,8 +302,7 @@ export function shapeIcon(kind: string, pose?: IconPose): string {
   }
   const b = makeShape(kind, 0, 0, 1);
   const bb = b.bounds;
-  // The elephant's tail hangs out behind its body.
-  const margin = kind === 'elephant' ? 22 : 12;
+  const margin = 12;
   // Room over the head for a hat or ears.
   const hat = look === 'none' || look === 'shades' ? 0 : 22;
   const view = [

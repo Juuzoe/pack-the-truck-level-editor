@@ -170,16 +170,6 @@ function bell(at: number, pitch: number, dur: number, gain: number): void {
 
 /** Each animal's own yelp. Returns how long it lasts, in seconds. */
 const YELPS: Record<string, () => number> = {
-  rabbit: () => {
-    tone({ type: 'sine', at: 0, dur: 0.07, from: 1700, to: 2600, gain: 0.35 });
-    tone({ type: 'sine', at: 0.09, dur: 0.08, from: 1900, to: 2900, gain: 0.35 });
-    return 0.18;
-  },
-  penguin: () => {
-    tone({ type: 'square', at: 0, dur: 0.16, from: 520, to: 430, band: 1100, gain: 0.45 });
-    tone({ type: 'square', at: 0.2, dur: 0.2, from: 540, to: 400, band: 1100, gain: 0.45 });
-    return 0.4;
-  },
   sheep: () => {
     tone({ type: 'sawtooth', at: 0, dur: 0.5, from: 420, to: 360, vib: 9, depth: 30, band: 1000, gain: 0.5 });
     return 0.5;
@@ -192,52 +182,16 @@ const YELPS: Record<string, () => number> = {
     tone({ type: 'sawtooth', at: 0, dur: 0.45, from: 95, to: 70, vib: 22, depth: 25, band: 400, gain: 0.7 });
     return 0.45;
   },
-  elephant: () => {
-    tone({ type: 'sawtooth', at: 0, dur: 0.7, from: 260, peak: 540, to: 300, vib: 6, depth: 12, band: 1300, gain: 0.55 });
-    return 0.7;
-  },
-  duck: () => {
-    tone({ type: 'square', at: 0, dur: 0.14, from: 640, to: 420, band: 1300, gain: 0.45 });
-    tone({ type: 'square', at: 0.18, dur: 0.16, from: 620, to: 400, band: 1300, gain: 0.45 });
-    return 0.36;
-  },
-  duckling: () => {
-    tone({ type: 'sine', at: 0, dur: 0.08, from: 2600, to: 3200, gain: 0.3 });
-    tone({ type: 'sine', at: 0.11, dur: 0.08, from: 2700, to: 3300, gain: 0.3 });
-    tone({ type: 'sine', at: 0.22, dur: 0.1, from: 2800, to: 3400, gain: 0.3 });
-    return 0.34;
-  },
   sloth: () => {
     // A slow, sleepy "huuuh?"
     tone({ type: 'triangle', at: 0, dur: 0.6, from: 260, peak: 340, to: 230, vib: 4, depth: 10, gain: 0.45 });
     return 0.6;
   },
-  giraffe: () => {
-    tone({ type: 'sine', at: 0, dur: 0.4, from: 200, to: 150, vib: 5, depth: 8, gain: 0.5 });
-    return 0.4;
-  },
-  gorilla: () => {
-    // A deep, offended "hoo-hoo".
-    tone({ type: 'triangle', at: 0, dur: 0.18, from: 180, to: 150, gain: 0.55 });
-    tone({ type: 'triangle', at: 0.22, dur: 0.22, from: 190, to: 140, gain: 0.55 });
-    return 0.44;
-  },
-  goose: () => {
-    // Two loud honks.
-    tone({ type: 'sawtooth', at: 0, dur: 0.16, from: 620, to: 520, band: 1400, gain: 0.45 });
-    tone({ type: 'sawtooth', at: 0.2, dur: 0.18, from: 640, to: 500, band: 1400, gain: 0.45 });
-    return 0.38;
-  },
-  cat: () => {
-    // A rising "mrrow?"
-    tone({ type: 'sine', at: 0, dur: 0.35, from: 520, peak: 900, to: 640, vib: 6, depth: 20, gain: 0.4 });
-    return 0.35;
-  },
 };
 
 /**
  * An animal fell out of the truck: its yelp, then a falling slide whistle pitched by size,
- * so a rabbit squeals and an elephant groans.
+ * so a tortoise squeals and a crocodile groans.
  */
 export function playFall(shape: string, heft: number): void {
   if (!enabled) return;

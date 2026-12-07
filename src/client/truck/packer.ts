@@ -110,8 +110,6 @@ export function autoPack(
     if (back) atBack += width;
     else atCab -= width;
   }
-  const animal = [...existing, ...riders].find((b) => meta(b).shape === 'elephant');
-
   const placed: Body[] = [...existing, ...riders];
   const pending: Body[] = [];
   for (const d of cargo) {
@@ -152,12 +150,6 @@ export function autoPack(
     for (const p of b.parts) p.isSensor = true;
   }
 
-  const blocksElephant = (b: Body) =>
-    !!animal &&
-    b.bounds.min.x < animal.bounds.max.x + 5 * f &&
-    b.bounds.max.x > animal.bounds.min.x - 5 * f &&
-    b.bounds.max.y > animal.bounds.min.y - 3 * f;
-
   // Nothing is stacked on an animal (it moves once the truck drives), and a fragile piece only
   // carries something when there is no other room.
   // The mission piece (the aquarium, the cake) is spared by every layout while there is room.
@@ -194,7 +186,7 @@ export function autoPack(
       const x = fromCab ? right - 3 * f - xx - bw : left + 3 * f + xx;
       if (stopPiece && x > reachOf(meta(b).kind)) break;
       M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
-      if (hitsParts(b, solid) || blocksElephant(b)) continue;
+      if (hitsParts(b, solid)) continue;
       M.Body.translate(b, { x: 0, y: 5 * f });
       // Something very heavy (the statue, a big bonus animal) only goes on the floor: on top
       // of light cargo it crushes the stack and drives it into the roof.

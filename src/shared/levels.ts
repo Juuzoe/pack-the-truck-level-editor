@@ -14,7 +14,7 @@ export type CargoDef = {
   /** Mass in Matter units; all dimensions share a 50 px / metre scale. */
   mass: number;
   special?: boolean;
-  /** An animal's own name: "Toby". */
+  /** An animal's own name: "Snap". */
   pet?: string;
   /** The optional bonus crate, worth BONUS_POINTS and not part of the required load. */
   bonus?: boolean;
@@ -102,7 +102,7 @@ export type Job = {
   cargo: CargoDef[];
 };
 
-/** `count` animals of one kind, for example four ducklings. */
+/** `count` animals of one kind, for example four tortoises. */
 export type Passenger = { shape: string; label: string; scale: number; mass: number; count?: number };
 
 /**
@@ -163,20 +163,12 @@ const passenger = (shape: string, label: string, scale: number, mass: number, co
   ...(count > 1 ? { count } : {}),
 });
 
-/** Every animal has a name, used in messages and stats: "Toby the giraffe fell out". */
+/** Every animal has a name, used in messages and stats: "Wooly the sheep fell out". */
 export const PET_NAMES: Readonly<Record<string, string>> = {
-  rabbit: 'Pip',
-  penguin: 'Percy',
   tortoise: 'Shelly',
   sheep: 'Wooly',
   crocodile: 'Snap',
-  elephant: 'Cody',
-  giraffe: 'Toby',
   sloth: 'Mo',
-  duck: 'Daisy',
-  gorilla: 'Bruno',
-  goose: 'Gus',
-  cat: 'Luna',
 };
 
 /** Extra points for delivering the optional bonus crate in one piece. */
@@ -184,22 +176,21 @@ export const BONUS_POINTS = 150;
 
 const BASE_JOBS: readonly Job[] = [
   {
-    name: 'Rabbit relocation',
+    name: 'Tortoise taxi',
     w: 195,
     h: 150,
-    special: passenger('rabbit', 'Rabbit', 0.27, 0.035),
+    special: passenger('tortoise', 'Tortoise', 0.38, 0.12),
     cargo: [cartons(3), suitcases(1, 0.6), furniture('basket', 1, 0.7), furniture('bench', 1, 0.65), plant(1, 0.65)],
   },
   {
-    // Five animals, from a light rabbit to a heavy crocodile, to show how size changes their physics.
+    // Four animals, from a light tortoise to a heavy crocodile, to show how size changes their physics.
     name: 'Petting zoo run',
     w: 440,
     h: 150,
     light: true,
     animals: [
-      passenger('rabbit', 'Rabbit', 0.27, 0.035),
-      passenger('penguin', 'Penguin', 0.35, 0.15),
       passenger('tortoise', 'Tortoise', 0.38, 0.12),
+      passenger('sloth', 'Sloth', 0.5, 0.4),
       passenger('sheep', 'Sheep', 0.55, 0.7),
       passenger('crocodile', 'Crocodile', 0.85, 3),
     ],
@@ -228,17 +219,17 @@ const BASE_JOBS: readonly Job[] = [
     cargo: [cartons(3, 0.48), mediums(2, 0.72), furniture('bicycle', 1, 0.8), furniture('bench', 1, 0.9), furniture('barrel', 2, 0.65)],
   },
   {
-    name: 'Elephant house move', glue: 3,
+    name: 'Big house move', glue: 3,
     w: 480,
     h: 210,
-    special: passenger('elephant', 'Elephant', 1.55, 40),
+    special: passenger('sloth', 'Sloth', 0.8, 0.8),
     cargo: [cartons(4, 0.48), mediums(4, 0.8), suitcases(3, 0.8), furniture('wardrobe', 1, 0.85), furniture('armchair', 1, 0.85)],
   },
   {
-    name: 'Giraffe convoy',
+    name: 'Tall load convoy',
     w: 465,
     h: 285,
-    special: passenger('giraffe', 'Giraffe', 1.4, 12),
+    special: passenger('crocodile', 'Crocodile', 1, 3.5),
     cargo: [cartons(4, 0.56), mediums(4, 0.9), furniture('ladder', 2, 0.9), furniture('rug', 2, 0.9), furniture('wardrobe', 2, 0.9)],
   },
   {
@@ -285,7 +276,7 @@ const BASE_JOBS: readonly Job[] = [
     special: passenger('sloth', 'Sloth', 0.5, 0.4),
     cargo: [cartons(5, 0.55), mediums(3, 0.72), suitcases(2, 0.66), plant(1, 0.65), furniture('basket', 1, 0.65)],
   },
-  // Special missions: one piece (or family) that must all arrive.
+  // Special missions: one kind of piece that must all arrive.
   {
     name: 'Wedding cake', glue: 2,
     w: 260,
@@ -301,16 +292,16 @@ const BASE_JOBS: readonly Job[] = [
     cargo: [cake(0.75), cartons(5, 0.5), suitcases(2, 0.62), furniture('basket', 2, 0.65), furniture('rug', 1, 0.65)],
   },
   {
-    name: 'Duck family',
+    name: 'Tortoise family',
     w: 300,
     h: 140,
-    animals: [passenger('duck', 'Duck', 0.45, 0.12), passenger('duckling', 'Duckling', 0.42, 0.02, 4)],
+    animals: [passenger('tortoise', 'Tortoise', 0.32, 0.1, 4)],
     mission: {
-      piece: 'duckling',
-      goal: "Mission: don't lose a single duckling. They follow Daisy everywhere.",
-      chip: 'Mission: keep all 4 ducklings',
-      done: 'Mission complete: all four ducklings arrived with Daisy.',
-      failed: 'Mission failed: not every duckling made it.',
+      piece: 'tortoise',
+      goal: "Mission: don't lose a single tortoise. The whole family is moving together.",
+      chip: 'Mission: keep all 4 tortoises',
+      done: 'Mission complete: all four tortoises arrived.',
+      failed: 'Mission failed: not every tortoise made it.',
     },
     cargo: [cartons(5, 0.52), mediums(2, 0.7), furniture('rug', 2, 0.75), furniture('basket', 1, 0.65)],
   },
@@ -334,28 +325,28 @@ const BASE_JOBS: readonly Job[] = [
   { name: 'Handle with care', w: 285, h: 170, roof: true, cargo: [item('glass', 'glass', 'Glass panel', 'glass panel', 1, 0.8, 0.09), cartons(5), furniture('rug', 2, 0.7), mediums(2, 0.72), suitcases(2, 0.62), furniture('basket', 1, 0.65)] },
   { name: 'Museum delivery', w: 300, h: 185, cargo: [item('statue', 'statue', 'Heavy statue', 'heavy statue', 1, 0.58, 60), cartons(5), furniture('basket', 2, 0.65), mediums(3, 0.72), suitcases(2, 0.65), furniture('barrel', 1, 0.65)] },
   { name: 'Odd attraction', glue: 2, w: 285, h: 175, cargo: [item('gravityorb', 'gravityorb', 'Gravity orb', 'gravity orb', 1, 0.8, 0.28), cartons(6), furniture('barrel', 2, 0.75), suitcases(3), mediums(2, 0.72), furniture('rug', 1, 0.7)] },
-  // Three newer animals, each with a delivery of its own, added at the end so earlier
-  // deliveries keep their numbers and leaderboards.
+  // Three more animal deliveries, added at the end so earlier deliveries keep their numbers and
+  // leaderboards.
   {
-    name: 'Gorilla sanctuary',
+    name: 'Sloth sanctuary',
     w: 320,
     h: 185,
-    special: passenger('gorilla', 'Gorilla', 0.75, 1.8),
+    special: passenger('sloth', 'Sloth', 0.6, 0.5),
     cargo: [cartons(4, 0.55), mediums(2, 0.72), furniture('barrel', 2, 0.7), furniture('basket', 1, 0.65), furniture('rug', 1, 0.7)],
   },
   {
-    name: 'Goose on the loose',
+    name: 'Sheep on the loose',
     w: 250,
     h: 150,
-    special: passenger('goose', 'Goose', 0.55, 0.12),
+    special: passenger('sheep', 'Sheep', 0.5, 0.65),
     cargo: [cartons(4, 0.52), suitcases(1, 0.62), furniture('basket', 1, 0.65), plant(1, 0.6), furniture('bench', 1, 0.65)],
   },
   {
-    name: 'Cat on board',
+    name: 'Crocodile on board',
     w: 285,
     h: 175,
     light: true,
-    special: passenger('cat', 'Cat', 0.7, 0.06),
+    special: passenger('crocodile', 'Crocodile', 0.62, 2.4),
     cargo: [cartons(4, 0.52), mediums(2, 0.7), suitcases(1, 0.62), lamp(1, 0.65), furniture('armchair', 1, 0.7)],
   },
   // The new levels, under New levels in the game. They are longer and harder, and each asks
@@ -395,13 +386,13 @@ const BASE_JOBS: readonly Job[] = [
     w: 360,
     h: 165,
     light: true,
-    animals: [passenger('rabbit', 'Rabbit', 0.27, 0.035), passenger('cat', 'Cat', 0.7, 0.06), passenger('sheep', 'Sheep', 0.55, 0.7), passenger('tortoise', 'Tortoise', 0.38, 0.12)],
-    stops: [{ at: 2800, name: 'the vet', sign: 'VET', pieces: ['rabbit', 'cat'], reach: 120 }],
+    animals: [passenger('tortoise', 'Tortoise', 0.38, 0.12), passenger('sloth', 'Sloth', 0.45, 0.35), passenger('sheep', 'Sheep', 0.55, 0.7)],
+    stops: [{ at: 2800, name: 'the vet', sign: 'VET', pieces: ['tortoise', 'sloth'], reach: 120 }],
     mission: {
       kind: 'stop',
-      goal: 'Mission: drop Pip the rabbit and Luna the cat at the vet. Wooly and Shelly ride on to the farm.',
+      goal: 'Mission: drop Shelly the tortoise and Mo the sloth at the vet. Wooly rides on to the farm.',
       chip: 'Mission: drop 2 animals at the vet',
-      done: 'Mission complete: Pip and Luna were dropped at the vet.',
+      done: 'Mission complete: Shelly and Mo were dropped at the vet.',
       failed: 'Mission failed: not every patient was dropped at the vet.',
     },
     cargo: [cartons(3, 0.52), suitcases(2, 0.62), furniture('basket', 1, 0.65), furniture('bench', 1, 0.7)],
@@ -439,17 +430,17 @@ const BASE_JOBS: readonly Job[] = [
     cargo: [cartons(5, 0.52), furniture('barrel', 3, 0.7), suitcases(3, 0.62), furniture('longcrate', 1, 0.8), mediums(2, 0.7)],
   },
   {
-    name: 'Duck pond',
+    name: 'Pond run',
     w: 300,
     h: 140,
-    animals: [passenger('duck', 'Duck', 0.45, 0.12), passenger('duckling', 'Duckling', 0.42, 0.02, 4)],
-    stops: [{ at: 2550, name: 'the pond', sign: 'DUCK POND', pieces: ['duck', 'duckling'], reach: 140 }],
+    special: passenger('tortoise', 'Tortoise', 0.38, 0.12),
+    stops: [{ at: 2550, name: 'the pond', sign: 'POND', pieces: ['tortoise'], reach: 140 }],
     mission: {
       kind: 'stop',
-      goal: 'Mission: drop Daisy and all four ducklings at the pond. They follow her everywhere.',
-      chip: 'Mission: drop the duck family',
-      done: 'Mission complete: the whole duck family is at the pond.',
-      failed: 'Mission failed: not all of the duck family got off at the pond.',
+      goal: 'Mission: drop Shelly the tortoise at the pond on the way.',
+      chip: 'Mission: drop Shelly at the pond',
+      done: 'Mission complete: Shelly is at the pond.',
+      failed: 'Mission failed: Shelly did not get off at the pond.',
     },
     cargo: [cartons(4, 0.52), mediums(2, 0.7), furniture('rug', 1, 0.7), furniture('basket', 1, 0.65), plant(1, 0.6)],
   },
@@ -474,16 +465,15 @@ const BASE_JOBS: readonly Job[] = [
     h: 190,
     light: true,
     animals: [
-      passenger('gorilla', 'Gorilla', 0.75, 1.8),
-      passenger('goose', 'Goose', 0.55, 0.12),
-      passenger('penguin', 'Penguin', 0.35, 0.15),
       passenger('crocodile', 'Crocodile', 0.85, 3),
       passenger('sheep', 'Sheep', 0.55, 0.7),
+      passenger('sloth', 'Sloth', 0.5, 0.4),
+      passenger('tortoise', 'Tortoise', 0.38, 0.12),
     ],
     mission: {
       kind: 'animals',
-      goal: 'Mission: every circus animal must arrive. Bruno drums on the bumps, and Gus flaps when scared.',
-      chip: 'Mission: keep all 5 animals',
+      goal: 'Mission: every circus animal must arrive. Snap bites what lands on his mouth, and Mo throws cargo out when woken.',
+      chip: 'Mission: keep all 4 animals',
       done: 'Mission complete: the whole circus arrived.',
       failed: 'Mission failed: an animal fell out on the way.',
     },
@@ -512,14 +502,14 @@ const BASE_JOBS: readonly Job[] = [
     h: 175,
     light: true,
     par: 3600,
-    animals: [passenger('sloth', 'Sloth', 0.5, 0.4), passenger('goose', 'Goose', 0.55, 0.12)],
+    animals: [passenger('sloth', 'Sloth', 0.5, 0.4), passenger('sheep', 'Sheep', 0.5, 0.65)],
     stops: [{ at: 3550, name: 'the post office', sign: 'POST OFFICE', pieces: ['parcel'], reach: 100 }],
     mission: {
       kind: 'animals',
-      goal: 'Mission: Mo the sloth and Gus the goose must both arrive. Mo throws cargo out when woken.',
-      chip: 'Mission: keep Mo and Gus',
-      done: 'Mission complete: Mo and Gus finished the grand tour.',
-      failed: 'Mission failed: Mo or Gus fell out on the way.',
+      goal: 'Mission: Mo the sloth and Wooly the sheep must both arrive. Mo throws cargo out when woken.',
+      chip: 'Mission: keep Mo and Wooly',
+      done: 'Mission complete: Mo and Wooly finished the grand tour.',
+      failed: 'Mission failed: Mo or Wooly fell out on the way.',
     },
     cargo: [parcels(4), antiqueLamps(1), cartons(8, 0.5), mediums(5, 0.72), suitcases(2, 0.62), furniture('wardrobe', 1, 0.8), furniture('armchair', 1, 0.7), furniture('bicycle', 1, 0.65), furniture('rug', 2, 0.75), furniture('barrel', 2, 0.65), plant(1, 0.6)],
   },
@@ -542,7 +532,7 @@ const BASE_JOBS: readonly Job[] = [
     w: 330,
     h: 180,
     glue: 2,
-    special: passenger('cat', 'Cat', 0.7, 0.06),
+    special: passenger('tortoise', 'Tortoise', 0.38, 0.12),
     stops: [
       { at: 1500, name: 'the bakery', sign: 'BAKERY', pieces: ['flour'], reach: 105 },
       { at: 2900, name: 'the school', sign: 'SCHOOL', pieces: ['books'], reach: 105 },
@@ -663,17 +653,18 @@ const BASE_JOBS: readonly Job[] = [
     },
     cargo: [furniture('barrel', 2, 0.7), furniture('longcrate', 1, 0.8), cartons(4, 0.52), suitcases(2, 0.62), mediums(2, 0.7)],
   },
-  // Zoo break: one bay each. Snap on the mat by the open back, Mo and Gus in the middle, Bruno by
-  // the cab with two cartons, and the suitcases on the shelf. Two stars on both layouts, in 9 runs
-  // of 24. Auto-pack also earns two stars here, by losing cargo and keeping the animals.
+  // Zoo break: one bay each. Snap on the mat by the open back, Mo and Shelly in the middle, Wooly
+  // by the cab with two cartons, and the suitcases on the shelf. The runs below were driven with a
+  // gorilla and a goose in place of Wooly and Shelly: two stars on both layouts, in 9 runs of 24.
+  // Auto-pack also earned two stars, by losing cargo and keeping the animals.
   {
     name: 'Zoo break',
     w: 360,
     h: 185,
     light: true,
     animals: [
-      passenger('gorilla', 'Gorilla', 0.75, 1.8),
-      passenger('goose', 'Goose', 0.55, 0.12),
+      passenger('sheep', 'Sheep', 0.55, 0.7),
+      passenger('tortoise', 'Tortoise', 0.38, 0.12),
       passenger('sloth', 'Sloth', 0.5, 0.4),
       passenger('crocodile', 'Crocodile', 0.62, 2.4),
     ],
@@ -685,7 +676,7 @@ const BASE_JOBS: readonly Job[] = [
     ],
     mission: {
       kind: 'animals',
-      goal: 'Mission: every animal must arrive. Keep them apart: Bruno drums, Gus flaps and Mo wakes up grumpy.',
+      goal: 'Mission: every animal must arrive. Keep them apart: Wooly bounces things, Snap bites and Mo wakes up grumpy.',
       chip: 'Mission: keep all 4 animals',
       done: 'Mission complete: the whole zoo arrived.',
       failed: 'Mission failed: an animal fell out on the way.',
@@ -939,7 +930,8 @@ export function passengersOf(job: Job): CargoDef[] {
     scale: p.scale,
     mass: p.mass,
     special: true,
-    ...(PET_NAMES[p.shape] ? { pet: PET_NAMES[p.shape] } : {}),
+    // Four tortoises are not all Shelly: only an animal riding alone goes by its name.
+    ...(PET_NAMES[p.shape] && (p.count ?? 1) === 1 ? { pet: PET_NAMES[p.shape] } : {}),
   }));
 }
 
@@ -947,11 +939,9 @@ export function passengersOf(job: Job): CargoDef[] {
 export const BONUS_CARGO: readonly [string, string, number, number][] = [
   ['ice', 'Ice cube', 0.62, 0.18], ['glass', 'Glass panel', 0.52, 0.09],
   ['statue', 'Heavy statue', 0.36, 60], ['gravityorb', 'Gravity orb', 0.7, 0.28],
-  ['rabbit', 'Rabbit', 0.46, 0.035], ['penguin', 'Penguin', 0.52, 0.3],
   ['tortoise', 'Tortoise', 0.5, 0.5], ['sheep', 'Sheep', 0.5, 0.65],
-  ['crocodile', 'Crocodile', 0.48, 0.8], ['elephant', 'Elephant', 0.36, 3],
-  ['giraffe', 'Giraffe', 0.38, 1.2], ['sloth', 'Sloth', 0.5, 0.18],
-  ['duck', 'Duck', 0.52, 0.12], ['bomb', 'Impact bomb', 0.5, 0.25],
+  ['crocodile', 'Crocodile', 0.48, 0.8], ['sloth', 'Sloth', 0.5, 0.18],
+  ['bomb', 'Impact bomb', 0.5, 0.25],
   ['cake', 'Wedding cake', 0.5, 0.1], ['aquarium', 'Aquarium', 0.5, 0.35],
 ];
 /** Each route gets one recognisable optional passenger or special object. */
@@ -970,10 +960,10 @@ export function bonusOf(job: Job = JOBS[0]!): CargoDef {
 /** Cargo, passengers and that route's unique bonus. */
 export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job), ...(job.noBonus ? [] : [bonusOf(job)])];
 
-/** How a piece is named in a sentence: "Toby the giraffe" or "the small carton". */
+/** How a piece is named in a sentence: "Snap the crocodile" or "the small carton". */
 export const called = (d: Pick<CargoDef, 'single' | 'pet'>): string => (d.pet ? `${d.pet} the ${d.single}` : `the ${d.single}`);
 
-/** The same, starting a sentence: "Toby the giraffe" or "The small carton". */
+/** The same, starting a sentence: "Snap the crocodile" or "The small carton". */
 export const calledCap = (d: Pick<CargoDef, 'single' | 'pet'>): string => {
   const s = called(d);
   return `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
@@ -987,7 +977,7 @@ export function totalPieces(job: Job): number {
   return [...job.cargo, ...passengersOf(job)].reduce((n, d) => n + d.limit, 0);
 }
 
-/** "7 pieces and a rabbit, 3.9 m bed", or "4 pieces and 5 animals, 8.8 m bed" */
+/** "7 pieces and a tortoise, 3.9 m bed", or "4 pieces and 4 animals, 8.8 m bed" */
 export function describeJob(job: Job): string {
   const cargo = job.cargo.reduce((n, d) => n + d.limit, 0);
   const riders = passengersOf(job);

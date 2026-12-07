@@ -31,7 +31,7 @@ void test('all 15 approved objects have ordinary settings and usable convex coll
 
 const base = { v: 1 as const, w: 600, h: 300, roof: false, glue: 20,
   cargo: [{ id: 'wheelbarrow', count: 80 }, { id: 'statue', count: 3 }, { id: 'aquarium', count: 4 }],
-  animals: ['elephant','elephant','duckling','duckling','duckling'],
+  animals: ['crocodile','crocodile','tortoise','tortoise','tortoise'],
   stops: [], road: ['flat' as const],
 };
 
@@ -44,7 +44,7 @@ void test('large creative loads persist, group repeated passengers and score wit
   assert.deepEqual(draft.spec,saved.spec);
   const { job } = customLevel(saved.spec);
   assert.equal(totalPieces(job),92);
-  assert.deepEqual(passengersOf(job).map(p => [p.id,p.limit]),[['elephant',2],['duckling',3]]);
+  assert.deepEqual(passengersOf(job).map(p => [p.id,p.limit]),[['crocodile',2],['tortoise',3]]);
   assert.ok(parseCustomRun({ delivered: 92,broken: 0,lost: 0,missed: 0,mission: true,points: customMaximum(job) },job).ok);
 });
 
@@ -74,7 +74,7 @@ void test('roads, obstacles, fixtures, pedals and balance accept values beyond t
 });
 
 void test('a stop unloads all repeated passengers and cannot leave an empty depot delivery', () => {
-  const spec = { ...base,cargo: [],animals: ['elephant','elephant'],stops: [{ place: 'vet',piece: 'elephant',after: 0 }] };
+  const spec = { ...base,cargo: [],animals: ['crocodile','crocodile'],stops: [{ place: 'vet',piece: 'crocodile',after: 0 }] };
   assert.equal(parseCustomSpec(spec).ok,false);
   const valid = parseCustomSpec({ ...spec,cargo: [{ id: 'trident',count: 1 }] });
   assert.ok(valid.ok);

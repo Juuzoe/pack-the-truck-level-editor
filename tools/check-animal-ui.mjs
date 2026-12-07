@@ -25,7 +25,7 @@ try {
     await page.setViewportSize({ width, height });
     await page.goto('http://127.0.0.1:5199/game.html');
     await page.waitForFunction(() => window.__scene?.state?.phase === 'plan');
-    for (const shape of ['sheep', 'tortoise', 'sloth', 'crocodile', 'elephant']) {
+    for (const shape of ['sheep', 'tortoise', 'sloth', 'crocodile']) {
       const level = ORIGINAL_JOBS.findIndex(job => passengersOf(job).some(p => p.shape === shape));
       assert.ok(level >= 0, `A playable level must contain ${shape}`);
       await page.evaluate(level => { window.__scene.scene.restart({ level, quiet: true }); }, level);
@@ -45,7 +45,7 @@ try {
     }
   }
   assert.deepEqual(errors, []);
-  console.log('Browser checks passed: home cards at 375/700px and all five animals at 375/1280px.');
+  console.log('Browser checks passed: home cards at 375/700px and all four animals at 375/1280px.');
 } finally {
   if (browser) await browser.close();
   server.kill();

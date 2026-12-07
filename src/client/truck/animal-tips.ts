@@ -7,8 +7,8 @@ import { shapeIcon, type IconPose } from './shapes';
  * opens with its card, before the first piece goes in, the first time the player meets it. In
  * the level editor, and for a card the player closed early, it opens the first time that animal
  * is picked. After that, resting the pointer on the animal for a second (or holding a finger on
- * it, or keeping the keyboard focus on it) shows it again beside the animal. Penguins and
- * giraffes have nothing of their own, so they have none.
+ * it, or keeping the keyboard focus on it) shows it again beside the animal. Each of the four
+ * animals has one.
  */
 const SEEN_KEY = 'pack-the-truck:animal-tips:v1';
 const DWELL_MS = 1000;
@@ -20,17 +20,10 @@ type Tip = {
 };
 
 const TIPS: Readonly<Record<string, Tip>> = {
-  rabbit: { says: 'Rabbits hop about the bed, and a hard bump makes them leap.', props: [] },
-  cat: { says: 'Cats prowl, and every third move they pounce, often onto the top of a stack.', props: ['box', 'box2'] },
   sheep: { says: 'Drop something on a sheep and its wool bounces it straight back up.', props: ['box'] },
   tortoise: { says: 'Bump a tortoise on the head and it hides in its shell for a moment, which makes it smaller.', props: ['box'] },
   sloth: { says: 'Sloths sleep. Drop something on one and it wakes up grumpy and throws it towards the open back.', props: ['box', 'z'] },
   crocodile: { says: 'Put something on a crocodile’s mouth and it bites down and holds it there for the whole ride.', props: ['box'] },
-  elephant: { says: 'Leave something touching the tip of the trunk and the elephant sneezes it across the truck.', props: ['box', 'puff'] },
-  gorilla: { says: 'On a hard bump the gorilla drums its chest, and the cargo around it jumps.', props: ['box', 'box2'] },
-  goose: { says: 'A startled goose flaps and half lifts off, so keep it away from the open back.', props: [] },
-  duck: { says: 'Daisy’s ducklings follow her around the bed, and she calls out if one falls off.', props: ['duckling', 'duckling2'] },
-  duckling: { says: 'Ducklings stay close to Daisy the duck and waddle after her when she moves away.', props: ['duck', 'duckling2'] },
 };
 
 /**
@@ -47,12 +40,10 @@ const POSES: Readonly<Record<string, readonly (IconPose | undefined)[]>> = {
   sloth: [{ mood: 3 }, { mood: 106 }, { mood: 94 }],
   // Asleep with its jaws open, jaws shut on the carton.
   crocodile: [{ mood: 3 }, { mood: 80 }],
-  // The deep breath, the sneeze.
-  elephant: [undefined, { mood: 67 }, { mood: 73 }],
 };
 
 /** The pictures that show the open back of the truck: the trick sends something out of it. */
-const OPEN_BACK = new Set(['sloth', 'goose']);
+const OPEN_BACK = new Set(['sloth']);
 
 export const hasAnimalTip = (kind: string): boolean => Object.hasOwn(TIPS, kind);
 
@@ -79,8 +70,6 @@ function markSeen(kind: string): void {
 
 const hasSeen = (kind: string): boolean => shownHere.has(kind) || seen().includes(kind);
 
-/** The small carton's shape is `box`. */
-const PROP_SHAPE: Record<string, string> = { box: 'box', box2: 'box', duck: 'duck', duckling: 'duckling', duckling2: 'duckling' };
 
 /** The looping picture: the bed, the animal, and whatever its trick needs. */
 function scene(kind: string, tip: Tip): HTMLDivElement {
@@ -98,9 +87,9 @@ function scene(kind: string, tip: Tip): HTMLDivElement {
   if (OPEN_BACK.has(kind)) parts.push(actor('tip-back', '<i></i>'));
   parts.push(actor('tip-bed', ''));
   for (const prop of tip.props) {
+    // The small carton's shape is `box`.
     if (prop === 'z') parts.push(actor('tip-z', '<b>z</b><b>z</b><b>z</b>'));
-    else if (prop === 'puff') parts.push(actor('tip-puff', '<i></i><i></i><i></i>'));
-    else parts.push(actor(`tip-${prop}`, shapeIcon(PROP_SHAPE[prop] ?? 'box')));
+    else parts.push(actor(`tip-${prop}`, shapeIcon('box')));
   }
   parts.push(actor('tip-animal', (POSES[kind] ?? [undefined]).map((pose) => shapeIcon(kind, pose)).join('')));
   stage.append(...parts);

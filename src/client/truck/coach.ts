@@ -20,7 +20,7 @@ export type CoachView = {
   /** Required pieces loaded, out of `total`. */
   loaded: number;
   total: number;
-  /** The piece picked in the cargo list: "a small carton" or "Toby the giraffe". */
+  /** The piece picked in the cargo list: "a small carton" or "Snap the crocodile". */
   piece: string;
   /** On the result card: whether the run earned a star and kept its mission. */
   wentWell: boolean;

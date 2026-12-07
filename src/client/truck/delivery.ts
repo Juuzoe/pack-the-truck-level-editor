@@ -265,11 +265,6 @@ const NOTES: Record<string, string> = {
   sheep: 'Secure cargo above its wool. Falling pieces bounce straight back off it.',
   tortoise: 'Protect its head. A bump makes it retract and lower its shell.',
   crocodile: 'Bites whatever lands on its mouth and holds it down. A heavy piece can still pull it along.',
-  elephant: 'Keep its nostril clear. A tickle makes it inhale, then sneeze.',
-  duckling: 'Follows Daisy',
-  gorilla: 'Drums its chest on bumps and shoves hard',
-  goose: 'Flaps when scared and can flutter out',
-  cat: 'Jumps up onto the stacks',
   oil: 'Spills slippery oil',
   cake: 'Mission piece',
   aquarium: 'Mission piece, glass',
@@ -636,7 +631,7 @@ export function createDelivery(
     if (!sorted.length) return [];
     if (reducedMotion()) return sorted.map((body) => ({ body, ms: 100, pause: 0, small: false }));
     // Small means about as valuable as a typical piece of this load, so one huge piece
-    // (the elephant) doesn't make the wardrobe count as small.
+    // (a big crocodile) doesn't make the wardrobe count as small.
     const typical = pointsFor(sorted[Math.floor(sorted.length / 2)] ?? sorted[0]!);
     const isSmall = (b: Body) => pointsFor(b) <= Math.max(150, typical * 1.5);
     const small = sorted.filter(isSmall);
@@ -1823,7 +1818,7 @@ export function createDelivery(
   /** Lines for the result card that need no server, such as the close call. */
   let localLines: string[] = [];
 
-  /** "Close call: Toby the giraffe held on 3 pixels from the edge." Pixels are bed units. */
+  /** "Close call: Snap the crocodile held on 3 pixels from the edge." Pixels are bed units. */
   function closeCall(arrived: Body[]): string[] {
     const nearest = arrived
       .map((b) => ({ b, gap: meta(b).trip?.closest ?? Infinity }))
@@ -1831,7 +1826,7 @@ export function createDelivery(
     // A piece far over the edge isn't a close call, it is resting on something; skip it.
     if (!nearest || nearest.gap >= 12 || nearest.gap < -15) return [];
     const n = Math.round(nearest.gap);
-    // Mid-sentence after the colon: "Close call: the aquarium…" or "Close call: Toby the giraffe…".
+    // Mid-sentence after the colon: "Close call: the aquarium…" or "Close call: Snap the crocodile…".
     const who = ed.called(nearest.b);
     if (n > 0) return [`Close call: ${who} held on ${n} ${n === 1 ? 'pixel' : 'pixels'} from the edge.`];
     if (n === 0) return [`Close call: ${who} made it right on the edge.`];
@@ -1865,13 +1860,11 @@ export function createDelivery(
       const itsStop = stops[stopIndexOf(d.id)];
       if (handedOver && itsStop) say(5, `Dropped off right at ${itsStop.name}, as promised.`);
       else if (rodePast && itsStop && gone === 0) say(1, `I was meant to get off at ${itsStop.name}, and nobody could reach me.`);
-      else if (d.id === 'duck' && gone > 0) say(1, 'I fell out and had to waddle after the truck, with my ducklings watching. Quack.');
-      else if (d.id === 'duck' && lostOf('duckling') > 0) say(1, 'I counted my ducklings at the door and came up short. Quack.');
       else if (group && gone > 0) {
         const count = ['One', 'Two', 'Three', 'Four', 'Five'][gone - 1] ?? String(gone);
-        say(2, `${count} of us fell out and had to run after the truck. Peep.`);
+        say(2, `${count} of us fell out and had to run after the truck.`);
       }
-      else if (group) say(5, 'Peep peep! Best ride ever, and Mum was right there.');
+      else if (group) say(5, 'Best ride ever, and the whole family arrived together.');
       else if (gone > 0 && d.shape === 'sloth' && trips.some((t) => t.asleep)) say(1, 'Fell out while napping and woke up on the road. Rude.');
       else if (gone > 0 && d.shape === 'sloth') say(1, 'I was already cross, and then I fell out. Unbelievable.');
       else if (gone > 0) say(1, 'Fell out the back and had to chase the truck. Never again.');
@@ -2503,7 +2496,7 @@ export function createDelivery(
       if (l.lost) pieceLines.push(...fact(cap(withArticle(d.single)), 'fell out of', s.lost));
       if (l.broken) pieceLines.push(...fact(cap(withArticle(d.single)), 'broke in', s.broken));
     }
-    // "Toby the giraffe", or "A duckling" for animals without a name of their own.
+    // "Snap the crocodile", or "A tortoise" for one of a family, which has no name of its own.
     const nameOf = (d: CargoDef) => (d.pet ? calledCap(d) : cap(withArticle(d.single)));
     // Shares only mean something once a few drivers have tried: "100% of trucks" after a
     // single run says nothing.
@@ -2857,10 +2850,9 @@ export function createDelivery(
   };
   setContactRule(contacts);
 
-  // ---------------------------------------------------------------- the elephant's trunk
+  // ---------------------------------------------------------------- the crocodile's jaws
 
-  // The five reactions use their drawn collision regions; no invisible moving trunk
-  // pieces are allowed to shove cargo or trigger an elephant's own sneeze.
+  // The reactions use their drawn collision regions: a bite holds the piece with joints.
   const jawLinks = createJawLinks(world);
 
   // ---------------------------------------------------------------- the road
@@ -2927,7 +2919,7 @@ export function createDelivery(
       unloaded.push(b);
     }
     for (const b of missedNow) meta(b).missed = true;
-    // "Pip the rabbit and three parcels": animals by name, other pieces counted by kind.
+    // "Shelly the tortoise and three parcels": animals by name, other pieces counted by kind.
     const names = (list: Body[]) => {
       const said: string[] = [];
       const kinds = new Map<string, Body[]>();
@@ -3372,7 +3364,7 @@ export function createDelivery(
     if (st.phase === 'run') {
       // Steps since the drive began, not since the page loaded: the same load then plays
       // out the same way however long the player spent packing.
-      const woken = updateCargoBrains(ed.bodies, features, { left, right, airborne }, age, true, lastJolt, env.pairs());
+      const woken = updateCargoBrains(ed.bodies, features, { left, right, airborne }, age, true, env.pairs());
       for (const b of woken) {
         tripOf(b).woke++;
         announce(`${ed.calledCap(b)} woke up and is grumpy.`);

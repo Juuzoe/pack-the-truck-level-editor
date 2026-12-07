@@ -1,4 +1,4 @@
-import { ANIMALS, ITEM_CATALOG, itemBasePoints, type ItemSettings } from './items.ts';
+import { ANIMALS, ITEM_CATALOG, RETIRED_ANIMALS, itemBasePoints, type ItemSettings } from './items.ts';
 import { clockWorth, loadPoints, roadPedals } from './clock.ts';
 import { bonusOf, piecesOf, totalPieces, type CargoDef, type Fixture, type FixtureKind, type Job, type Passenger, type Stop } from './levels.ts';
 import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
@@ -195,6 +195,9 @@ const isInt = (v: unknown, min: number, max: number): v is number => typeof v ==
 const isRoadPart = (v: unknown): v is RoadPart => typeof v === 'string' && Object.hasOwn(ROAD_PARTS, v);
 const isCargoKind = (v: unknown): v is string => typeof v === 'string' && (CARGO_KINDS as readonly string[]).includes(v);
 const isAnimalKind = (v: unknown): v is string => typeof v === 'string' && (ANIMAL_KINDS as readonly string[]).includes(v);
+/** An animal the game no longer has becomes the one that took its place; anything else stays as it is. */
+const current = (v: unknown): unknown => (typeof v === 'string' && Object.hasOwn(RETIRED_ANIMALS, v) ? RETIRED_ANIMALS[v] : v);
+const retired = (v: unknown): boolean => typeof v === 'string' && Object.hasOwn(RETIRED_ANIMALS, v);
 
 /**
  * Reads a level description from the network or from storage. Everything is checked against
@@ -219,7 +222,8 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
     load.push({ id: row.id, count: row.count });
   }
   const riders: string[] = [];
-  for (const a of animals) {
+  for (const raw of animals) {
+    const a = current(raw);
     if (!isAnimalKind(a)) return no('An animal is not valid.');
     riders.push(a);
   }
@@ -237,11 +241,14 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
   for (const s of stops) {
     if (!isRecord(s) || typeof s.place !== 'string' || !Object.hasOwn(PLACES, s.place) || typeof s.piece !== 'string') return no('A stop is not valid.');
     if (!isInt(s.after, 0, way.length - 1)) return no('A stop is not on the road.');
-    if (!load.some((c) => c.id === s.piece) && !riders.includes(s.piece)) return no('A stop asks for cargo the truck does not carry.');
-    if (calls.some((c) => c.place === s.place || c.piece === s.piece)) return no('Two stops are the same place or ask for the same cargo.');
+    const piece = current(s.piece) as string;
+    if (!load.some((c) => c.id === piece) && !riders.includes(piece)) return no('A stop asks for cargo the truck does not carry.');
+    // Two retired animals with stops of their own can now be the same animal: the first stop takes them.
+    if (retired(s.piece) && calls.some((c) => c.piece === piece)) continue;
+    if (calls.some((c) => c.place === s.place || c.piece === piece)) return no('Two stops are the same place or ask for the same cargo.');
     const last = calls.at(-1);
     if (last && s.after < last.after) return no('The stops are out of order.');
-    calls.push({ place: s.place, piece: s.piece, after: s.after });
+    calls.push({ place: s.place, piece, after: s.after });
   }
   // Something has to ride on to the depot.
   if (finished && calls.length && pieces - calls.reduce((n, s) => n + (load.find((c) => c.id === s.piece)?.count ?? riders.filter(a => a === s.piece).length), 0) < 1) return no('Leave at least one piece for the depot.');
@@ -261,12 +268,15 @@ export function parseCustomSpec(input: unknown, rules: 'level' | 'draft' = 'leve
   const balance = input.balance ?? [];
   if (!Array.isArray(balance) || balance.length > CARGO_KINDS.length + ANIMAL_KINDS.length) return no('The balance is not valid.');
   for (const b of balance) {
-    if (!isRecord(b) || (!isCargoKind(b.id) && !isAnimalKind(b.id))) return no('The balance is not valid.');
+    const id = isRecord(b) ? current(b.id) : undefined;
+    if (!isRecord(b) || (!isCargoKind(id) && !isAnimalKind(id))) return no('The balance is not valid.');
     const { size, weight, strength } = b;
     const allowed = (_side: BalanceSide, v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
     if (!allowed('size', size) || !allowed('weight', weight) || !allowed('strength', strength)) return no('The balance is not valid.');
-    if (tuned.some((t) => t.id === b.id)) return no('A piece is balanced twice.');
-    const entry = { id: b.id, size, weight, strength };
+    // A retired animal's settings give way to those of the animal that took its place.
+    if (retired(b.id) && (tuned.some((t) => t.id === id) || balance.some((o) => isRecord(o) && o.id === id))) continue;
+    if (tuned.some((t) => t.id === id)) return no('A piece is balanced twice.');
+    const entry = { id, size, weight, strength };
     // Balance for a piece that is not on board, or that changes nothing, says nothing.
     if (!isUsual(entry) && (load.some((c) => c.id === entry.id) || riders.includes(entry.id))) tuned.push(entry);
   }

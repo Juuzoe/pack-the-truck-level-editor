@@ -40,16 +40,16 @@ void test('the arrows go round the classic deliveries and the new levels separat
 });
 
 void test('piece totals include the passenger', () => {
-  assert.equal(totalPieces(baseJobAt(0)), 8); // rabbit job: 7 cargo + rabbit
-  assert.equal(totalPieces(baseJobAt(5)), 14); // elephant job: 13 cargo + elephant
+  assert.equal(totalPieces(baseJobAt(0)), 8); // tortoise taxi: 7 cargo + tortoise
+  assert.equal(totalPieces(baseJobAt(5)), 14); // big house move: 13 cargo + sloth
   assert.equal(totalPieces(baseJobAt(8)), 12); // low-clearance van: cargo only
-  assert.equal(totalPieces(baseJobAt(1)), 9); // petting zoo: 4 cargo + 5 animals
+  assert.equal(totalPieces(baseJobAt(1)), 8); // petting zoo: 4 cargo + 4 animals
   assert.equal(totalPieces(baseJobAt(12)), 13); // sleepy sloth: 12 cargo + sloth
   assert.equal(maxPoints(0), piecesOf(jobAt(0)).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0)); // Required cargo and its actual bonus.
 });
 
 void test('the original twelve levels keep their place', () => {
-  assert.equal(baseJobAt(0).name, 'Rabbit relocation');
+  assert.equal(baseJobAt(0).name, 'Tortoise taxi');
   assert.equal(baseJobAt(11).name, 'Workshop shuffle');
   assert.equal(baseJobAt(12).name, 'Sleepy sloth');
 });
@@ -58,7 +58,7 @@ void test('special missions name a piece the job really carries', () => {
   const missions = ORIGINAL_JOBS.filter((j) => j.mission);
   assert.deepEqual(
     missions.slice(0, 3).map((j) => j.name),
-    ['Wedding cake', 'Duck family', 'Fragile aquarium']
+    ['Wedding cake', 'Tortoise family', 'Fragile aquarium']
   );
   for (const job of missions) {
     const ids = [...job.cargo, ...passengersOf(job)].map((d) => d.id);
@@ -83,19 +83,22 @@ void test('pieces left behind or carried past a stop count only where a delivery
 });
 
 void test('a family of animals counts every member', () => {
-  const ducks = baseJobAt(14);
-  assert.equal(ducks.name, 'Duck family');
-  assert.equal(totalPieces(ducks), 15); // 10 cargo + Daisy + 4 ducklings
-  assert.equal(describeJob(ducks), '10 pieces and 5 animals, 6.0 m bed');
-  const ducklings = passengersOf(ducks).find((p) => p.id === 'duckling');
-  assert.equal(ducklings?.limit, 4);
-  assert.equal(ducklings?.name, 'Ducklings');
+  const family = baseJobAt(14);
+  assert.equal(family.name, 'Tortoise family');
+  assert.equal(totalPieces(family), 14); // 10 cargo + 4 tortoises
+  assert.equal(describeJob(family), '10 pieces and 4 animals, 6.0 m bed');
+  const tortoises = passengersOf(family).find((p) => p.id === 'tortoise');
+  assert.equal(tortoises?.limit, 4);
+  assert.equal(tortoises?.name, 'Tortoises');
+  // Four tortoises are not all Shelly: a family has no name of its own.
+  assert.equal(tortoises?.pet, undefined);
+  assert.equal(called(tortoises!), 'the tortoise');
 });
 
 void test('animals have names in sentences', () => {
-  const [giraffe] = passengersOf(baseJobAt(6));
-  assert.ok(giraffe);
-  assert.equal(called(giraffe), 'Toby the giraffe');
+  const [crocodile] = passengersOf(baseJobAt(6));
+  assert.ok(crocodile);
+  assert.equal(called(crocodile), 'Snap the crocodile');
   assert.equal(calledCap({ single: 'small carton' }), 'The small carton');
 });
 
@@ -107,11 +110,11 @@ void test('each passenger shape appears once per job', () => {
 });
 
 void test('jobs are described in plain words', () => {
-  assert.equal(describeJob(baseJobAt(0)), '7 pieces and a rabbit, 3.9 m bed');
-  assert.equal(describeJob(baseJobAt(5)), '13 pieces and an elephant, 9.6 m bed');
+  assert.equal(describeJob(baseJobAt(0)), '7 pieces and a tortoise, 3.9 m bed');
+  assert.equal(describeJob(baseJobAt(5)), '13 pieces and a sloth, 9.6 m bed');
   assert.equal(describeJob(baseJobAt(7)), '7 pieces and an impact bomb, 5.8 m bed');
   assert.equal(describeJob(baseJobAt(8)), '12 pieces, 6.8 m bed');
-  assert.equal(describeJob(baseJobAt(1)), '4 pieces and 5 animals, 8.8 m bed');
+  assert.equal(describeJob(baseJobAt(1)), '4 pieces and 4 animals, 8.8 m bed');
 });
 
 void test('valid results pass under the currently committed balance', () => {
@@ -135,7 +138,7 @@ void test('replays are checked before use', () => {
   const frame = [0, 0, 0, 0, 0, 10, 20, 0, 1];
   const piece = piecesOf(jobAt(0)).find(d => !d.bonus)!.id;
   assert.ok(isReplay({ v: 1, level: 0, step: 3, pieces: [piece], frames: [frame] }));
-  assert.equal(isReplay({ v: 1, level: 0, step: 3, pieces: ['carton', 'rabbit'], frames: [frame] }), false);
+  assert.equal(isReplay({ v: 1, level: 0, step: 3, pieces: ['carton', 'sheep'], frames: [frame] }), false);
   assert.equal(isReplay({ v: 1, level: 0, step: 0, pieces: [], frames: [] }), false);
   assert.equal(isReplay({ v: 1, level: 0, step: 3, pieces: [piece], frames: [[0, 0, 0, 0, 0, 1.5, 2, 0, 1]] }), false);
 });

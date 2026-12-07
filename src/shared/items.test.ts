@@ -53,9 +53,11 @@ void test('black holes award no default points, including the optional bonus', (
 });
 
 void test('later deliveries carry denser loads without changing the opening levels', () => {
-  assert.deepEqual(ORIGINAL_JOBS.slice(0, 8).map(totalPieces), [8, 9, 8, 9, 10, 14, 15, 8]);
-  assert.deepEqual(ORIGINAL_JOBS.slice(8, CLASSIC_COUNT).map(totalPieces), [12, 12, 16, 14, 13, 11, 15, 12, 14, 13, 14, 15, 11, 9, 10]);
-  assert.deepEqual(ORIGINAL_JOBS.slice(CLASSIC_COUNT, CLASSIC_COUNT + 11).map(totalPieces), [15, 17, 11, 14, 15, 14, 15, 12, 22, 30, 15]);
+  // The petting zoo, the tortoise family, the vet visit, the pond run and the circus convoy each
+  // lost an animal or more on 7 December 2026, when the game kept four kinds.
+  assert.deepEqual(ORIGINAL_JOBS.slice(0, 8).map(totalPieces), [8, 8, 8, 9, 10, 14, 15, 8]);
+  assert.deepEqual(ORIGINAL_JOBS.slice(8, CLASSIC_COUNT).map(totalPieces), [12, 12, 16, 14, 13, 11, 14, 12, 14, 13, 14, 15, 11, 9, 10]);
+  assert.deepEqual(ORIGINAL_JOBS.slice(CLASSIC_COUNT, CLASSIC_COUNT + 11).map(totalPieces), [15, 17, 10, 14, 15, 10, 15, 11, 22, 30, 15]);
   assert.ok(JOBS.every(job => totalPieces(job) >= 1 && totalPieces(job) <= 150));
 });
 

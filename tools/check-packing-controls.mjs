@@ -180,7 +180,7 @@ try {
 
   // Animals visibly have no rotation handle and ignore the rotation shortcuts.
   await restart();
-  await page.locator('#inventory button.part').filter({ hasText: /rabbit/i }).first().click();
+  await page.locator('#inventory button.part').filter({ hasText: /tortoise/i }).first().click();
   await page.evaluate(() => { const d = window.__scene.delivery; d.key('Enter', false); d.key('Enter', false); d.key('r', false); });
   assert.equal((await load())[0].a, 0);
   assert.equal(await page.locator('.rotation-tool:not([hidden])').count(), 0);

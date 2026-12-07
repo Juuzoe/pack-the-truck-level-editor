@@ -1,4 +1,4 @@
-import { CUTOUTS, type CutoutPart } from './art/animal-cutouts.ts';
+import { CUTOUTS } from './art/animal-cutouts.ts';
 import type { Painter } from './painter';
 
 /**
@@ -30,9 +30,6 @@ const point = (kind: string, name: string) => {
   const p = CUTOUTS[kind]?.points[name];
   return { x: p?.[0] ?? 0, y: p?.[1] ?? 0 };
 };
-
-/** Just past the tip of the elephant's trunk: what rests there tickles it. */
-export const ELEPHANT_NOSTRIL = point('elephant', 'nostril');
 
 /** How far the crocodile's jaws stand open while it sleeps in the truck, in radians. */
 const GAPE = { head: (CUTOUTS.crocodile?.pose.head ?? -30) * DEG, jaw: (CUTOUTS.crocodile?.pose.jaw ?? 8) * DEG };
@@ -109,61 +106,19 @@ const turn = (angle: number, px: number, py: number): Mat => {
 };
 const stretch = (sx: number, sy: number, px: number, py: number): Mat => [sx, 0, 0, sy, px - sx * px, py - sy * py];
 
-type Bend = { joints: (readonly [number, number, number])[]; angle: number };
 type Vec = { x: number; y: number };
 
-/** A ring's points, moved by a part's matrix and, for a part that bends, curled along its spine. */
-function placed(ring: readonly number[], m: Mat, along?: readonly number[], bend?: Bend): Vec[] {
+/** A ring's points, moved by a part's matrix. */
+function placed(ring: readonly number[], m: Mat): Vec[] {
   const out: Vec[] = [];
   for (let i = 0; i + 1 < ring.length; i += 2) {
-    let x = ring[i] ?? 0;
-    let y = ring[i + 1] ?? 0;
-    if (bend && along) {
-      const s = along[i / 2] ?? 0;
-      // From the tip inwards: each joint turns what lies beyond it.
-      for (let j = bend.joints.length - 1; j >= 0; j--) {
-        const joint = bend.joints[j];
-        if (!joint || s <= joint[2]) continue;
-        const a = (bend.angle / bend.joints.length) * clamp((s - joint[2]) / 0.12, 0, 1);
-        const c = Math.cos(a);
-        const k = Math.sin(a);
-        const dx = x - joint[0];
-        const dy = y - joint[1];
-        x = joint[0] + dx * c - dy * k;
-        y = joint[1] + dx * k + dy * c;
-      }
-    }
+    const x = ring[i] ?? 0;
+    const y = ring[i + 1] ?? 0;
     out.push({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
   }
   return out;
 }
 
-const spines = new Map<CutoutPart, (readonly [number, number, number])[]>();
-
-/** Three joints along a part's spine: where each is, and how far along. */
-function jointsOf(part: CutoutPart): (readonly [number, number, number])[] {
-  const known = spines.get(part);
-  if (known) return known;
-  const spine = part.spine ?? [];
-  const lengths = spine.map((p, i) => (i ? Math.hypot(p[0] - (spine[i - 1]?.[0] ?? 0), p[1] - (spine[i - 1]?.[1] ?? 0)) : 0));
-  const total = lengths.reduce((n, v) => n + v, 0) || 1;
-  const joints = [0.1, 0.38, 0.66].map((at) => {
-    let walked = 0;
-    for (let i = 1; i < spine.length; i++) {
-      const step = lengths[i] ?? 0;
-      if (walked + step >= at * total || i === spine.length - 1) {
-        const k = step ? clamp((at * total - walked) / step, 0, 1) : 0;
-        const a = spine[i - 1] ?? [0, 0];
-        const b = spine[i] ?? a;
-        return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), at] as const;
-      }
-      walked += step;
-    }
-    return [0, 0, at] as const;
-  });
-  spines.set(part, joints);
-  return joints;
-}
 
 export type CutoutPose = {
   kind: string;
@@ -194,41 +149,9 @@ export type CutoutPose = {
 };
 
 /** How large the game's eye marks are on each animal, against its picture's eyes. */
-const EYE_SIZE: Record<string, number> = { elephant: 1, sheep: 0.85, sloth: 0.68, crocodile: 0.8, tortoise: 0.65 };
+const EYE_SIZE: Record<string, number> = { sheep: 0.85, sloth: 0.68, crocodile: 0.8, tortoise: 0.65 };
 
 type Moves = Record<string, Mat>;
-
-function elephant(pose: CutoutPose, pivot: (name: string) => readonly [number, number]): { moves: Moves; bends: Record<string, number> } {
-  const { activity, t, progress, gait } = pose;
-  const moves: Moves = {};
-  const swing = gait * 0.035;
-  for (const [name, side] of [['nearFront', 1], ['farHind', 1], ['nearHind', -1], ['farFront', -1]] as const) {
-    const p = pivot(name);
-    moves[name] = turn(swing * side, p[0], p[1]);
-  }
-  const still = pose.still ? 0 : 1;
-  const inhale = activity === 'inhale';
-  const sneeze = activity === 'sneeze';
-  // The ear swings like a door on the edge it hangs by: a slow sway, a flap now and then,
-  // and a flutter while the sneeze builds.
-  const ear = pivot('ear');
-  const flap = still * (0.015 * Math.sin(t * 1.1) + 0.08 * now_and_then(t, 5.3, 0.5) + 0.06 * now_and_then(t, 5.3, 0.45, -0.55)) +
-    (inhale ? 0.025 * Math.sin(t * 24) + 0.03 : 0) + (sneeze ? 0.06 * Math.sin(progress * Math.PI) : 0);
-  moves.ear = stretch(1 - flap, 1, ear[0], ear[1]);
-  const tail = pivot('tail');
-  moves.tail = turn(still * (0.12 * Math.sin(t * 1.7) + 0.25 * now_and_then(t, 7.1, 0.6)) + gait * 0.03, tail[0], tail[1]);
-  // The trunk sways as it hangs, lifts and trembles on the breath in, and whips on the sneeze.
-  let trunk = still * 0.07 * Math.sin(t * 0.9);
-  if (inhale) trunk = -0.32 * ease(progress * 2.5) + 0.03 * Math.sin(t * 22);
-  if (sneeze) trunk = lerp(-0.32, 0.3, ease(progress * 3)) * (1 - ease((progress - 0.5) * 2));
-  if (gait) trunk += gait * 0.02;
-  // Frightened, the trunk goes up and the ears out.
-  if (pose.fear > 0.5) {
-    trunk -= 0.3 * pose.fear;
-    moves.ear = stretch(1.05, 1, ear[0], ear[1]);
-  }
-  return { moves, bends: { trunk } };
-}
 
 function sheep(pose: CutoutPose, pivot: (name: string) => readonly [number, number]): Moves {
   const { activity, t, progress, gait } = pose;
@@ -366,9 +289,7 @@ export function drawApprovedAnimal(P: Painter, pose: CutoutPose): boolean {
   if (!c) return false;
   const pivot = (name: string): readonly [number, number] => c.parts.find((p) => p.name === name)?.pivot ?? [0, 0];
   let moves: Moves = {};
-  let bends: Record<string, number> = {};
-  if (pose.kind === 'elephant') ({ moves, bends } = elephant(pose, pivot));
-  else if (pose.kind === 'sheep') moves = sheep(pose, pivot);
+  if (pose.kind === 'sheep') moves = sheep(pose, pivot);
   else if (pose.kind === 'sloth') moves = sloth(pose, pivot);
   else if (pose.kind === 'crocodile') moves = crocodile(pose, pivot);
   else if (pose.kind === 'tortoise') moves = tortoise(pose, pivot);
@@ -389,10 +310,8 @@ export function drawApprovedAnimal(P: Painter, pose: CutoutPose): boolean {
     const m = moves[part.name] ?? ID;
     // A foot folded flat has nothing left to show.
     if (Math.abs(m[0] * m[3] - m[1] * m[2]) < 0.08) continue;
-    const angle = bends[part.name];
-    const bend = angle && part.spine ? { joints: jointsOf(part), angle } : undefined;
-    part.ink.forEach((ring, i) => P.poly(placed(ring, m, part.along?.ink[i], bend), ink));
-    part.fills.forEach(([colour, ring], i) => P.poly(placed(ring, m, part.along?.fills[i], bend), c.colours[colour] ?? ink));
+    for (const ring of part.ink) P.poly(placed(ring, m), ink);
+    for (const [colour, ring] of part.fills) P.poly(placed(ring, m), c.colours[colour] ?? ink);
     if (pose.eyesOpen) for (const ring of part.eyes) P.poly(placed(ring, m), ink);
   }
 

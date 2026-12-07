@@ -3,15 +3,15 @@ export type AnimalOutcome = 'arrived' | 'lost';
 export type PosterCrop = { x: number; y: number; width: number; height: number };
 
 export const POSTER_SHEET_SIZE = { width: 1024, height: 1536 } as const;
-export const POSTER_ANIMALS = ['elephant', 'crocodile', 'sloth', 'tortoise', 'sheep'] as const;
+export const POSTER_ANIMALS = ['crocodile', 'sloth', 'tortoise', 'sheep'] as const;
 
-const ROWS = [
-  { y: 10, height: 296 },
-  { y: 315, height: 294 },
-  { y: 618, height: 291 },
-  { y: 917, height: 293 },
-  { y: 1218, height: 305 },
-] as const;
+/** Each animal's row on the sheet. The top row, from y 10, is an elephant, which the game no longer has. */
+const ROWS: Readonly<Record<(typeof POSTER_ANIMALS)[number], { y: number; height: number }>> = {
+  crocodile: { y: 315, height: 294 },
+  sloth: { y: 618, height: 291 },
+  tortoise: { y: 917, height: 293 },
+  sheep: { y: 1218, height: 305 },
+};
 
 /** A successful stop unload sets lost too, to remove the body from the simulation. */
 export function animalOutcome(state: { lost?: boolean; dead?: boolean; unloaded?: boolean }): AnimalOutcome {
@@ -19,7 +19,7 @@ export function animalOutcome(state: { lost?: boolean; dead?: boolean; unloaded?
 }
 
 export function posterCrop(kind: string, outcome: AnimalOutcome): PosterCrop | null {
-  const row = ROWS[POSTER_ANIMALS.findIndex((animal) => animal === kind)];
+  const row = (POSTER_ANIMALS as readonly string[]).includes(kind) ? ROWS[kind as (typeof POSTER_ANIMALS)[number]] : undefined;
   return row ? { x: outcome === 'arrived' ? 207 : 537, y: row.y, width: 280, height: row.height } : null;
 }
 

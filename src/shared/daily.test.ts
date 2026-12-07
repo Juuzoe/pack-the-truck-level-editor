@@ -23,8 +23,9 @@ void test('every classic delivery comes up once in each round of days, and neigh
 });
 
 void test('the new levels left every day of the rotation as it was', () => {
-  // 22 November 2026 was the giraffe convoy before the new levels were added.
-  assert.equal(JOBS[dailyLevel(dayOf(Date.UTC(2026, 10, 22)))]?.name, 'Giraffe convoy');
+  // 22 November 2026 was the giraffe convoy before the new levels were added. It carries a
+  // crocodile now, as the tall load convoy.
+  assert.equal(JOBS[dailyLevel(dayOf(Date.UTC(2026, 10, 22)))]?.name, 'Tall load convoy');
 });
 
 void test('a run counts for the day it names, give or take a day of clock drift', () => {

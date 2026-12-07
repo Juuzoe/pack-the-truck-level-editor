@@ -4,17 +4,23 @@ import { GLASS_IMPACT, ICE_FRICTION } from './specials.ts';
 import { BONUS_POINTS, BONUS_CARGO, PET_NAMES, ORIGINAL_JOBS, piecesOf, type CargoDef } from './levels.ts';
 import { materialOf } from './materials.ts';
 
-export const ANIMALS = new Set(['rabbit', 'penguin', 'tortoise', 'sheep', 'crocodile', 'elephant', 'giraffe', 'sloth', 'duck', 'duckling', 'gorilla', 'goose', 'cat']);
+export const ANIMALS = new Set(['tortoise', 'sheep', 'crocodile', 'sloth']);
+/**
+ * Animals the game had until 7 December 2026, and the one that takes each one's place in a player
+ * level or draft made before then, so the level still loads.
+ */
+export const RETIRED_ANIMALS: Readonly<Record<string, string>> = {
+  rabbit: 'tortoise', penguin: 'tortoise', cat: 'tortoise', duck: 'tortoise', duckling: 'tortoise',
+  goose: 'sheep', gorilla: 'sheep', giraffe: 'sloth', elephant: 'crocodile',
+};
 /** Nominal bounding footprints at scale 1. A standard small carton is worth 100. */
 const FOOTPRINT: Record<string, number> = {
   ice: 58 * 58, glass: 16 * 126, statue: 76 * 112, gravityorb: 64 * 64,
-  oil: 36 * 76, bonus: 56 * 56, cake: 100 * 105, aquarium: 115 * 80, sloth: 100 * 100, duck: 85 * 85, duckling: 53 * 53,
+  oil: 36 * 76, bonus: 56 * 56, cake: 100 * 105, aquarium: 115 * 80, sloth: 100 * 100,
   box: 63 * 63, suitcase: 76 * 75, lamp: 76 * 137, plant: 83 * 117,
   barrel: 48 * 84, longcrate: 120 * 34, ladder: 45 * 146, bench: 112 * 64,
   bicycle: 142 * 92, armchair: 80 * 121, wardrobe: 70 * 154, basket: 78 * 66,
-  rug: 139 * 27, rabbit: 82 * 120, penguin: 66 * 99, tortoise: 91 * 80,
-  sheep: 117 * 101, crocodile: 183 * 71, elephant: 191 * 157, giraffe: 127 * 187, bomb: 56 * 66,
-  gorilla: 89 * 92, goose: 65 * 81, cat: 64 * 47,
+  rug: 139 * 27, tortoise: 91 * 80, sheep: 117 * 101, crocodile: 183 * 71, bomb: 56 * 66,
 };
 export const ITEM_CATALOG = new Map<string, CargoDef>();
 for (const job of ORIGINAL_JOBS) {

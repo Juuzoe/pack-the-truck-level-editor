@@ -70,7 +70,7 @@ try {
     await page.setViewportSize({ width,height });
     await openEditor();
     for (const id of ids) assert.equal(await page.locator('[data-at="count-'+id+'"]').count(),1,id);
-    for (const id of ['ice','glass','gravityorb','oil','cake','aquarium','bomb','elephant','giraffe','gorilla','duckling'])
+    for (const id of ['ice','glass','gravityorb','oil','cake','aquarium','bomb','crocodile','sheep','sloth','tortoise'])
       assert.equal(await page.locator('[data-at="count-'+id+'"]').count(),1,id+' missing from editor');
     const setCount=async (id,count) => {
       const input=page.locator('[data-at="count-'+id+'"]');
@@ -79,7 +79,7 @@ try {
       assert.equal(await page.locator('[data-at="count-'+id+'"]').inputValue(),String(count));
     };
     await setCount('wheelbarrow',80); await setCount('statue',3); await setCount('aquarium',4);
-    await setCount('elephant',2);
+    await setCount('crocodile',2);
     // Animal tips may open on the first animal of a kind.
     const tip=page.getByRole('button',{ name:'Got it',exact:true });
     if (await tip.isVisible()) await tip.click();
@@ -88,7 +88,7 @@ try {
     const saved=await page.evaluate(() => JSON.parse(localStorage.getItem('pack-the-truck:custom-drafts:v2')).drafts[0].spec);
     assert.equal(saved.cargo.find(c=>c.id==='wheelbarrow').count,80);
     assert.equal(saved.cargo.find(c=>c.id==='statue').count,3);
-    assert.equal(saved.animals.filter(a=>a==='elephant').length,2);
+    assert.equal(saved.animals.filter(a=>a==='crocodile').length,2);
     assert.equal(await page.getByRole('button',{ name:'Test drive',exact:true }).isEnabled(),true);
     const dimensions=await page.locator('#custom-editor').evaluate(d => ({ width:d.getBoundingClientRect().width,viewport:innerWidth,scroll:d.scrollWidth,client:d.clientWidth }));
     assert.ok(dimensions.width<=dimensions.viewport);
@@ -99,7 +99,7 @@ try {
     await page.reload(); await page.waitForFunction(() => window.__scene?.state?.phase === 'plan');
     await openEditor();
     assert.equal(await page.locator('[data-at="count-wheelbarrow"]').inputValue(),'80','quantity survives reload');
-    assert.equal(await page.locator('[data-at="count-elephant"]').inputValue(),'2','animal duplicates survive reload');
+    assert.equal(await page.locator('[data-at="count-crocodile"]').inputValue(),'2','animal duplicates survive reload');
     console.log('Large quantities and repeated passengers survived reload at',width);
     // Drive all 15 approved objects in a roomy custom truck.
     const all=await page.locator('#custom-editor .custom-count input').evaluateAll(inputs=>inputs.map(input=>input.dataset.at.slice(6)));

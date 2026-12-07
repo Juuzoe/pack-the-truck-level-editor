@@ -29,7 +29,7 @@ try {
     // Use the actual HUD renderer with every approved crop in one result card.
     await page.evaluate(() => {
       window.__game.loop.stop();
-      const animals = ['elephant', 'crocodile', 'sloth', 'tortoise', 'sheep'].flatMap(kind =>
+      const animals = ['crocodile', 'sloth', 'tortoise', 'sheep'].flatMap(kind =>
         ['arrived', 'lost'].map(outcome => ({ name: kind, ...window.__animalPoster(kind, outcome) })));
       document.getElementById('result').hidden = false;
       const more = document.getElementById('result-more');
@@ -38,9 +38,9 @@ try {
       window.__showTrip({ before: null, after: null, animals, losses: [] });
     });
     await page.waitForFunction(() => [...document.querySelectorAll('.animal-poster-crop img')].every(img => img.complete && img.naturalWidth === 1024));
-    assert.equal(await page.locator('.flyer-illustrated').count(), 10);
-    assert.equal(await page.locator('[data-outcome="arrived"]').count(), 5);
-    assert.equal(await page.locator('[data-outcome="lost"]').count(), 5);
+    assert.equal(await page.locator('.flyer-illustrated').count(), 8);
+    assert.equal(await page.locator('[data-outcome="arrived"]').count(), 4);
+    assert.equal(await page.locator('[data-outcome="lost"]').count(), 4);
     assert.equal(await page.locator('.flyer-illustrated .flyer-tabs').count(), 0);
     const bounds = await page.locator('.animal-poster-crop').evaluateAll(nodes => nodes.map(node => {
       const r = node.getBoundingClientRect();
@@ -58,8 +58,8 @@ try {
     }
     // Rebuilding for a late truck photo never duplicates flyers; restarting clears them.
     await page.evaluate(() => {
-      const poster = window.__animalPoster('elephant', 'arrived');
-      const view = { before: null, after: null, animals: [{ name: 'Elephant', ...poster }], losses: [] };
+      const poster = window.__animalPoster('crocodile', 'arrived');
+      const view = { before: null, after: null, animals: [{ name: 'Crocodile', ...poster }], losses: [] };
       window.__showTrip(view);
       window.__showTrip(view);
     });
@@ -68,7 +68,7 @@ try {
     assert.equal(await page.locator('.flyer').count(), 0);
   }
   assert.deepEqual(errors, []);
-  console.log('Portrait checks passed: all ten exact sheet crops loaded, responsive layouts at 375/1280px, home at 375/700px, accessible outcomes and reset.');
+  console.log('Portrait checks passed: all eight exact sheet crops loaded, responsive layouts at 375/1280px, home at 375/700px, accessible outcomes and reset.');
 } finally {
   if (browser) await browser.close();
   server.kill();

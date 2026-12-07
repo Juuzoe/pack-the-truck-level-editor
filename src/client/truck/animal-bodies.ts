@@ -1,80 +1,17 @@
 import { CUTOUTS } from './art/animal-cutouts.ts';
+import { ANIMALS } from '../../shared/items.ts';
 
 type Pieces = readonly (readonly (readonly [number, number])[])[];
 
 /**
  * The animals' collision bodies, fitted to their drawings: each animal is a few convex pieces,
  * in its drawing's own units (the builder's, before `special` in shapes.ts scales them), that
- * together cover what is drawn. They were measured from the art itself: drawn alone, its thin
- * bits (a tail, whiskers, the ink line) left out, cut into upright strips and wrapped strip by
- * strip. Redraw an animal and these need measuring again, or cargo will sink into it.
- *
- * The five animals traced from a picture (the elephant, crocodile, sloth, sheep and tortoise)
- * get theirs from tools/trace-animals.py along with their drawings. The tortoise's last three
- * pieces are its head and two feet, which hide in the shell (animal-reactions.ts), and the
- * crocodile's last two are its jaws, fitted to them held open.
+ * together cover what is drawn. The animals are traced from a picture and get theirs from
+ * tools/trace-animals.py along with their drawings. The tortoise's last three pieces are its head
+ * and two feet, which hide in the shell (animal-reactions.ts), and the crocodile's last two are
+ * its jaws, fitted to them held open. The picture has an elephant too, which the game no longer
+ * has.
  */
-const DRAWN: Readonly<Record<string, Pieces>> = {
-  rabbit: [
-    [[-25.5, -62], [-21, -69], [-21, -44], [-25.5, -55]],
-    [[-43.5, 12.5], [-38, 5.5], [-21, 0], [-21, 41.5], [-24, 40.5], [-41.5, 26], [-43.5, 19.5]],
-    [[-21.5, -69], [-16, -69], [-6, -65.5], [1.5, -53], [1.5, 45.5], [-10, 45.5], [-21.5, 41.5]],
-    [[1, -53], [10.5, -67], [16.5, -71], [23.5, -71], [23.5, 42], [19, 45.5], [1, 45.5]],
-    [[23, -71], [32, -63.5], [45, -8.5], [45.5, 8], [42, 41.5], [40, 44.5], [23, 42]],
-  ],
-  cat: [
-    [[-39.5, -11], [-36, -29], [-30.5, -29], [-30.5, -22.5], [-33.5, -3.5], [-39.5, -4]],
-    [[-29.5, 0.5], [-21, -5.5], [-19, -5.5], [-19, 30], [-25.5, 29], [-29.5, 7.5]],
-    [[-19.5, -5.5], [-6, -7], [1.5, -7], [1.5, 20.5], [-13, 30], [-19.5, 30]],
-    [[1, -7], [14, -19.5], [19.5, -19.5], [21.5, -17.5], [21.5, 29.5], [17, 29.5], [1, 20.5]],
-    [[21, -17.5], [30.5, -22], [36, -22], [41.5, -7.5], [40.5, 6], [29.5, 28], [21, 29.5]],
-  ],
-  penguin: [
-    [[-34.5, -9.5], [-27, -35], [-17, -53.5], [-11.5, -55.5], [-11.5, 44.5], [-31, 44.5], [-35.5, 9]],
-    [[-12, -55.5], [-1.5, -59], [4.5, -59], [12, -56], [12, 44.5], [-12, 44.5]],
-    [[11.5, -56], [19.5, -53], [35.5, -33], [34.5, 13], [28.5, 40], [26, 44.5], [11.5, 44.5]],
-  ],
-  goose: [
-    [[-38, -5], [-32.5, -5], [-23, -2], [-23, 25.5], [-34.5, 15], [-38, 1]],
-    [[-23.5, -2], [-20.5, -6], [-8.5, -8], [-8.5, 38], [-13.5, 37], [-23.5, 25.5]],
-    [[-9, -8], [-1, -8], [6, -4], [6, 32.5], [2.5, 38], [-9, 38]],
-    [[5.5, -4], [16.5, -42], [20.5, -43.5], [20.5, 38], [12, 38], [5.5, 32.5]],
-    [[20, -43.5], [30.5, -45.5], [35, -42.5], [35, -26.5], [31, 5], [25, 38], [20, 38]],
-    [[34.5, -42.5], [49, -35.5], [48.5, -27.5], [34.5, -26.5]],
-  ],
-  duck: [
-    [[-34, -9.5], [-13.5, -9.5], [-13.5, 33], [-17, 32.5], [-27, 17.5], [-32, 7.5], [-34, -2]],
-    [[-14, -9.5], [-9, -13], [-1, -13], [7, -11.5], [7, 25.5], [-2, 33], [-14, 33]],
-    [[7, -21.5], [11.5, -30.5], [27, -32], [27, 13.5], [22, 32.5], [8, 32.5], [6.5, 25.5]],
-    [[26.5, -32], [28, -31.5], [47, -19], [46.5, -11.5], [27, 13.5], [26.5, 13.5]],
-  ],
-  duckling: [
-    [[-32.5, -5.5], [-10, -12.5], [7, -11.5], [7, 25.5], [-2, 33.5], [-16.5, 32.5], [-32.5, 6]],
-    [[8, -23], [16, -32], [28, -32], [46, -19], [46, -10], [20, 32.5], [6.5, 25.5]],
-  ],
-  giraffe: [
-    [[-72.5, 26], [-68, 12.5], [-58.5, 3], [-58.5, 19], [-65.5, 33], [-72.5, 32]],
-    [[-59, 3], [-53.5, -3.5], [-44.5, -6], [-44.5, 32], [-54.5, 25], [-59, 19]],
-    [[-45, -6], [-33, -10], [-30.5, -10], [-30.5, 84.5], [-43.5, 84], [-45, 32]],
-    [[-31, -10], [-16.5, -9.5], [-16.5, 39.5], [-17, 78], [-28, 84.5], [-31, 84.5]],
-    [[-17, -9.5], [-2.5, -9], [-2.5, 39.5], [-17, 39.5]],
-    [[7, -98.5], [11, -101.5], [11, -88], [7, -91.5]],
-    [[-3, -9], [11, -10], [11, 39.5], [-3, 39.5]],
-    [[10.5, -101.5], [15.5, -101.5], [25, -99], [25, 83.5], [17.5, 84], [10.5, 39.5]],
-    [[24.5, -99], [29, -112.5], [32.5, -114.5], [39, -113.5], [39, 78], [31, 82], [24.5, 83.5]],
-    [[38.5, -113.5], [53, -114], [53, -68.5], [39, 22], [38.5, 22]],
-    [[52.5, -114], [58.5, -114], [60.5, -111.5], [67, -91.5], [67, -68], [52.5, -68.5]],
-    [[66.5, -91.5], [76, -89.5], [80.5, -81.5], [80.5, -76], [74, -68], [66.5, -68]],
-  ],
-  gorilla: [
-    [[-46, 39], [-45, -14], [-35.5, -30], [-23, -33.5], [-23, 28], [-28.5, 45.5], [-45.5, 45.5]],
-    [[-23.5, -33.5], [-14, -36.5], [-7.5, -36.5], [-0.5, -35], [-0.5, 44.5], [-16, 45], [-23.5, 28]],
-    [[-1, -35], [10.5, -48], [22, -52], [22, 36], [1.5, 44.5], [-1, 44.5]],
-    [[21.5, -52], [28.5, -53], [40, -47], [44, -34.5], [44.5, 40], [28, 44], [21.5, 36]],
-  ],
-};
-
-export const ANIMAL_BODIES: Readonly<Record<string, Pieces>> = {
-  ...DRAWN,
-  ...Object.fromEntries(Object.entries(CUTOUTS).map(([kind, cutout]) => [kind, cutout.body])),
-};
+export const ANIMAL_BODIES: Readonly<Record<string, Pieces>> = Object.fromEntries(
+  Object.entries(CUTOUTS).flatMap(([kind, cutout]) => (ANIMALS.has(kind) ? [[kind, cutout.body]] : []))
+);

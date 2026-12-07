@@ -5,8 +5,6 @@ export const GLASS_IMPACT = 1.8;
 export const GEL_APPLICATIONS = 3;
 export const GEL_FRICTION = 1.8;
 export const GEL_STATIC_FRICTION = 5;
-/** At 60 Hz this gives the player 0.8 seconds to read an animal's crouch. */
-export const PUSH_WINDUP_TICKS = 48;
 
 export type GripSettings = { applications: number; friction: number; staticFriction: number; radius: number };
 export const DEFAULT_GRIP: Readonly<GripSettings> = { applications: GEL_APPLICATIONS, friction: GEL_FRICTION, staticFriction: GEL_STATIC_FRICTION, radius: 24, ...TEAM_BALANCE.glue };

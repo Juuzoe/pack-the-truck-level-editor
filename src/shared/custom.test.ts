@@ -12,8 +12,8 @@ const SPEC: CustomSpec = {
   roof: false,
   glue: 1,
   cargo: [{ id: 'parcel', count: 3 }, { id: 'carton', count: 4 }, { id: 'bench', count: 1 }],
-  animals: ['cat'],
-  stops: [{ place: 'post', piece: 'parcel', after: 0 }, { place: 'vet', piece: 'cat', after: 1 }],
+  animals: ['tortoise'],
+  stops: [{ place: 'post', piece: 'parcel', after: 0 }, { place: 'vet', piece: 'tortoise', after: 1 }],
   road: ['bumps', 'hill', 'valley'],
 };
 
@@ -32,7 +32,7 @@ void test('a level description is checked against the lists and limits, and rebu
     ['unknown place', { ...SPEC, stops: [{ place: 'moon', piece: 'parcel', after: 0 }] }],
     ['cargo not on board', { ...SPEC, stops: [{ place: 'post', piece: 'rug', after: 0 }] }],
     ['stop off the road', { ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 3 }] }],
-    ['stops out of order', { ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 2 }, { place: 'vet', piece: 'cat', after: 0 }] }],
+    ['stops out of order', { ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 2 }, { place: 'vet', piece: 'tortoise', after: 0 }] }],
     ['same cargo at two stops', { ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 0 }, { place: 'vet', piece: 'parcel', after: 1 }] }],
     ['truck too long', { ...SPEC, w: CUSTOM_LIMITS.w[1] + 1 }],
     ['nothing left for the depot', { ...SPEC, cargo: [{ id: 'parcel', count: 4 }], animals: [], stops: [{ place: 'post', piece: 'parcel', after: 0 }] }],
@@ -45,7 +45,7 @@ void test('a level becomes a job with its stops in order and a road that is flat
   assert.equal(customTitle(SPEC), 'Post office and vet run');
   assert.equal(job.name, 'Post office and vet run');
   assert.equal(totalPieces(job), 9);
-  assert.deepEqual(job.stops?.map((s) => [s.name, s.pieces]), [['the post office', ['parcel']], ['the vet', ['cat']]]);
+  assert.deepEqual(job.stops?.map((s) => [s.name, s.pieces]), [['the post office', ['parcel']], ['the vet', ['tortoise']]]);
   assert.equal(job.mission?.kind, 'stop');
   assert.equal(job.glue, 1);
   // Every hill and ripple ends before a stop's flat stretch begins, and before the depot.
@@ -56,7 +56,7 @@ void test('a level becomes a job with its stops in order and a road that is flat
   assert.ok(features.every(([from, to]) => from >= 500 && to <= route.length - 200));
   assert.ok((job.stops?.[0]?.at ?? 0) < (job.stops?.[1]?.at ?? 0));
   // Two stops after the same part of the road still get a stretch each.
-  const twice = customLevel({ ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 1 }, { place: 'vet', piece: 'cat', after: 1 }] }).job.stops ?? [];
+  const twice = customLevel({ ...SPEC, stops: [{ place: 'post', piece: 'parcel', after: 1 }, { place: 'vet', piece: 'tortoise', after: 1 }] }).job.stops ?? [];
   assert.ok((twice[1]?.at ?? 0) - (twice[0]?.at ?? 0) >= SPEC.w + 250);
   assert.equal(customTitle({ ...SPEC, stops: [] }), 'Valley run');
 });
@@ -318,8 +318,27 @@ void test('a bed laid out by hand is checked, kept, and its fixtures stay inside
   for (const b of bad) assert.equal(parseCustomSpec({ ...SPEC, layout: b }).ok, false);
 });
 
+void test('a level made before the other animals left still loads, with a kept animal in each one’s place', () => {
+  const old = parseCustomSpec({
+    ...SPEC,
+    animals: ['rabbit', 'cat', 'elephant'],
+    stops: [{ place: 'post', piece: 'parcel', after: 0 }, { place: 'vet', piece: 'rabbit', after: 1 }, { place: 'pond', piece: 'cat', after: 2 }],
+    balance: [{ id: 'elephant', size: 110, weight: 100, strength: 100 }, { id: 'cat', size: 90, weight: 100, strength: 100 }],
+  });
+  assert.ok(old.ok);
+  assert.deepEqual(old.spec.animals, ['tortoise', 'tortoise', 'crocodile']);
+  // The rabbit's stop and the cat's are both for the tortoises now: the first one takes them.
+  assert.deepEqual(old.spec.stops, [{ place: 'post', piece: 'parcel', after: 0 }, { place: 'vet', piece: 'tortoise', after: 1 }]);
+  assert.deepEqual(old.spec.balance, [{ id: 'crocodile', size: 110, weight: 100, strength: 100 }, { id: 'tortoise', size: 90, weight: 100, strength: 100 }]);
+  // The tortoise's own settings win over those of the rabbit it replaced.
+  const both = parseCustomSpec({ ...SPEC, balance: [{ id: 'rabbit', size: 125, weight: 100, strength: 100 }, { id: 'tortoise', size: 75, weight: 100, strength: 100 }] });
+  assert.ok(both.ok);
+  assert.deepEqual(both.spec.balance, [{ id: 'tortoise', size: 75, weight: 100, strength: 100 }]);
+  assert.equal(customLevel(old.spec).job.animals?.find((a) => a.shape === 'tortoise')?.count, 2);
+});
+
 void test('a player level can carry multiple large and special pieces', () => {
-  const parsed = parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 1 }, { id: 'glass', count: 2 }, { id: 'carton', count: 2 }], animals: ['elephant', 'gorilla'], stops: [] });
+  const parsed = parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 1 }, { id: 'glass', count: 2 }, { id: 'carton', count: 2 }], animals: ['crocodile', 'sheep'], stops: [] });
   assert.ok(parsed.ok);
   assert.ok(customLevel(parsed.spec).job.cargo.some((c) => c.id === 'aquarium'));
   assert.equal(parseCustomSpec({ ...SPEC, cargo: [{ id: 'aquarium', count: 2 }, { id: 'carton', count: 3 }], stops: [] }).ok, true);

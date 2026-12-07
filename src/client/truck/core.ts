@@ -28,35 +28,19 @@ export type Brain = {
   actionCount: number;
   look: number;
   target?: Vec;
-  lastBlocker?: Body;
-  contactUntil?: number;
+  /** On a grip mat, which settles it. */
   calm?: boolean;
-  grounded?: boolean;
-  edge?: boolean;
-  pressure?: number;
   progress?: number;
   label?: string;
-  jumped?: boolean;
   /** 0 calm to 1 terrified: near the open back, hanging over it, or falling. */
   fear?: number;
-  /** Last gait phase, to find the moment a heavy foot comes down. */
-  gait?: number;
-  /**
-   * What it will do when this state ends and which way, worked out each step the same way the
-   * change itself is, so the picture can show it coming. Drawing only.
-   */
-  next?: { state: string; dir: number };
-  /** The piece a grumpy sloth is about to throw. */
+  /** The piece a grumpy sloth is about to throw, or the one a crocodile holds in its jaws. */
   victim?: Body | null;
-  /** When a woken sloth calms down and goes back to sleep. */
-  awakeUntil?: number;
-  thrown?: boolean;
   /** State for the five preventable passenger reactions. */
   reaction?: {
     readyAt: number;
     hit?: { body: Body; point: Vec; speed: number; age: number };
     fired?: boolean;
-    tickle?: number;
     scaleY?: number;
     /** Where the crocodile bit the piece, in the piece's own frame. */
     gripPoint?: Vec;
@@ -137,7 +121,7 @@ export type Meta = {
   justSpawned?: boolean;
   trunkDraw?: Vec[];
   surface?: string;
-  /** Animal size from 0 (rabbit) to 1 (elephant), on a log scale of mass. */
+  /** Animal size from 0 to 1 on a log scale of mass: a tortoise about 0.2, a big crocodile about 0.65. */
   heft?: number;
   lively?: Lively;
   /** performance.now() when this animal starts its delivery dance. */

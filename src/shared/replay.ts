@@ -16,7 +16,7 @@ export type Replay = {
   level: number;
   /** Physics steps between frames. */
   step: number;
-  /** Piece kind ids in body order, for example ["carton", "carton", "rabbit"]. */
+  /** Piece kind ids in body order, for example ["carton", "carton", "sheep"]. */
   pieces: string[];
   frames: number[][];
   /** Grip coatings are saved separately from the per-frame positions. */

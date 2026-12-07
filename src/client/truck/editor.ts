@@ -13,7 +13,7 @@ export type PartDef = {
   note: string;
   shape: string;
   limit: number;
-  /** An animal's own name: "Toby". */
+  /** An animal's own name: "Snap". */
   pet?: string;
   /** Not needed to start the delivery (the bonus crate). */
   optional?: boolean;
@@ -55,9 +55,9 @@ const FINE_STEP = 2;
 
 const withArticle = (s: string) => `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}`;
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
-/** "Toby the giraffe" or "a small carton". */
+/** "Snap the crocodile" or "a small carton". */
 const oneOf = (d: PartDef) => (d.pet ? called(d) : withArticle(d.single));
-/** An animal's card title: "Pip the rabbit", or "Duckling" for one without a name. */
+/** An animal's card title: "Shelly the tortoise", or "Tortoise" for one of a family, which has no name. */
 export const tipTitle = (d: PartDef) => (d.pet ? cap(called(d)) : cap(d.single));
 /** "small cartons", "wardrobes", "benches": the plural for the middle of a sentence. */
 function pluralOf(d: PartDef): string {
@@ -115,7 +115,7 @@ export class Editor {
     return this.o.definitions.find((d) => d.id === id);
   }
 
-  /** "Toby the giraffe" or "the small carton", for the middle of a sentence. */
+  /** "Snap the crocodile" or "the small carton", for the middle of a sentence. */
   called(b: Body): string {
     const d = this.def(meta(b).kind);
     return d ? called(d) : 'the piece';
@@ -132,7 +132,7 @@ export class Editor {
 
   refreshInventory(): void { this.inv.update(); }
 
-  /** The piece picked in the cargo list: "a small carton" or "Toby the giraffe". */
+  /** The piece picked in the cargo list: "a small carton" or "Snap the crocodile". */
   chosenName(): string {
     const d = this.def(this.chosen);
     return d ? oneOf(d) : 'a piece';

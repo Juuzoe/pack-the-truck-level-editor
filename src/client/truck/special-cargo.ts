@@ -66,7 +66,7 @@ const INK = '#433027';
  * down now, under each part that reaches that side (an animal's feet, a box's whole base).
  * It follows the base rather than the outline: the collision parts don't match the artwork
  * of animals and illustrated pieces, and drawn round them the coat looked like a crooked
- * frame over an elephant.
+ * frame over a sheep.
  */
 function drawGlue(P: Painter, b: Body, f: number): void {
   // The piece's own frame, turned a quarter at a time so that "down" is its side nearest the

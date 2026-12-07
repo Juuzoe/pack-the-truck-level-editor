@@ -1,8 +1,8 @@
-import { CROCODILE_JAW_LENGTH, CROCODILE_MOUTH, ELEPHANT_NOSTRIL, SHEEP_WOOL_ZONE, TORTOISE_HEAD_ZONE, TORTOISE_SHELL_PIECES } from './animal-art.ts';
+import { CROCODILE_JAW_LENGTH, CROCODILE_MOUTH, SHEEP_WOOL_ZONE, TORTOISE_HEAD_ZONE, TORTOISE_SHELL_PIECES } from './animal-art.ts';
 import { M, clamp, meta, type Body, type Brain, type Pair, type Vec } from './core.ts';
 import { WOOL_BOUNCE } from '../../shared/items.ts';
 
-export const REACTIVE_ANIMALS = new Set(['sheep', 'tortoise', 'sloth', 'crocodile', 'elephant']);
+export const REACTIVE_ANIMALS = new Set(['sheep', 'tortoise', 'sloth', 'crocodile']);
 
 /** Drawing coordinates to physics coordinates, including compound centre-of-mass offset. */
 export function reactionPoint(b: Body, x: number, y: number): Vec {
@@ -68,7 +68,7 @@ function compress(b: Body, amount: number): void {
   m.reactionScaleY = amount;
 }
 
-/** A point in the open jaws or at the nostril must actually enter a cargo collision shape. */
+/** A point in the open jaws must actually enter a cargo collision shape. */
 function atPoint(bodies: Body[], owner: Body, point: Vec): Body | undefined {
   return bodies.find((b) => b !== owner && !b.isStatic && !meta(b).animal && !meta(b).dead &&
     !meta(b).lost && !meta(b).trunk && !meta(b).debris && M.Query.point([b], point).length > 0);
@@ -198,37 +198,6 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
       compress(b, 1);
     }
     q.label = q.state === 'hide' ? 'hiding after a bump on the head' : q.state === 'emerge' ? 'peeking out again' : 'head out and relaxed';
-  } else if (k === 'elephant') {
-    const tip = reactionPoint(b, ELEPHANT_NOSTRIL.x, ELEPHANT_NOSTRIL.y);
-    const obstruction = atPoint(bodies, b, tip);
-    if (q.state === 'look') {
-      r.tickle = obstruction && age >= r.readyAt ? (r.tickle ?? 0) + 1 : 0;
-      q.victim = obstruction ?? null;
-      if (r.tickle >= 18) enter(q, 'inhale', age, 65);
-    }
-    if (q.state === 'inhale' && age >= q.until) enter(q, 'sneeze', age, 22);
-    if (q.state === 'sneeze' && !r.fired) {
-      r.fired = true;
-      const direction = M.Vector.rotate({ x: 1, y: -0.25 }, b.angle);
-      for (const other of bodies) {
-        if (other === b || other.isStatic || meta(other).dead || meta(other).lost || meta(other).animal) continue;
-        const delta = M.Vector.sub(other.position, tip);
-        const along = delta.x * direction.x + delta.y * direction.y;
-        const across = Math.abs(delta.x * direction.y - delta.y * direction.x);
-        if (along < -12 * f || along > 140 * f || across > 20 * f + Math.max(0, along) * 0.4) continue;
-        const strength = clamp(1 - Math.max(0, along) / (160 * f), 0, 1) *
-          Math.min(1, Math.sqrt(b.mass / other.mass)) * (m.tuning?.pushStrength ?? 1);
-        M.Body.setVelocity(other, { x: other.velocity.x + direction.x * 3.2 * f * strength, y: other.velocity.y + direction.y * 3.2 * f * strength });
-      }
-    }
-    if (q.state === 'sneeze' && age >= q.until) {
-      enter(q, 'look', age, Infinity);
-      r.readyAt = age + 180;
-      r.tickle = 0;
-      q.victim = null;
-    }
-    q.label = q.state === 'inhale' ? 'a tickle in the trunk. Taking a deep breath' :
-      q.state === 'sneeze' ? 'sneezing' : (r.tickle ?? 0) > 0 ? 'something is tickling the nostril' : 'trunk clear and relaxed';
   } else if (k === 'crocodile') {
     if (q.state === 'clamp' && !victim) {
       enter(q, 'sleep', age, Infinity);

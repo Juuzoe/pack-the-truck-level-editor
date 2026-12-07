@@ -5,7 +5,7 @@ import { ITEM_CATALOG, originalItemSettings } from './items.ts';
 import { parseTeamBalance } from './team-balance.ts';
 
 void test('only the Fragile tag lets a piece break, even with an old instant-break override', () => {
-  for (const id of ['carton', 'medium', 'wardrobe', 'bench', 'barrel', 'statue', 'rabbit']) {
+  for (const id of ['carton', 'medium', 'wardrobe', 'bench', 'barrel', 'statue', 'tortoise']) {
     const tuning = { ...originalItemSettings(id), invulnerable: false, shatterOnImpact: true, fragile: false };
     assert.equal(breaksOnHit(100000, tuning), false, id);
     assert.equal(breaksOnHit(50, { ...tuning, fragile: true }), true, id);
@@ -28,7 +28,7 @@ void test('animals can never break', () => {
     if (!tuning.invulnerable) continue;
     assert.equal(canBreak(tuning, d.shape), false, id);
   }
-  assert.equal(canBreak(originalItemSettings('rabbit'), 'rabbit'), false);
+  assert.equal(canBreak(originalItemSettings('tortoise'), 'tortoise'), false);
 });
 
 void test('ice melts away on a hard hit without the Fragile tag', () => {

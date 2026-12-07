@@ -193,7 +193,7 @@ const INK = '#17132b';
 /**
  * What the animals wear is not the player's pick: each kind gets a look at random when a
  * delivery opens, often nothing at all. A kind keeps its look all through the delivery,
- * packing and driving, so a flock of ducklings dresses alike.
+ * packing and driving, so a family of tortoises dresses alike.
  */
 const ANIMAL_LOOKS = ['none', 'none', 'none', 'none', 'cap', 'party', 'flower', 'crown', 'bow', 'beanie', 'tophat', 'bunny', 'catears', 'shades'] as const;
 let lookSalt = Math.floor(Math.random() * 2 ** 31);
@@ -208,9 +208,7 @@ export function animalLook(kind: string): string {
   let h = lookSalt;
   for (let i = 0; i < kind.length; i++) h = Math.imul(h ^ kind.charCodeAt(i), 2654435761) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
-  const look = ANIMAL_LOOKS[h % ANIMAL_LOOKS.length] ?? 'none';
-  // A rabbit in rabbit ears, or a cat in cat ears, is no costume.
-  return (look === 'bunny' && kind === 'rabbit') || (look === 'catears' && kind === 'cat') ? 'none' : look;
+  return ANIMAL_LOOKS[h % ANIMAL_LOOKS.length] ?? 'none';
 }
 
 /**
@@ -219,17 +217,8 @@ export function animalLook(kind: string): string {
  * are drawn facing right.
  */
 export const HAT_AT: Record<string, [dx: number, dy: number, size: number, tilt: number]> = {
-  rabbit: [-8, -17, 1.15, 0.1],
-  penguin: [-6, -13, 1, 0],
-  giraffe: [-6, -10, 1, 0],
   sheep: [-11, -35, 1.05, 0],
-  elephant: [-3, -23.5, 1.25, 0.2],
   crocodile: [-6, -8, 1, 0],
-  duck: [-5, -11, 1, 0],
-  duckling: [-5, -11, 1, 0],
-  gorilla: [-6, -14, 1.3, 0],
-  goose: [-5, -9, 0.9, 0],
-  cat: [-7, -13, 1, 0],
   tortoise: [-5, -10, 0.9, 0],
   sloth: [5, -13, 1.1, 0],
 };

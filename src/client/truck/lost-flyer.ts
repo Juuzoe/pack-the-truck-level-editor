@@ -8,10 +8,7 @@ const INK = '#17132b';
 const WHITE = '#fffdf6';
 
 /** Bright copier paper, by animal, so a row of flyers doesn't match. */
-const PAPER: Record<string, string> = {
-  sheep: '#ff9ec4', rabbit: '#ff7b5c', cat: '#ff9ec4', penguin: '#ffcb47', tortoise: '#84d977', crocodile: '#84d977', elephant: '#5cc8ff',
-  giraffe: '#5cc8ff', sloth: '#84d977', duck: '#ffcb47', duckling: '#ffcb47', gorilla: '#5cc8ff', goose: '#ff7b5c',
-};
+const PAPER: Record<string, string> = { sheep: '#ff9ec4', tortoise: '#84d977', crocodile: '#84d977', sloth: '#84d977' };
 
 /** `paper` is the photocopy's white, `spot` the flyer's colour, and `back` that colour with dots. */
 type Tones = { paper: string; spot: string; back: string; light: string; heavy: string };
@@ -92,61 +89,6 @@ function sheep(c: Tones): string {
   ].join('');
 }
 
-/** Nothing but teeth, and one ear that gave up. */
-function rabbit(c: Tones): string {
-  return [
-    path('M44 54C30 20 34-8 50-12C66-8 70 22 68 50Z', c.paper),
-    path('M50 46C42 24 44 6 51 0C59 6 61 26 60 46Z', c.spot, 0),
-    path('M112 50C118 22 140 6 168 16C182 24 176 40 160 38C146 36 138 46 136 60Z', c.paper),
-    path('M-6 160C-12 92 28 44 90 44C152 44 192 92 186 160Z', c.paper),
-    path('M-6 160C-6 136 8 120 26 120C46 122 50 144 48 160Z', c.light, 0),
-    path('M186 160C186 136 172 120 154 120C134 122 130 144 132 160Z', c.light, 0),
-    fur([[90, 46, 90, 14, 2.8], [79, 48, 100, 11, 2.4], [101, 48, 80, 11, 2.4]]),
-    eye(48, 80, 22, 23, c, { look: [0.6, 0.15] }),
-    eye(132, 83, 17, 18, c, { look: [-0.75, -0.55] }),
-    path('M74 113H90V140Q82 146 75 138Z', c.paper),
-    path('M90 113H106V138Q98 146 90 140Z', c.paper),
-    solid('M81 97H99L90 107Z'),
-    path('M90 107V112M69 109Q80 119 90 112Q100 119 111 109'),
-    fur([[60, 112, 176, 50, 1.5], [60, 122, 166, 50, 1.5], [120, 112, 4, 50, 1.5], [120, 122, 14, 50, 1.5]]),
-  ].join('');
-}
-
-/** Heavy-lidded, side-eyeing you, with the tip of its tongue left out. */
-function cat(c: Tones): string {
-  return [
-    path('M4 66L8-6L62 22Z', c.paper),
-    path('M176 66L172-6L118 22Z', c.paper),
-    path('M17 44L19 11L45 24Z', c.spot, 0),
-    path('M163 44L161 11L135 24Z', c.spot, 0),
-    path('M-6 150C-10 70 24 14 90 14C156 14 190 70 186 150Z', c.paper),
-    path('M-6 150C-6 120 8 100 30 100C52 104 58 130 56 150Z', c.light, 0),
-    path('M186 150C186 120 172 100 150 100C128 104 122 130 124 150Z', c.light, 0),
-    fur([[90, 15, 90, 25, 4], [72, 17, 98, 19, 3.4], [108, 17, 82, 19, 3.4], [16, 88, -6, 19, 3], [164, 88, 186, 19, 3], [12, 106, -3, 17, 3], [168, 106, 183, 17, 3]]),
-    eye(50, 66, 25, 21, c, { look: [0.8, 0.3], pupil: 'slit', lid: 0.42, lidFill: c.paper }),
-    eye(130, 66, 25, 21, c, { look: [0.8, 0.3], pupil: 'slit', lid: 0.42, lidFill: c.paper }),
-    path('M84 117q6 16 13 0Z', c.spot),
-    solid('M78 92H102Q103 99 90 107Q77 99 78 92Z'),
-    path('M90 107V114M67 113Q78 126 90 114Q102 126 113 113'),
-    fur([[60, 102, 176, 64, 1.6], [60, 113, 166, 64, 1.6], [120, 102, 4, 64, 1.6], [120, 113, 14, 64, 1.6]]),
-  ].join('');
-}
-
-/** Screaming down its own beak, eyes locked on the tip. */
-function penguin(c: Tones): string {
-  return [
-    solid('M-12 160C-18 50 30-6 90-6C150-6 198 50 192 160Z'),
-    path('M90 34C72 14 28 24 20 66C14 110 46 152 90 154C134 152 166 110 160 66C152 24 108 14 90 34Z', c.paper),
-    eye(52, 60, 17, 17, c, { look: [0.9, 0.6] }),
-    eye(128, 60, 17, 17, c, { look: [-0.9, 0.6] }),
-    oval(90, 116, 34, 36, INK, 0, 0),
-    oval(90, 136, 20, 14, c.light, 0, 2),
-    path('M36 84Q90 58 144 84Q120 118 90 122Q60 118 36 84Z', c.spot),
-    path('M50 96Q90 118 130 96Q114 118 90 122Q66 118 50 96Z', c.back, 0),
-    fur([[78, 80, 196, 13, 2], [102, 80, -16, 13, 2]]),
-  ].join('');
-}
-
 /** Very old, very slow, and still chewing. */
 function tortoise(c: Tones): string {
   return [
@@ -185,47 +127,6 @@ function crocodile(c: Tones): string {
   ].join('');
 }
 
-/** Trying to see the end of its own trunk. */
-function elephant(c: Tones): string {
-  return [
-    oval(-4, 66, 46, 76, c.light),
-    oval(184, 66, 46, 76, c.light),
-    fur([[-2, 30, 50, 30, 2.4], [182, 30, 130, 30, 2.4]]),
-    path('M22 154C10 60 40-10 90-10C140-10 170 60 158 154Z', c.paper),
-    fur([[62, 12, 6, 56, 2.2], [68, 23, 4, 44, 1.9]]),
-    eye(46, 54, 17, 15, c, { look: [0.85, 0.75], lid: 0.26 }),
-    eye(134, 54, 17, 15, c, { look: [-0.85, 0.75], lid: 0.26 }),
-    path('M46 112C44 130 48 148 60 158L74 152C66 138 64 124 66 108Z', c.paper),
-    path('M134 112C136 130 132 148 120 158L106 152C114 138 116 124 114 108Z', c.paper),
-    path('M64 58C60 88 60 116 68 138C74 156 106 160 122 142C131 130 124 114 110 117C103 119 105 128 100 130C92 132 94 98 116 58Z', c.paper),
-    path('M64 74Q88 83 113 72M63 89Q85 98 106 87M64 104Q82 112 99 102M67 119Q80 126 94 119M74 134Q86 141 99 132', 'none', 2),
-    oval(114, 130, 4.5, 6.5, INK, 30, 0),
-  ].join('');
-}
-
-/** Licking its own nostril with a very long tongue. */
-function giraffe(c: Tones): string {
-  const spots = ['M38 62q7-7 13 0q3 9-6 11q-10-1-7-11Z', 'M134 76q8-6 12 1q2 9-7 10q-8-2-5-11Z', 'M82 16q9-5 15 1q3 9-7 10q-10-1-8-11Z', 'M40 86q6-4 10 1q1 7-6 8q-6-2-4-9Z'];
-  return [
-    path('M56 36L48 8', 'none', 10),
-    path('M124 36L132 8', 'none', 10),
-    disc(48, 5, 10, c.heavy, 2.5),
-    disc(132, 5, 10, c.heavy, 2.5),
-    oval(12, 44, 24, 11, c.paper, 18),
-    oval(168, 44, 24, 11, c.paper, -18),
-    path('M28 152C18 70 40 14 90 14C140 14 162 70 152 152Z', c.paper),
-    ...spots.map((d) => path(d, c.heavy, 2)),
-    eye(58, 54, 20, 20, c, { look: [0.55, -0.35] }),
-    eye(122, 54, 20, 20, c, { look: [-0.15, 0.75] }),
-    fur([[46, 37, 240, 11, 1.8], [56, 33, 262, 11, 1.8], [134, 37, 300, 11, 1.8], [124, 33, 278, 11, 1.8]]),
-    path('M36 104C36 82 144 82 144 104C148 142 120 158 90 158C60 158 32 142 36 104Z', c.paper),
-    solid('M68 104q7-7 13 0q-6 1-7 7q-6-2-6-7Z'),
-    solid('M112 104q-7-7-13 0q6 1 7 7q6-2 6-7Z'),
-    path('M50 132Q90 148 130 128'),
-    path('M96 137C120 150 150 126 137 102C130 91 117 97 122 108C124 120 110 127 96 126Z', c.spot),
-  ].join('');
-}
-
 /** Asleep on one side and dribbling. It has not noticed yet. */
 function sloth(c: Tones): string {
   return [
@@ -244,75 +145,7 @@ function sloth(c: Tones): string {
   ].join('');
 }
 
-/** One eye on you, one eye on the horizon. */
-function duck(c: Tones): string {
-  return [
-    disc(90, 72, 90, c.paper, 2.5),
-    fur([[90, -14, 90, 18, 3], [76, -12, 100, 14, 2.6], [104, -12, 80, 14, 2.6], [8, 88, 12, 16, 2.4], [172, 88, 168, 16, 2.4]]),
-    eye(44, 52, 25, 25, c, { look: [-0.75, -0.2] }),
-    eye(136, 56, 18, 18, c, { look: [0.75, 0.75] }),
-    '<g transform="translate(0 -10) rotate(-6 90 112)">',
-    path('M40 120Q90 170 140 120Z', c.back),
-    path('M4 98Q90 62 176 98Q182 128 90 132Q-2 128 4 98Z', c.spot),
-    path('M8 112Q90 130 172 112Q170 128 90 132Q10 128 8 112Z', c.back, 0),
-    disc(77, 92, 3.4),
-    disc(103, 92, 3.4),
-    '</g>',
-  ].join('');
-}
-
-/** Enormous wet eyes and a wobbling lip. You did this. */
-function duckling(c: Tones): string {
-  return [
-    disc(90, 78, 88, c.spot, 2.5),
-    fur([[90, -8, 90, 20, 3.4], [72, -6, 104, 18, 3], [108, -6, 76, 18, 3], [40, 12, 130, 14, 2.6], [140, 12, 50, 14, 2.6], [6, 60, 180, 12, 2.6], [174, 60, 0, 12, 2.6]]),
-    eye(52, 66, 35, 37, c, { look: [0.12, 0.45] }),
-    eye(128, 66, 35, 37, c, { look: [-0.12, 0.45] }),
-    disc(62, 86, 4, c.paper),
-    disc(138, 86, 4, c.paper),
-    path('M28 96q-10 18 0 25q11 3 11-9q0-9-11-16Z', c.paper, 2.2),
-    path('M152 96q10 18 0 25q-11 3-11-9q0-9 11-16Z', c.paper, 2.2),
-    path('M74 110Q90 98 106 110Q90 124 74 110Z', c.paper),
-    path('M70 134q5-6 10 0q5 6 10 0q5-6 10 0q5 6 10 0', 'none', 2.8),
-  ].join('');
-}
-
-/** A heavy brow, huge nostrils and a slow, judging side-eye. */
-function gorilla(c: Tones): string {
-  return [
-    disc(2, 70, 17, c.paper, 2.5),
-    disc(178, 70, 17, c.paper, 2.5),
-    oval(90, 74, 88, 92, c.heavy),
-    path('M90 36C68 14 18 30 22 70C24 96 42 104 42 122C48 156 132 156 138 122C138 104 156 96 158 70C162 30 112 14 90 36Z', c.paper),
-    eye(58, 68, 15, 15, c, { look: [0.8, 0.15] }),
-    eye(122, 68, 15, 15, c, { look: [0.8, 0.15] }),
-    solid('M18 56Q56 22 90 48Q124 22 162 56Q124 52 90 68Q56 52 18 56Z'),
-    path('M56 88Q90 70 124 88Q134 106 112 110Q90 100 68 110Q46 106 56 88Z', c.heavy),
-    oval(74, 97, 9.5, 7, INK, -12, 0),
-    oval(106, 97, 9.5, 7, INK, 12, 0),
-    path('M48 126Q69 137 90 128Q111 137 132 126'),
-    path('M62 140Q90 150 118 140', 'none', 2.2),
-  ].join('');
-}
-
-/** Mid-honk and furious, with teeth on its tongue like a real goose. */
-function goose(c: Tones): string {
-  return [
-    disc(90, 66, 86, c.paper, 2.5),
-    eye(54, 52, 22, 22, c, { look: [0.6, 0.5] }),
-    eye(126, 52, 22, 22, c, { look: [-0.6, 0.5] }),
-    fur([[16, 20, 26, 68, 7.5], [164, 20, 154, 68, 7.5]]),
-    path('M42 90L90 112L138 90Q136 158 90 162Q44 158 42 90Z', INK),
-    oval(90, 142, 24, 13, c.spot, 0, 2),
-    path('M50 98l6 13l7-9l6 13l7-11l7 11l7-11l7 11l6-13l7 9l6-13Z', c.paper, 2),
-    path('M24 84Q90 54 156 84L90 116Z', c.spot),
-    path('M42 92L90 116L138 92Q90 104 42 92Z', c.back, 0),
-    disc(78, 78, 3),
-    disc(102, 78, 3),
-  ].join('');
-}
-
-const FACES: Record<string, (c: Tones) => string> = { sheep, rabbit, cat, penguin, tortoise, crocodile, elephant, giraffe, sloth, duck, duckling, gorilla, goose };
+const FACES: Record<string, (c: Tones) => string> = { sheep, tortoise, crocodile, sloth };
 
 /** L, O, S and T, cut heavy and condensed like the type on a real flyer. */
 const LOST =
