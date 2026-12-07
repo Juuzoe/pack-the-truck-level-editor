@@ -37,6 +37,9 @@ export const ELEPHANT_NOSTRIL = point('elephant', 'nostril');
 /** How far the crocodile's jaws stand open while it sleeps in the truck, in radians. */
 const GAPE = { head: (CUTOUTS.crocodile?.pose.head ?? -30) * DEG, jaw: (CUTOUTS.crocodile?.pose.jaw ?? 8) * DEG };
 
+/** How long the crocodile's upper jaw is, from its hinge to the snout, in drawing units. */
+export const CROCODILE_JAW_LENGTH = Math.hypot(point('crocodile', 'snout').x - point('crocodile', 'hinge').x, point('crocodile', 'snout').y - point('crocodile', 'hinge').y);
+
 /** Between the crocodile's open jaws: what gets in there is held. */
 export const CROCODILE_MOUTH = (() => {
   const hinge = point('crocodile', 'hinge');

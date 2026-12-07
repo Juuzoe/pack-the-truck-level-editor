@@ -25,7 +25,7 @@ const TIPS: Readonly<Record<string, Tip>> = {
   sheep: { says: 'Drop something on a sheep and its wool squashes, then bounces it back up.', props: ['box'] },
   tortoise: { says: 'Bump a tortoise on the head and it hides in its shell for a moment, which makes it smaller.', props: ['box'] },
   sloth: { says: 'Sloths sleep. Drop something on one and it wakes up grumpy and throws it towards the open back.', props: ['box', 'z'] },
-  crocodile: { says: 'A sleeping crocodile keeps its mouth open, and whatever ends up in its jaws, it holds on to.', props: ['box'] },
+  crocodile: { says: 'Put something on a crocodile’s mouth and it bites down and holds it there for the whole ride.', props: ['box'] },
   elephant: { says: 'Leave something touching the tip of the trunk and the elephant sneezes it across the truck.', props: ['box', 'puff'] },
   gorilla: { says: 'On a hard bump the gorilla drums its chest, and the cargo around it jumps.', props: ['box', 'box2'] },
   goose: { says: 'A startled goose flaps and half lifts off, so keep it away from the open back.', props: [] },

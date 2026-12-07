@@ -264,7 +264,7 @@ const NOTES: Record<string, string> = {
   sloth: 'Protect its sleep. It throws away cargo that lands on it.',
   sheep: 'Secure cargo above its wool. Falling pieces squash it, then bounce back.',
   tortoise: 'Protect its head. A bump makes it retract and lower its shell.',
-  crocodile: 'Its open jaws gently grip cargo. A falling piece can pull it along.',
+  crocodile: 'Bites whatever lands on its mouth and holds it down. A heavy piece can still pull it along.',
   elephant: 'Keep its nostril clear. A tickle makes it inhale, then sneeze.',
   duckling: 'Follows Daisy',
   gorilla: 'Drums its chest on bumps and shoves hard',

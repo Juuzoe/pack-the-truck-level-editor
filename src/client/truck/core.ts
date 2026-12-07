@@ -58,7 +58,11 @@ export type Brain = {
     fired?: boolean;
     tickle?: number;
     scaleY?: number;
+    /** Where the crocodile bit the piece, in the piece's own frame. */
     gripPoint?: Vec;
+    /** The same spot, and the piece's centre, in the crocodile's drawing, held there by the bite. */
+    bitePoint?: Vec;
+    holdPoint?: Vec;
   };
 };
 

@@ -1,4 +1,4 @@
-import { CROCODILE_MOUTH, ELEPHANT_NOSTRIL, SHEEP_WOOL_ZONE, TORTOISE_HEAD_ZONE, TORTOISE_SHELL_PIECES } from './animal-art.ts';
+import { CROCODILE_JAW_LENGTH, CROCODILE_MOUTH, ELEPHANT_NOSTRIL, SHEEP_WOOL_ZONE, TORTOISE_HEAD_ZONE, TORTOISE_SHELL_PIECES } from './animal-art.ts';
 import { M, clamp, meta, type Body, type Brain, type Pair, type Vec } from './core.ts';
 
 export const REACTIVE_ANIMALS = new Set(['sheep', 'tortoise', 'sloth', 'crocodile', 'elephant']);
@@ -74,10 +74,33 @@ function atPoint(bodies: Body[], owner: Body, point: Vec): Body | undefined {
 }
 
 /**
+ * A piece on the crocodile's mouth: touching it within reach of the middle of its jaws (on
+ * the snout, on a jaw, or between them), or reaching into the open mouth. Returns the piece
+ * and the spot where it touches.
+ */
+function onMouth(owner: Body, bodies: Body[], pairs: readonly Pair[]): { body: Body; point: Vec } | undefined {
+  const reach = CROCODILE_JAW_LENGTH * 0.6;
+  for (const pair of pairs) {
+    if (!pair.isActive || pair.isSensor) continue;
+    const a = pair.bodyA.parent, c = pair.bodyB.parent;
+    const other = a === owner ? c : c === owner ? a : null;
+    if (!other || !bodies.includes(other) || other.isStatic || meta(other).animal || meta(other).dead ||
+        meta(other).lost || meta(other).trunk || meta(other).debris) continue;
+    for (const point of pair.collision.supports ?? []) {
+      const local = drawingPoint(owner, point);
+      if (Math.hypot(local.x - CROCODILE_MOUTH.x, local.y - CROCODILE_MOUTH.y) <= reach) return { body: other, point: { x: point.x, y: point.y } };
+    }
+  }
+  const mouth = reactionPoint(owner, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y);
+  const inside = atPoint(bodies, owner, mouth);
+  return inside ? { body: inside, point: mouth } : undefined;
+}
+
+/**
  * These passengers never wander, push for room, or react to road jolts.
  * Returns true only when the sloth wakes, for its existing trip review.
  */
-export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: number): boolean {
+export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: number, pairs: readonly Pair[] = []): boolean {
   const m = meta(b);
   const k = m.shape;
   const f = m.packScale ?? 1;
@@ -198,16 +221,20 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
       q.victim = null;
       r.readyAt = age + 30;
     }
+    // Whatever lands on its mouth gets bitten: the jaws snap shut on it and hold it down
+    // where it touched for the rest of the ride.
     if (q.state === 'sleep' && age >= r.readyAt) {
-      const mouth = reactionPoint(b, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y);
-      const cargo = atPoint(bodies, b, mouth);
-      if (cargo) {
+      const bitten = onMouth(b, bodies, pairs);
+      if (bitten) {
+        const cargo = bitten.body;
         q.victim = cargo;
-        r.gripPoint = M.Vector.rotate(M.Vector.sub(mouth, cargo.position), -cargo.angle);
+        r.gripPoint = M.Vector.rotate(M.Vector.sub(bitten.point, cargo.position), -cargo.angle);
+        r.bitePoint = drawingPoint(b, bitten.point);
+        r.holdPoint = drawingPoint(b, cargo.position);
         enter(q, 'clamp', age, Infinity);
       }
     }
-    q.label = q.state === 'clamp' ? 'asleep. Holding cargo gently in its jaws' : 'asleep with its mouth open';
+    q.label = q.state === 'clamp' ? 'biting down on cargo and holding it' : 'asleep with its mouth open';
     q.fear = 0;
   }
   q.progress = Number.isFinite(q.until) ? clamp((age - q.started) / Math.max(1, q.until - q.started), 0, 1) : 0;
@@ -217,9 +244,13 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
 type JawJoint = ReturnType<typeof M.Constraint.create>;
 type ClampWorld = { add: (joint: JawJoint) => unknown; removeConstraint: (joint: JawJoint) => unknown };
 
-/** A real, reciprocal physics joint: cargo can drag the crocodile as well as vice versa. */
+/**
+ * The bite: two stiff joints, at the spot it bit and at the piece's centre, so the piece is held
+ * firmly against the crocodile and can neither slide out nor turn. They are real, reciprocal
+ * joints: a heavy piece can still drag the crocodile with it.
+ */
 export function createJawLinks(world: ClampWorld) {
-  const links = new Map<Body, { target: Body; joint: JawJoint }>();
+  const links = new Map<Body, { target: Body; joints: JawJoint[] }>();
   return {
     sync(bodies: Body[]): void {
       for (const [owner, link] of links) {
@@ -227,7 +258,7 @@ export function createJawLinks(world: ClampWorld) {
         if (!bodies.includes(owner) || meta(owner).dead || meta(owner).lost ||
             !bodies.includes(link.target) || meta(link.target).dead || meta(link.target).lost ||
             q?.state !== 'clamp' || q.victim !== link.target) {
-          world.removeConstraint(link.joint);
+          for (const joint of link.joints) world.removeConstraint(joint);
           links.delete(owner);
         }
       }
@@ -236,18 +267,21 @@ export function createJawLinks(world: ClampWorld) {
         if (meta(owner).shape !== 'crocodile' || meta(owner).dead || meta(owner).lost ||
             q?.state !== 'clamp' || !q.victim || !q.reaction?.gripPoint || links.has(owner) ||
             !bodies.includes(q.victim) || meta(q.victim).dead || meta(q.victim).lost) continue;
-        const pointA = M.Vector.sub(reactionPoint(owner, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y), owner.position);
-        const pointB = M.Vector.rotate(q.reaction.gripPoint, q.victim.angle);
-        const joint = M.Constraint.create({
-          bodyA: owner, bodyB: q.victim, pointA, pointB,
-          length: 0, stiffness: 0.65, damping: 0.18,
-        });
-        world.add(joint);
-        links.set(owner, { target: q.victim, joint });
+        const victim = q.victim;
+        const bite = q.reaction.bitePoint ?? CROCODILE_MOUTH;
+        const hold = q.reaction.holdPoint;
+        const anchors: [Vec, Vec][] = [[bite, M.Vector.rotate(q.reaction.gripPoint, victim.angle)]];
+        if (hold) anchors.push([hold, { x: 0, y: 0 }]);
+        const joints = anchors.map(([at, pointB]) => M.Constraint.create({
+          bodyA: owner, bodyB: victim, pointA: M.Vector.sub(reactionPoint(owner, at.x, at.y), owner.position), pointB,
+          length: 0, stiffness: 0.95, damping: 0.2,
+        }));
+        for (const joint of joints) world.add(joint);
+        links.set(owner, { target: victim, joints });
       }
     },
     clear(): void {
-      for (const { joint } of links.values()) world.removeConstraint(joint);
+      for (const { joints } of links.values()) for (const joint of joints) world.removeConstraint(joint);
       links.clear();
     },
   };

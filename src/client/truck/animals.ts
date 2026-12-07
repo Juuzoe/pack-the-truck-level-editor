@@ -207,7 +207,7 @@ export function updateCargoBrains(
     const scare = Math.max(near, falling ? 1 : 0);
     brain.fear = lerp(brain.fear ?? 0, scare, scare > (brain.fear ?? 0) ? 0.3 : 0.04);
     if (REACTIVE_ANIMALS.has(k)) {
-      if (driving && updateAnimalReaction(b, brain, bodies, age)) woken.push(b);
+      if (driving && updateAnimalReaction(b, brain, bodies, age, pairs)) woken.push(b);
       continue;
     }
     // A mat settles an animal, but pressure from a close barricade still builds.
