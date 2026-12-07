@@ -22,7 +22,7 @@ type Tip = {
 const TIPS: Readonly<Record<string, Tip>> = {
   rabbit: { says: 'Rabbits hop about the bed, and a hard bump makes them leap.', props: [] },
   cat: { says: 'Cats prowl, and every third move they pounce, often onto the top of a stack.', props: ['box', 'box2'] },
-  sheep: { says: 'Drop something on a sheep and its wool squashes, then bounces it back up.', props: ['box'] },
+  sheep: { says: 'Drop something on a sheep and its wool bounces it straight back up.', props: ['box'] },
   tortoise: { says: 'Bump a tortoise on the head and it hides in its shell for a moment, which makes it smaller.', props: ['box'] },
   sloth: { says: 'Sloths sleep. Drop something on one and it wakes up grumpy and throws it towards the open back.', props: ['box', 'z'] },
   crocodile: { says: 'Put something on a crocodile’s mouth and it bites down and holds it there for the whole ride.', props: ['box'] },

@@ -37,11 +37,15 @@ for (const d of EXTRA_CARGO) {
   FOOTPRINT[d.id] = (Math.max(...points.map(p => p[0]))-Math.min(...points.map(p => p[0]))) *
     (Math.max(...points.map(p => p[1]))-Math.min(...points.map(p => p[1])));
 }
+/** A gentle bounce: a carton dropped on a sheep hops back up a little way. */
+export const WOOL_BOUNCE = 2;
 export type ItemSettings = {
   weight: number; score: number; size: number;
   /** Break speed: a piece that can break (fragile, or ice) breaks on its first hit faster than this. */
   safeImpact: number; friction: number; staticFriction: number;
   bounce: number; airDrag: number; moveStrength: number; pushStrength: number;
+  /** How hard a sheep's wool bounces a falling piece straight back up, in layout units a step. */
+  woolBounce: number;
   pullRadius: number; pullStrength: number;
   explosionRadius: number; explosionPush: number;
   anchored: boolean; shatterOnImpact: boolean;
@@ -64,7 +68,7 @@ export function originalItemSettings(id: string): ItemSettings {
     staticFriction: d.shape === 'ice' ? 0 : animal ? 0.45 : material.frictionStatic,
     bounce: d.shape === 'ice' || d.shape === 'glass' ? 0 : animal ? 0.06 : material.restitution,
     // Low air drag lets passengers slide and bounce instead of stopping in midair.
-    airDrag: ANIMALS.has(d.shape) ? 0.008 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1,
+    airDrag: ANIMALS.has(d.shape) ? 0.008 : d.shape === 'ice' ? 0.0002 : 0.002, moveStrength: 1.25, pushStrength: 1, woolBounce: WOOL_BOUNCE,
     pullRadius: 145, pullStrength: 0.00003,
     explosionRadius: 130, explosionPush: 0.006,
     anchored: false, shatterOnImpact: false,

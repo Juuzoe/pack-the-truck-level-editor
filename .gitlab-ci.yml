@@ -60,6 +60,7 @@ animal-posters:
 cargo-physics:
   stage: check
   rules:
+    - if: '$CI_COMMIT_BRANCH == "claude/sheep-instant-bounce"'
     - if: '$CI_COMMIT_BRANCH == "claude/crocodile-bite"'
     - if: '$CI_COMMIT_BRANCH == "claude/fragile-first-hit"'
     - if: '$CI_COMMIT_BRANCH == "codex/fragile-cargo-tag"'

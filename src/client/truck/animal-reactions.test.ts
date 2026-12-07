@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { bindMatter, M, meta, type Body, type Brain, type Pair, type Vec } from './core.ts';
 import { createJawLinks, reactionPoint, recordAnimalImpact, updateAnimalReaction } from './animal-reactions.ts';
+import { WOOL_BOUNCE, originalItemSettings } from '../../shared/items.ts';
 
 const require = createRequire(import.meta.url);
 // Resolve the installed package first: Phaser restricts public package subpaths.
@@ -114,23 +115,41 @@ await test('departed sloth culprit is never replaced with an innocent parcel', (
   assert.equal(innocent.velocity.y, 0);
 });
 
-await test('sheep cushions, physically compresses, rebounds once, then restores its footprint and mass', () => {
+await test('sheep bounces a falling piece back up at once, squashes briefly, then restores its footprint and mass', () => {
   const b = passenger('sheep');
   const c = cargo();
   const height = b.bounds.max.y - b.bounds.min.y;
   const foot = b.bounds.max.y;
   impact(b, c, { x: 0, y: -35 });
   tick(b, [b, c], 71);
-  tick(b, [b, c], 88);
+  assert.equal(c.velocity.y, -WOOL_BOUNCE, 'the bounce comes on the same step as the landing');
+  tick(b, [b, c], 74);
   assert.ok(b.bounds.max.y - b.bounds.min.y < height);
   assert.ok(Math.abs(b.bounds.max.y - foot) < 0.001);
   assert.equal(b.mass, 2);
-  tick(b, [b, c], 89);
-  assert.ok(c.velocity.y < 0);
-  tick(b, [b, c], 113);
+  tick(b, [b, c], 77);
+  tick(b, [b, c], 95);
   assert.ok(Math.abs(b.bounds.max.y - b.bounds.min.y - height) < 0.001);
   assert.equal(b.inertia, Infinity);
   assert.equal(meta(b).brain?.state, 'look');
+});
+
+await test('wool bounce strength is adjustable, zero turns it off, and a second landing bounces again', () => {
+  const b = passenger('sheep');
+  const c = cargo();
+  meta(b).tuning = { ...originalItemSettings('sheep'), woolBounce: 5 };
+  impact(b, c, { x: 0, y: -35 });
+  tick(b, [b, c], 71);
+  assert.equal(c.velocity.y, -5);
+  impact(b, c, { x: 0, y: -35 }, 3, 80);
+  tick(b, [b, c], 80);
+  assert.equal(c.velocity.y, -5, 'it lands again and is bounced again');
+  const still = passenger('sheep');
+  const d = cargo();
+  meta(still).tuning = { ...originalItemSettings('sheep'), woolBounce: 0 };
+  impact(still, d, { x: 0, y: -35 });
+  tick(still, [still, d], 71);
+  assert.equal(d.velocity.y, 3, 'zero leaves the piece to land');
 });
 
 await test('tortoise reacts to its head, lowers its shell, and slowly emerges', () => {

@@ -1,5 +1,6 @@
 import { CROCODILE_JAW_LENGTH, CROCODILE_MOUTH, ELEPHANT_NOSTRIL, SHEEP_WOOL_ZONE, TORTOISE_HEAD_ZONE, TORTOISE_SHELL_PIECES } from './animal-art.ts';
 import { M, clamp, meta, type Body, type Brain, type Pair, type Vec } from './core.ts';
+import { WOOL_BOUNCE } from '../../shared/items.ts';
 
 export const REACTIVE_ANIMALS = new Set(['sheep', 'tortoise', 'sloth', 'crocodile', 'elephant']);
 
@@ -97,6 +98,20 @@ function onMouth(owner: Body, bodies: Body[], pairs: readonly Pair[]): { body: B
 }
 
 /**
+ * The sheep's trick: a piece that lands on its back is bounced straight back up at once, as
+ * hard as its Wool bounce strength (Item settings), less for a piece much heavier than it.
+ */
+function bounceOffWool(sheep: Body, piece: Body): void {
+  const m = meta(sheep);
+  const f = m.packScale ?? 1;
+  if (piece.isStatic || meta(piece).animal || piece.position.y >= sheep.position.y ||
+      Math.abs(piece.position.x - sheep.position.x) >= 85 * (m.visualScale ?? f)) return;
+  const strength = Math.min(1, Math.sqrt(sheep.mass / piece.mass)) * (m.tuning?.woolBounce ?? WOOL_BOUNCE);
+  if (strength <= 0) return;
+  M.Body.setVelocity(piece, { x: piece.velocity.x, y: Math.min(piece.velocity.y, -strength * f) });
+}
+
+/**
  * These passengers never wander, push for room, or react to road jolts.
  * Returns true only when the sloth wakes, for its existing trip review.
  */
@@ -116,7 +131,8 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
   const hit = r.hit && age - r.hit.age <= 3 && bodies.includes(r.hit.body) &&
     !meta(r.hit.body).dead && !meta(r.hit.body).lost ? r.hit : undefined;
   delete r.hit;
-  if (hit && age >= r.readyAt && (q.state === 'sleep' || q.state === 'look')) {
+  // The sheep's wool answers every landing at once, even while it is still bouncing the last one.
+  if (hit && age >= r.readyAt && (q.state === 'sleep' || q.state === 'look' || k === 'sheep')) {
     q.victim = hit.body;
     q.target = hit.point;
     q.look = clamp((hit.body.position.x - b.position.x) / (60 * f), -1, 1);
@@ -124,11 +140,13 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
       enter(q, 'grumpy', age, 65);
       woke = true;
     } else if (k === 'sheep') {
-      enter(q, 'compress', age, 18);
+      // A quick squash and spring back for the look; the push itself comes straight away.
+      enter(q, 'compress', age, 6);
+      bounceOffWool(b, hit.body);
     } else if (k === 'tortoise') {
       enter(q, 'hide', age, 150);
     }
-    r.readyAt = age + 210;
+    r.readyAt = age + (k === 'sheep' ? 8 : 210);
   }
   const victim = q.victim && bodies.includes(q.victim) && !meta(q.victim).dead &&
     !meta(q.victim).lost && !q.victim.isStatic ? q.victim : null;
@@ -151,18 +169,11 @@ export function updateAnimalReaction(b: Body, q: Brain, bodies: Body[], age: num
     q.label = q.state === 'sleep' ? 'asleep' : q.state === 'grumpy' ? 'rubbing the bump and glaring' : 'throwing the culprit away';
     q.fear = 0;
   } else if (k === 'sheep') {
-    if (q.state === 'compress' && age >= q.until) enter(q, 'rebound', age, 24);
+    if (q.state === 'compress' && age >= q.until) enter(q, 'rebound', age, 12);
     const p = clamp((age - q.started) / Math.max(1, q.until - q.started), 0, 1);
     const amount = q.state === 'compress' ? 1 - 0.18 * Math.sin(p * Math.PI / 2) :
       q.state === 'rebound' ? 0.82 + 0.18 * Math.sin(p * Math.PI / 2) : 1;
     compress(b, amount);
-    if (q.state === 'rebound' && !r.fired) {
-      r.fired = true;
-      if (victim && victim.position.y < b.position.y && Math.abs(victim.position.x - b.position.x) < 85 * (m.visualScale ?? f)) {
-        const strength = Math.min(1, Math.sqrt(b.mass / victim.mass)) * (m.tuning?.moveStrength ?? 1);
-        M.Body.setVelocity(victim, { x: victim.velocity.x, y: Math.min(victim.velocity.y, -3.0 * f * strength) });
-      }
-    }
     if (q.state === 'rebound' && age >= q.until) {
       enter(q, 'look', age, Infinity);
       q.victim = null;

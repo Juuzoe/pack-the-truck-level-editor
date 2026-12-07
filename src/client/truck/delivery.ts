@@ -262,7 +262,7 @@ const NOTES: Record<string, string> = {
   gravityorb: 'Gently pulls nearby cargo',
   bomb: 'Explodes when it breaks',
   sloth: 'Protect its sleep. It throws away cargo that lands on it.',
-  sheep: 'Secure cargo above its wool. Falling pieces squash it, then bounce back.',
+  sheep: 'Secure cargo above its wool. Falling pieces bounce straight back off it.',
   tortoise: 'Protect its head. A bump makes it retract and lower its shell.',
   crocodile: 'Bites whatever lands on its mouth and holds it down. A heavy piece can still pull it along.',
   elephant: 'Keep its nostril clear. A tickle makes it inhale, then sneeze.',
