@@ -571,7 +571,8 @@ export function drawAnimal(P: Painter, b: Body): void {
     !dancing &&
     !running &&
     !flying &&
-    (state === 'sleep' || state === 'clamp' || state === undefined);
+    // A crocodile wakes to bite: eyes open while it holds on.
+    (state === 'sleep' || state === undefined);
   const sulking = running || (k === 'sloth' && (state === 'grumpy' || state === 'throw') && !dancing);
   // Small animals breathe quickly, big ones slowly.
   const breath = Math.sin(t * lerp(3.8, 1.6, heft)) * 1.35;
@@ -794,7 +795,8 @@ export function drawAnimal(P: Painter, b: Body): void {
       }
     if (tops.length) bite = { top: Math.min(...tops), bottom: Math.max(...tops) };
   }
-  if (!drawApprovedAnimal(P, { kind: k ?? '', activity, t, progress, gait, hidden, asleep, still, eyesOpen, fear, squash: m.reactionScaleY ?? 1, bite, eye })) {
+  const bitten = k === 'crocodile' && activity === 'clamp' && brain ? Math.max(0, (m.animalTime ?? 0) - brain.started) / 60 : undefined;
+  if (!drawApprovedAnimal(P, { kind: k ?? '', activity, t, progress, gait, hidden, asleep, still, eyesOpen, fear, squash: m.reactionScaleY ?? 1, bite, bitten, eye })) {
     if (k === 'rabbit') {
       cut(
         [
