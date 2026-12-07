@@ -259,6 +259,7 @@ approved-logo-import:
       import {tmpdir} from 'node:os';
       import {join} from 'node:path';
       import {spawnSync} from 'node:child_process';
+      import {createRequire} from 'node:module';
       const url = process.env.APPROVED_LOGO_URL;
       if(!url) { console.log('No artwork transfer requested.'); process.exit(0); }
       const parsed = new URL(url);
@@ -269,7 +270,7 @@ approved-logo-import:
       const work = mkdtempSync(join(tmpdir(), 'approved-logo-'));
       const npm = spawnSync('npm',['install','--prefix',work,'--no-save','--no-audit','--no-fund','sharp'],{encoding:'utf8'});
       if(npm.status !== 0) { console.error('Artwork optimization setup failed.'); process.exit(1); }
-      const {default:sharp} = await import(join(work,'node_modules/sharp/lib/index.js'));
+      const sharp = createRequire(join(work,'package.json'))('sharp');
       const meta = await sharp(original).metadata();
       const image = await sharp(original).trim().webp({quality:95,alphaQuality:100,effort:6}).toBuffer();
       const result = await sharp(image).metadata();
