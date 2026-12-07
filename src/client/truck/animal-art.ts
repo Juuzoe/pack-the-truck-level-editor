@@ -37,6 +37,10 @@ export const ELEPHANT_NOSTRIL = point('elephant', 'nostril');
 /** How far the crocodile's jaws stand open while it sleeps in the truck, in radians. */
 const GAPE = { head: (CUTOUTS.crocodile?.pose.head ?? -30) * DEG, jaw: (CUTOUTS.crocodile?.pose.jaw ?? 8) * DEG };
 
+/** How long the crocodile's jaws take to slam shut on a bite, then to spring back onto what they hold, in seconds. */
+const BITE_SNAP = 0.1;
+const BITE_SETTLE = 0.25;
+
 /** How long the crocodile's upper jaw is, from its hinge to the snout, in drawing units. */
 export const CROCODILE_JAW_LENGTH = Math.hypot(point('crocodile', 'snout').x - point('crocodile', 'hinge').x, point('crocodile', 'snout').y - point('crocodile', 'hinge').y);
 
@@ -181,6 +185,8 @@ export type CutoutPose = {
   squash: number;
   /** For a crocodile with something in its jaws: that thing's top and bottom at the mouth. */
   bite?: { top: number; bottom: number } | undefined;
+  /** For a crocodile holding something: seconds since its jaws snapped shut on it. */
+  bitten?: number | undefined;
   /** Draws what the game puts on an eye at (0, 0): a lid, a brow, a hat. */
   eye: (x: number, y: number) => void;
 };
@@ -282,10 +288,28 @@ function crocodile(pose: CutoutPose, pivot: (name: string) => readonly [number, 
   let head = 0;
   let jaw = 0;
   if (activity === 'clamp') {
-    // Shut on what it holds, as far as that lets the jaws close.
+    // The bite: the jaws slam shut, spring back onto what it holds, and keep a firm grip on it,
+    // at least half shut however big the piece is, with a gnaw now and then.
     const reach = Math.abs(CROCODILE_MOUTH.x - hinge[0]) || 1;
-    head = bite ? clamp(Math.atan2(bite.top - hinge[1], reach), GAPE.head, -3 * DEG) : -7 * DEG;
-    jaw = bite ? clamp(Math.atan2(bite.bottom - hinge[1], reach), 0, GAPE.jaw) : 2 * DEG;
+    // Only a piece that reaches down between the jaws holds them apart; one lying on top of
+    // the snout is pinned under a shut mouth.
+    const between = bite && bite.bottom > hinge[1];
+    const holdHead = between ? clamp(Math.atan2(bite.top - hinge[1], reach), GAPE.head * 0.5, -3 * DEG) : -3 * DEG;
+    const holdJaw = between ? clamp(Math.atan2(bite.bottom - hinge[1], reach), 0, GAPE.jaw * 0.5) : 2 * DEG;
+    const since = pose.bitten ?? Infinity;
+    if (since < BITE_SNAP) {
+      const k = ease(since / BITE_SNAP);
+      head = lerp(GAPE.head, 0, k);
+      jaw = lerp(GAPE.jaw, 0, k);
+    } else if (since < BITE_SNAP + BITE_SETTLE) {
+      const k = ease((since - BITE_SNAP) / BITE_SETTLE);
+      head = lerp(0, holdHead, k);
+      jaw = lerp(0, holdJaw, k);
+    } else {
+      const gnaw = now_and_then(t, 1.8, 0.25) * 5 * DEG;
+      head = Math.min(0, holdHead + gnaw);
+      jaw = Math.max(0, holdJaw - gnaw * 0.4);
+    }
   } else if (pose.asleep) {
     // Asleep with its mouth wide open, breathing.
     head = GAPE.head + 1.5 * DEG * Math.sin(t * 0.8);

@@ -52,6 +52,27 @@ try {
   await page.screenshot({ path: 'test-artifacts/crocodile-placed.png' });
   await page.getByRole('button', { name: 'Drive', exact: true }).evaluate(button => button.click());
   await page.waitForFunction(() => window.__scene.state.phase === 'run');
+  // Pictures of the bite itself, for a person to look at: as it bites, mid-snap, shut, and holding.
+  const crop = async (name) => {
+    const box = await page.evaluate(() => {
+      const scene = window.__scene;
+      const croc = scene.matter.world.engine.world.bodies.find(b => b.plugin.shape === 'crocodile');
+      const cam = scene.cameras.main, rect = scene.game.canvas.getBoundingClientRect();
+      const k = rect.width / scene.game.canvas.width * cam.zoom;
+      const x = (croc.bounds.min.x - cam.worldView.x) * k + rect.left, y = (croc.bounds.min.y - cam.worldView.y) * k + rect.top;
+      return { x: Math.max(0, x - 70), y: Math.max(0, y - 90), width: (croc.bounds.max.x - croc.bounds.min.x) * k + 140, height: (croc.bounds.max.y - croc.bounds.min.y) * k + 140 };
+    });
+    const shot = await page.screenshot({ clip: box, type: 'jpeg', quality: 55 });
+    await writeFile('test-artifacts/' + name + '.jpg', shot);
+    console.log('SHOT', name, shot.toString('base64'));
+  };
+  // In real time, as a player sees it.
+  await page.waitForFunction(() => window.__scene.matter.world.engine.world.bodies.find(b => b.plugin.shape === 'crocodile')?.plugin.brain?.state === 'clamp', null, { timeout: 15000, polling: 'raf' });
+  await crop('bite-1-snapping');
+  await page.waitForTimeout(120);
+  await crop('bite-2-shut');
+  await page.waitForTimeout(1200);
+  await crop('bite-3-holding');
   const log = await page.evaluate(({ mouth }) => {
     const scene = window.__scene;
     const out = [];
@@ -80,6 +101,7 @@ try {
   console.log('reach', Math.round(CROCODILE_JAW_LENGTH), 'phase', log.phase, 'failed', log.failed);
   for (const e of log.out) console.log(JSON.stringify(e));
   await page.screenshot({ path: 'test-artifacts/crocodile-drive.png' });
+
   await writeFile('test-artifacts/crocodile-bite.json', JSON.stringify(log, null, 2));
   console.log('errors', JSON.stringify(errors));
   assert.deepEqual(errors, []);
