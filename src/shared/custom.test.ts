@@ -354,6 +354,7 @@ void test('PUBLISH_WITHOUT_PROOF off: publishing needs a run with two stars and 
   assert.equal(draftPublishable(SPEC, true, false), true);
 });
 
-void test('the temporary switch is on for now', () => {
-  assert.equal(PUBLISH_WITHOUT_PROOF, true);
+void test('players publish only a level a test drive proved: the team switch that skips the proof is off', () => {
+  // On, it is on for every player, so anyone could publish a level that cannot be finished.
+  assert.equal(PUBLISH_WITHOUT_PROOF, false);
 });

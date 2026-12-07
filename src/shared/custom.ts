@@ -572,12 +572,13 @@ export const isWreck = (run: CustomRun): boolean => run.broken + run.lost + run.
 export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[1] * customRequired(job);
 
 /**
- * TEMPORARY, for internal use only, and to be scrapped after the hackathon: every draft that is a
- * whole level gets Publish in its row at once, with no test drive, and the server takes a level
- * without its author's run. Set it to false to bring back the rule that publishing needs a run of
- * the level with two stars and its mission complete, exactly as before.
+ * A switch for the team while levels are being made, to be scrapped after the hackathon. On, every
+ * draft that is a whole level gets Publish in its row at once, with no test drive, and the server
+ * takes a level without its author's run. Off for release: it is on for every player, not only
+ * the team, so anyone could publish a level that cannot be finished. Off, publishing needs a run
+ * of the level with two stars and its mission complete.
  */
-export const PUBLISH_WITHOUT_PROOF = true;
+export const PUBLISH_WITHOUT_PROOF = false;
 
 const UNPROVEN = 'Finish your level with its mission complete and two stars before you publish it.';
 
