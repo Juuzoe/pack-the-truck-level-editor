@@ -19,5 +19,5 @@ const world = document.getElementById('home-world');
 const logo = document.querySelector<HTMLElement>('.logo');
 if (world && logo) {
   const stop = startHomeWorld(world, logo);
-  if (import.meta.hot) import.meta.hot.dispose(stop);
+  window.addEventListener('pagehide', (event) => { if (!event.persisted) stop(); });
 }

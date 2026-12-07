@@ -61,7 +61,7 @@ export function startHomeWorld(parent: HTMLElement, logo: HTMLElement): () => vo
       P.end();
     }
 
-    update(_time: number, delta: number): void {
+    override update(_time: number, delta: number): void {
       if (document.hidden) return;
       const dt = reduced.matches ? 0 : Math.min(delta, 80);
       this.clock += dt;
