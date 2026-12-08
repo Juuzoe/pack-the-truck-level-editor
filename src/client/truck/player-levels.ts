@@ -1,10 +1,10 @@
 import { handleOf, type CustomSummary } from '../../shared/api';
-import { LEVEL_NAME_MAX, MAX_DRAFTS, cleanLevelName, customPieces, customTitle, draftPublishable, parseCustomSpec, unnamed, type CustomDraft } from '../../shared/custom';
+import { LEVEL_NAME_MAX, cleanLevelName, customPieces, customTitle, draftPublishable, parseCustomSpec, unnamed, type CustomDraft } from '../../shared/custom';
 import { CUSTOM_LEVEL } from '../../shared/levels';
 import { askAgain, deleteCustomLevel, fetchCustom, fetchCustomList, fetchMyLevels, notPublished, publishCustom, renameCustomLevel } from './api';
 import { openCustomEditor } from './custom-editor';
 import { playDraft, playPublished } from './custom-play';
-import { canStartDraft, deleteDraft, draftOf, findDraft, listDrafts, proofOf, saveDraft, startDraft, syncDrafts } from './drafts';
+import { deleteDraft, draftOf, findDraft, listDrafts, proofOf, saveDraft, startDraft, syncDrafts } from './drafts';
 import { madeUpName, setWebPlayerName } from './storage';
 import { putTeamLevel, teamLevelsOn } from './team-levels';
 
@@ -126,22 +126,9 @@ export function showPlayerLevels(tab: PlayerTab): void {
     openCustomEditor(go, { draft, back: tab.reopen });
   };
 
-  const full = `You have ${MAX_DRAFTS} drafts, which is the most. Delete one to start another.`;
-
-  const build = () => {
-    const draft = startDraft();
-    if (!draft) {
-      say(full);
-      return;
-    }
-    edit(draft.id);
-  };
+  const build = () => edit(startDraft().id);
 
   const copy = (level: CustomSummary, from: HTMLButtonElement) => {
-    if (!canStartDraft()) {
-      say(full);
-      return;
-    }
     from.disabled = true;
     void fetchCustom(level.id).then((got) => {
       if (!tab.stillHere()) return;
@@ -151,9 +138,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
         return;
       }
       // A copy is the player's own level, so it does not keep the other player's name.
-      const draft = startDraft(unnamed(got.value.spec));
-      if (!draft) say(full);
-      else edit(draft.id);
+      edit(startDraft(unnamed(got.value.spec)).id);
     });
   };
 
@@ -164,10 +149,6 @@ export function showPlayerLevels(tab: PlayerTab): void {
       edit(started.id);
       return;
     }
-    if (!canStartDraft()) {
-      say(full);
-      return;
-    }
     from.disabled = true;
     void fetchCustom(level.id).then((got) => {
       if (!tab.stillHere()) return;
@@ -176,9 +157,7 @@ export function showPlayerLevels(tab: PlayerTab): void {
         say(got.message);
         return;
       }
-      const draft = startDraft(got.value.spec, level.id);
-      if (!draft) say(full);
-      else edit(draft.id);
+      edit(startDraft(got.value.spec, level.id).id);
     });
   };
 
@@ -535,15 +514,11 @@ export function showPlayerLevels(tab: PlayerTab): void {
     const rows: HTMLLIElement[] = [];
     if (tab.part === 'drafts') {
       const drafts = listDrafts();
-      if (drafts.length < MAX_DRAFTS) {
-        const start = button('build', 'Build a level', build, 'levels-build');
-        start.textContent = 'Build a level';
-        const item = make('li');
-        item.append(start);
-        rows.push(item);
-      } else {
-        rows.push(status(full));
-      }
+      const start = button('build', 'Build a level', build, 'levels-build');
+      start.textContent = 'Build a level';
+      const item = make('li');
+      item.append(start);
+      rows.push(item);
       rows.push(...drafts.map(draftRow));
       if (!drafts.length) rows.push(status('You have no drafts. Build a level to start one.'));
       if (syncNote) rows.push(status(syncNote));

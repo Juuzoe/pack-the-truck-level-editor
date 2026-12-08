@@ -328,14 +328,6 @@ export type CustomDraft = {
 /** The id of a published level. */
 export const isCustomId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{6,16}$/.test(v);
 
-/** A player can start a new draft while they have fewer than this many. */
-export const MAX_DRAFTS = 5;
-/**
- * The most drafts kept for one player. It is above `MAX_DRAFTS` so the drafts of players who
- * made more before the limit came down are kept until they delete them.
- */
-export const DRAFTS_KEPT = 12;
-
 /**
  * A tool for the team while levels are being made, not a feature for players: each draft that
  * is a whole level gets a button that puts it in the New tab of the levels, in this browser
@@ -360,7 +352,7 @@ export const parseCustomDrafts = (input: unknown): CustomDraft[] =>
 
 /**
  * Puts sets of drafts together: each draft once in its newest version, none that was deleted,
- * newest first, and no more than `DRAFTS_KEPT`.
+ * newest first. A player can have as many as they like.
  */
 export function mergeDrafts(a: readonly CustomDraft[], b: readonly CustomDraft[], gone: ReadonlySet<string> = new Set()): CustomDraft[] {
   const byId = new Map<string, CustomDraft>();
@@ -369,7 +361,7 @@ export function mergeDrafts(a: readonly CustomDraft[], b: readonly CustomDraft[]
     const had = byId.get(draft.id);
     if (!had || draft.updated > had.updated) byId.set(draft.id, draft);
   }
-  return [...byId.values()].sort((x, y) => y.updated - x.updated).slice(0, DRAFTS_KEPT);
+  return [...byId.values()].sort((x, y) => y.updated - x.updated);
 }
 
 /**

@@ -18,7 +18,7 @@ import {
   type ReplayResponse,
   type ScoreResponse,
 } from '../../shared/api.ts';
-import { DRAFTS_KEPT, cleanLevelName, customLevel, customTitle, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, publishProof } from '../../shared/custom.ts';
+import { cleanLevelName, customLevel, customTitle, isDraftId, parseCustomDrafts, parseCustomRun, parseCustomSpec, publishProof } from '../../shared/custom.ts';
 import { dayOf, runDay } from '../../shared/daily.ts';
 import { JOBS } from '../../shared/levels.ts';
 import { isRunId } from '../../shared/player.ts';
@@ -180,11 +180,13 @@ export function gameApi(platform: Platform): Hono {
    * Drafts: the browser sends every draft it has and the ids of the ones it deleted, and gets
    * the player's whole list back.
    */
-  api.post('/custom/drafts', bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json(fail('Your drafts are too large to save.'), 413) }), async (c) => {
+  // A player can have as many drafts as they like; the size cap only keeps one request sane,
+  // at well over a thousand drafts.
+  api.post('/custom/drafts', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json(fail('Your drafts are too large to save.'), 413) }), async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
     const fields: Record<string, unknown> = typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
     const { drafts, deleted = [] } = fields;
-    if (!Array.isArray(drafts) || drafts.length > DRAFTS_KEPT * 2) return c.json(fail('Your drafts could not be read.'), 400);
+    if (!Array.isArray(drafts)) return c.json(fail('Your drafts could not be read.'), 400);
     const sent = parseCustomDrafts(drafts);
     if (sent.length !== drafts.length) return c.json(fail('One of your drafts could not be read.'), 400);
     if (!Array.isArray(deleted) || deleted.length > MAX_GONE_SENT || !deleted.every(isDraftId)) return c.json(fail('Your deleted drafts could not be read.'), 400);

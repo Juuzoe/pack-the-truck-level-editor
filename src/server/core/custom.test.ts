@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { customLevel, customMaximum, type CustomDraft, type CustomSpec } from '../../shared/custom.ts';
 import { memoryStore } from '../web/memory.ts';
-import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, renameCustom, syncDrafts, updateCustom } from './custom.ts';
+import { deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, renameCustom, syncDrafts, updateCustom } from './custom.ts';
 
 const SPEC: CustomSpec = {
   v: 1,
@@ -77,11 +77,11 @@ void test('every run by another player counts, not every player, and so does eve
   assert.equal((await readCustom(store, made.id))?.level.threes, 0);
 });
 
-void test('one player can publish only so many levels', async () => {
+void test('one player can publish as many levels as they like, and sees them all', async () => {
   const store = memoryStore();
-  for (let i = 0; i < MAX_PER_AUTHOR; i++) assert.equal((await publishCustom(store, 'ann', SPEC, 1_000_000 + i * 1000, () => i / 100)).ok, true);
-  const over = await publishCustom(store, 'ann', SPEC, 9_000_000);
-  assert.equal(over.ok, false);
+  const many = 130;
+  for (let i = 0; i < many; i++) assert.equal((await publishCustom(store, 'ann', SPEC, 1_000_000 + i * 1000, () => i / 1000)).ok, true);
+  assert.equal((await listMine(store, 'ann')).length, many);
   assert.equal((await publishCustom(store, 'bob', SPEC, 9_000_000)).ok, true);
 });
 
@@ -116,21 +116,21 @@ void test('a player sees the levels they published, newest first, even ones from
   assert.deepEqual(await listMine(store, 'cat'), []);
 });
 
-void test('only the author can delete a level, and deleting one frees a place to publish', async () => {
+void test('only the author can delete a level, with its board and its counts', async () => {
   const store = memoryStore();
   const made: string[] = [];
-  for (let i = 0; i < MAX_PER_AUTHOR; i++) {
+  const kept = 3;
+  for (let i = 0; i < kept; i++) {
     const published = await publishCustom(store, 'ann', SPEC, 1_000_000 + i * 1000, () => i / 100);
     assert.ok(published.ok);
     made.push(published.id);
   }
   const first = made[0] ?? '';
-  assert.equal((await publishCustom(store, 'ann', SPEC, 9_000_000)).ok, false);
   assert.deepEqual(await deleteCustom(store, 'bob', first), { ok: false, status: 403, error: 'Only the player who built a level can delete it.' });
   assert.deepEqual(await deleteCustom(store, 'ann', first), { ok: true });
   assert.equal(await readCustom(store, first), null);
   assert.equal((await listCustom(store)).some((l) => l.id === first), false);
-  assert.equal((await listMine(store, 'ann')).length, MAX_PER_AUTHOR - 1);
+  assert.equal((await listMine(store, 'ann')).length, kept - 1);
   assert.equal(await recordCustomRun(store, first, 'bob', clean, 9_500_000), null, 'a run of a deleted level is not saved');
   assert.deepEqual(await deleteCustom(store, 'ann', first), { ok: false, status: 404, error: 'That player level is gone.' });
   assert.equal((await publishCustom(store, 'ann', SPEC, 9_900_000)).ok, true);

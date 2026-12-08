@@ -30,12 +30,8 @@ const goneDraftsOf = (player: string) => `custom:drafts-gone:${player}`;
 /** Deleted drafts remembered per player. Ids are never reused, so the oldest can be forgotten. */
 const GONE_KEPT = 200;
 
-/** A player can keep this many levels published. */
-export const MAX_PER_AUTHOR = 20;
-/** The list shows this many, newest first. */
+/** The list shows this many, newest first. A player can publish as many levels as they like. */
 const LISTED = 30;
-/** An author's own list is read this far; they can only keep `MAX_PER_AUTHOR`. */
-const LISTED_MINE = 100;
 /** Levels read and rewritten at a time when every level has to be looked at. */
 const MOVE_BATCH = 50;
 
@@ -87,8 +83,6 @@ export type Published = { ok: true; id: string } | { ok: false; error: string };
 
 /** Stores a new level under a fresh id. `now` is in milliseconds. */
 export async function publishCustom(store: Store, author: string, spec: CustomSpec, now: number, random: () => number = Math.random): Promise<Published> {
-  const made = count(await store.hGet(PUBLISHED, author));
-  if (made >= MAX_PER_AUTHOR) return { ok: false, error: `You have published ${MAX_PER_AUTHOR} levels, which is the most one player can. Delete one to publish another.` };
   const id = `${Math.floor(now / 1000).toString(36)}${Math.floor(random() * 36 ** 4).toString(36).padStart(4, '0')}`;
   await Promise.all([
     store.hSet(SPECS, { [id]: JSON.stringify({ author, spec }) }),
@@ -137,11 +131,14 @@ export async function renameCustom(store: Store, author: string, id: string, nam
   return { ok: true };
 }
 
-/** Every published level, newest first, with when it was published. */
-async function allLevels(store: Store): Promise<Ranked[]> {
-  const total = await store.zCard(RECENT);
-  return total ? store.zTop(RECENT, total) : [];
+/** Everything in a sorted set, highest score first. */
+async function allOf(store: Store, key: string): Promise<Ranked[]> {
+  const total = await store.zCard(key);
+  return total ? store.zTop(key, total) : [];
 }
+
+/** Every published level, newest first, with when it was published. */
+const allLevels = (store: Store): Promise<Ranked[]> => allOf(store, RECENT);
 
 /**
  * Builds an author's list of levels from the levels themselves, and puts their count right.
@@ -158,7 +155,7 @@ async function rebuildMine(store: Store, author: string): Promise<Ranked[]> {
     });
   }
   const mine = mineOf(author);
-  const listed = await store.zTop(mine, LISTED_MINE);
+  const listed = await allOf(store, mine);
   const stale = listed.filter((r) => !found.some((f) => f.member === r.member));
   await Promise.all([
     ...found.map((r) => store.zAdd(mine, r.member, r.score)),
@@ -170,7 +167,7 @@ async function rebuildMine(store: Store, author: string): Promise<Ranked[]> {
 
 /** The levels a player has published, newest first, with how other trucks fared on each. */
 export async function listMine(store: Store, author: string): Promise<CustomSummary[]> {
-  const [listed, made] = await Promise.all([store.zTop(mineOf(author), LISTED_MINE), store.hGet(PUBLISHED, author)]);
+  const [listed, made] = await Promise.all([allOf(store, mineOf(author)), store.hGet(PUBLISHED, author)]);
   const ranked = listed.length === count(made) ? listed : await rebuildMine(store, author);
   const ids = ranked.map((r) => r.member);
   if (!ids.length) return [];

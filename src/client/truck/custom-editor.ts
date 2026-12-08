@@ -90,10 +90,6 @@ const oneOfKind = (id: string): string => ITEM_CATALOG.get(id)?.single ?? nameOf
  */
 export function openCustomEditor(go: (level: number) => void, options: { draft?: string | null; back?: () => void } = {}): void {
   const opened = (options.draft ? findDraft(options.draft) : null) ?? listDrafts()[0] ?? startDraft();
-  if (!opened) {
-    options.back?.();
-    return;
-  }
   document.getElementById('custom-editor')?.remove();
   const opener = document.activeElement;
   const id = opened.id;

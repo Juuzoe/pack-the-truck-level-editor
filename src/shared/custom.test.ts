@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, PUBLISH_WITHOUT_PROOF, TEAM_LEVELS_IN_NEW, draftPublishable, publishProof, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
+import { CUSTOM_LIMITS, LEVEL_NAME_MAX, PUBLISH_WITHOUT_PROOF, TEAM_LEVELS_IN_NEW, draftPublishable, publishProof, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -234,15 +234,15 @@ void test('a draft is read with its id and time, and an unreadable one is left o
   assert.deepEqual(parseCustomDrafts('not a list'), []);
 });
 
-void test('drafts merge to their newest copies, without deleted ones, newest first and no more than the cap', () => {
+void test('drafts merge to their newest copies, without deleted ones, newest first and as many as there are', () => {
   const road: CustomSpec = { ...DRAFT_SPEC, road: ['mountain', 'valley'] };
   const merged = mergeDrafts([draft('aaaa1111', 10), draft('bbbb2222', 30)], [draft('aaaa1111', 20, road), draft('cccc3333', 5)], new Set(['cccc3333']));
   assert.deepEqual(merged.map((d) => [d.id, d.updated]), [['bbbb2222', 30], ['aaaa1111', 20]]);
   assert.deepEqual(merged[1]?.spec.road, ['mountain', 'valley']);
-  const many = Array.from({ length: DRAFTS_KEPT + 3 }, (_, i) => draft(`d${String(i).padStart(7, '0')}`, i));
+  const many = Array.from({ length: 60 }, (_, i) => draft(`d${String(i).padStart(7, '0')}`, i));
   const kept = mergeDrafts(many, []);
-  assert.equal(kept.length, DRAFTS_KEPT);
-  assert.equal(kept[0]?.updated, DRAFTS_KEPT + 2, 'the newest are kept');
+  assert.equal(kept.length, 60, 'a player can have as many drafts as they like');
+  assert.equal(kept[0]?.updated, 59, 'the newest first');
 });
 
 void test('after a sync the browser keeps what changed while the request was out, and drops what another device deleted', () => {

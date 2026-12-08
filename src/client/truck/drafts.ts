@@ -1,4 +1,4 @@
-import { MAX_DRAFTS, afterDraftSync, customLevel, isDraftId, mergeDrafts, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, proven, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom';
+import { afterDraftSync, customLevel, isDraftId, mergeDrafts, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, proven, type CustomDraft, type CustomRun, type CustomSpec } from '../../shared/custom';
 import { sendDrafts, type Failure } from './api';
 import { madeUpName, setWebPlayerName } from './storage';
 
@@ -84,19 +84,15 @@ export const listDrafts = (): CustomDraft[] => read().drafts;
 
 export const findDraft = (id: string): CustomDraft | null => read().drafts.find((d) => d.id === id) ?? null;
 
-/** Whether there is room for another draft. */
-export const canStartDraft = (): boolean => read().drafts.length < MAX_DRAFTS;
-
 /** The draft that changes a published level, if there is one. */
 export const draftOf = (level: string): CustomDraft | null => read().drafts.find((d) => d.of === level) ?? null;
 
 /**
  * Starts a new draft, from the starter or from a copy of a level. With `of`, the draft changes
- * that published level. Null when there is no room.
+ * that published level.
  */
-export function startDraft(spec: CustomSpec = STARTER, of?: string): CustomDraft | null {
+export function startDraft(spec: CustomSpec = STARTER, of?: string): CustomDraft {
   const now = read();
-  if (now.drafts.length >= MAX_DRAFTS) return null;
   const draft: CustomDraft = { id: newDraftId(), spec: structuredClone(spec), updated: Date.now(), ...(of ? { of } : {}) };
   write({ ...now, drafts: [draft, ...now.drafts] });
   return draft;
