@@ -2,6 +2,7 @@ import { CROCODILE_MOUTH, cutoutInk, drawApprovedAnimal } from './animal-art';
 import { REACTIVE_ANIMALS, updateAnimalReaction } from './animal-reactions';
 import { INK } from './ink-art';
 import { animalLook, drawOutfit, drawShades } from './garage';
+import { REST, flourish } from './animal-feedback';
 import {
   C,
   M,
@@ -126,8 +127,14 @@ export function animateCargoAnimal(b: Body, age: number, ride: Ride = { ax: 0, j
   b.frictionAir = m.tuning?.airDrag ?? 0.04;
 }
 
-/** What an animal is about to do, shown ahead in a bubble over it: a woken sloth about to throw. */
-type Intent = { kind: 'cross'; dir: number; strength: number };
+/**
+ * What an animal is about to do, shown ahead in a bubble over it: a woken sloth about to throw,
+ * or, while packing, a warning that the held piece is about to set its trick off.
+ */
+type Intent = { kind: 'cross' | 'warn'; dir: number; strength: number };
+
+/** Less motion asked for: no flourish after a trick, and no twitch while packing. */
+const calmMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
 /** The bubble's paper and its coral for a temper, from the game's palette. */
 const BUBBLE_PAPER = '#fff4df';
@@ -152,10 +159,29 @@ function drawIntent(P: Painter, b: Body, intent: Intent, f: number): void {
   P.circle(x - intent.dir * r * 0.55, y + r * 1.15, r * 0.22, BUBBLE_PAPER, INK, 1.6);
   P.circle(x, y, r, BUBBLE_PAPER, INK, 2);
   const u = r / 12;
-  // Cross: the little popping-vein mark of a cartoon temper, in coral.
-  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const)
-    P.polyline([{ x: x + sx * 1.5 * u, y: y + sy * 6 * u }, { x: x + sx * 1.5 * u, y: y + sy * 1.5 * u }, { x: x + sx * 6 * u, y: y + sy * 1.5 * u }], 2.4 * u, BUBBLE_CORAL);
+  if (intent.kind === 'warn') {
+    // An exclamation mark in coral: put it down here and the trick goes off.
+    P.polyline([{ x, y: y - 6.5 * u }, { x, y: y + 1.5 * u }], 3.2 * u, BUBBLE_CORAL);
+    P.circle(x, y + 5.5 * u, 1.9 * u, BUBBLE_CORAL);
+  } else {
+    // Cross: the little popping-vein mark of a cartoon temper, in coral.
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const)
+      P.polyline([{ x: x + sx * 1.5 * u, y: y + sy * 6 * u }, { x: x + sx * 1.5 * u, y: y + sy * 1.5 * u }, { x: x + sx * 6 * u, y: y + sy * 1.5 * u }], 2.4 * u, BUBBLE_CORAL);
+  }
   P.alpha = alpha;
+}
+
+/**
+ * The bubble over an animal: a warning while packing that the piece in hand will set its trick
+ * off, or a temper on the road. Drawn after the whole load, so no piece ever hides it.
+ */
+export function drawAnimalBubble(P: Painter, b: Body): void {
+  const m = meta(b);
+  if (m.dead || m.lost || (m.dancing !== undefined && performance.now() >= m.dancing)) return;
+  if (m.animalTime === undefined && !m.brain && m.mood === undefined) return;
+  const alert = m.planningFrozen ? (m.alert ?? 0) : 0;
+  const intent: Intent | null = alert > 0.45 ? { kind: 'warn', dir: 1, strength: alert } : intentOf(b);
+  if (intent) drawIntent(P, b, intent, m.packScale ?? 1);
 }
 
 /** Idle animation follows the same scale and centre of mass as the collision shape. */
@@ -190,15 +216,20 @@ export function drawAnimal(P: Painter, b: Body): void {
               : undefined);
   // A list's picture of an animal has never been on the bed: it is drawn as it was painted.
   const still = m.animalTime === undefined && !brain && m.mood === undefined;
+  // While packing, a piece held over the spot that sets off its trick: it watches, warily.
+  const alert = m.planningFrozen && !still ? (m.alert ?? 0) : 0;
+  const warned = alert > 0.5;
   const asleep =
     (k === 'sloth' || k === 'crocodile') &&
     !still &&
     !dancing &&
     !running &&
     !flying &&
+    // The sleepers open an eye when a piece hangs over them.
+    !warned &&
     // A crocodile wakes to bite: eyes open while it holds on.
     (state === 'sleep' || state === undefined);
-  const sulking = running || (k === 'sloth' && (state === 'grumpy' || state === 'throw') && !dancing);
+  const sulking = running || (k === 'sloth' && (state === 'grumpy' || state === 'throw' || warned) && !dancing);
   // Small animals breathe quickly, big ones slowly.
   const breath = Math.sin(t * lerp(3.8, 1.6, heft)) * 1.35;
   const step = dancing
@@ -230,7 +261,7 @@ export function drawAnimal(P: Painter, b: Body): void {
   // an eye is not simply open.
   const traced = cutoutInk(k ?? '');
   const pen = traced ?? '#182b2b';
-  const wide = fear > 0.3 || activity === 'compress';
+  const wide = fear > 0.3 || activity === 'compress' || (k === 'tortoise' && warned);
   const blinking = !still && t % 4.6 > 4.35;
   const eyesOpen = cover <= 0 && !asleep && !wide && !dancing && !blinking;
   /** A paw over the eye at (x, y), sliding up from below as `cover` grows. */
@@ -315,8 +346,21 @@ export function drawAnimal(P: Painter, b: Body): void {
         '#e8a94b'
       );
   }
+  // A sheep with a piece over it crouches into its wool, ready to bounce it.
+  if (k === 'sheep' && alert > 0) {
+    P.translate(0, foot);
+    P.scale(1 + 0.04 * alert, 1 - 0.07 * alert);
+    P.translate(0, -foot);
+  }
+  // Just after a trick: a jump, a shake or a wobble about its feet, back at rest when it ends.
+  const trick = m.trick && !calmMotion?.matches ? flourish(m.trick.kind, ((m.animalTime ?? 0) - m.trick.at) / 60) : REST;
+  if (trick !== REST) {
+    P.translate(0, foot - trick.lift);
+    P.rotate(trick.rotate);
+    P.scale(trick.sx, trick.sy);
+    P.translate(0, -foot);
+  }
   // Standing about, it shifts its weight now and then.
-  const intent = still || dancing ? null : intentOf(b);
   const idle = !still && !dancing && !running && !flying && !asleep && activity === 'look';
   const lean = idle ? Math.sin(t * 0.9 + b.id) * 0.025 : 0;
   if (lean) {
@@ -340,8 +384,11 @@ export function drawAnimal(P: Painter, b: Body): void {
   P.translate(0, foot);
   P.scale(1 - breath * 0.003, 1 + breath * 0.009);
   P.translate(0, -foot);
-  const hidden = activity === 'hide' ? (brain ? clamp(((m.animalTime ?? 0) - brain.started) / 12, 0, 1) : 1) :
-    activity === 'emerge' ? 1 - progress : 0;
+  const hidden = Math.max(
+    activity === 'hide' ? (brain ? clamp(((m.animalTime ?? 0) - brain.started) / 12, 0, 1) : 1) : activity === 'emerge' ? 1 - progress : 0,
+    // A tortoise with a piece over its head draws it back a little, ready to duck.
+    k === 'tortoise' ? 0.35 * alert : 0
+  );
   // What a crocodile holds in its jaws, as its top and bottom at the mouth: the jaws shut on it.
   let bite: { top: number; bottom: number } | undefined;
   if (k === 'crocodile' && activity === 'clamp' && brain?.victim) {
@@ -357,9 +404,8 @@ export function drawAnimal(P: Painter, b: Body): void {
     if (tops.length) bite = { top: Math.min(...tops), bottom: Math.max(...tops) };
   }
   const bitten = k === 'crocodile' && activity === 'clamp' && brain ? Math.max(0, (m.animalTime ?? 0) - brain.started) / 60 : undefined;
-  drawApprovedAnimal(P, { kind: k ?? '', activity, t, progress, gait, hidden, asleep, still, eyesOpen, fear, squash: m.reactionScaleY ?? 1, bite, bitten, eye });
+  drawApprovedAnimal(P, { kind: k ?? '', activity, t, progress, gait, hidden, asleep, still, eyesOpen, fear, squash: m.reactionScaleY ?? 1, bite, bitten, eye, alert: calmMotion?.matches ? Math.min(alert, 0.5) : alert, wall: calmMotion?.matches ? 0 : now / 1000 });
   P.restore();
-  if (intent) drawIntent(P, b, intent, m.packScale ?? 1);
   if (asleep && activity !== 'clamp' && m.animalTime !== undefined) {
     // A sleeper breathes out a z or two.
     const size = clamp(15 * s, 9, 20);

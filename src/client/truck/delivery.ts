@@ -6,7 +6,9 @@ import { createPackingHistory } from './packing-history';
 import { createRotationRing } from './rotation-ring';
 import { animalOutcome, animalPoster } from './animal-posters';
 import { createImpactTracker, impactMassFactor, impactSpeed } from './impact';
-import { REACTIVE_ANIMALS, createJawLinks, drawnOverBitten, recordAnimalImpact } from './animal-reactions';
+import { REACTIVE_ANIMALS, createJawLinks, drawnOverBitten, reactionPoint, recordAnimalImpact } from './animal-reactions';
+import { CROCODILE_MOUTH, SHEEP_WOOL_ZONE, TORTOISE_HEAD_ZONE } from './animal-art';
+import { alertOf, trickOf, type Trick } from './animal-feedback';
 import { sceneFor } from '../../shared/scenes';
 import { SCENE_LIST } from './scenes';
 import {
@@ -57,6 +59,7 @@ import {
 } from '../../shared/score';
 import {
   animateCargoAnimal,
+  drawAnimalBubble,
   heftOf,
   updateCargoBrains,
 } from './animals';
@@ -119,7 +122,7 @@ import {
   makeShape,
   shapeIcon,
 } from './shapes';
-import { playBrake, playBreak, playChime, playCount, playFall, playGlue, playGrumble, playHorn, playKnock, playOut, playPacked, playPlace, playRefuse, playStars, playStart, playStep, playUnlock, setEngine, type Voice } from './sound';
+import { playBrake, playBreak, playChime, playCount, playFall, playGlue, playGrumble, playHorn, playKnock, playOut, playPacked, playPlace, playRefuse, playStars, playStart, playStep, playTrick, playUnlock, setEngine, type Voice } from './sound';
 import {
   currentWebPlayer,
   localBest,
@@ -355,6 +358,12 @@ type Fish = { x: number; y: number; phase: number; color: string };
 /** One passenger's verdict on the ride, out of five stars. */
 type Review = { who: string; stars: number; quote: string; kind: string };
 type Drop = { x: number; y: number; vx: number; vy: number; life: number; color?: string };
+/**
+ * A bit of an animal's trick going off: a tuft of wool off the sheep's back, a line of a bump on
+ * the head, a star from the crocodile's bite, or a streak behind what the sloth threw.
+ */
+type Pop = { kind: 'wool' | 'line' | 'star' | 'swish'; x: number; y: number; vx: number; vy: number; a: number; life: number; max: number };
+const MAX_POPS = 60;
 /** A little cloud of dust where something lands hard. */
 type Puff = {
   x: number;
@@ -439,6 +448,9 @@ export function createDelivery(
   const spills: Spill[] = [];
   const drops: Drop[] = [];
   const puffs: Puff[] = [];
+  const pops: Pop[] = [];
+  /** What each animal's brain was doing last step, to see a trick start. */
+  const lastTrickState = new WeakMap<Body, { state: string; started: number; fired: boolean }>();
   const fishes: Fish[] = [];
   let broken = 0;
   let lost = 0;
@@ -2704,6 +2716,124 @@ export function createDelivery(
     }
   }
 
+  /** `n` bits of a trick at (x, y): tufts float up, lines spread out from a bump, stars and streaks fly off. */
+  function pop(kind: Pop['kind'], x: number, y: number, n: number): void {
+    for (let i = 0; i < n && pops.length < MAX_POPS; i++) {
+      const a = kind === 'wool' ? -Math.PI / 2 + (i - (n - 1) / 2) * 0.55 : kind === 'swish' ? 0 : (i / n) * Math.PI * 2 + 0.4;
+      const speed = kind === 'wool' ? 1 : kind === 'star' ? 1.7 : kind === 'swish' ? 0.8 : 0;
+      const life = kind === 'line' ? 16 : kind === 'swish' ? 18 : 26;
+      pops.push({ kind, x, y: kind === 'swish' ? y + (i - (n - 1) / 2) * 7 * f : y, vx: Math.cos(a) * speed * f, vy: Math.sin(a) * speed * f, a, life, max: life });
+    }
+  }
+
+  function movePops(): void {
+    for (const p of pops) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.9;
+      p.vy *= 0.9;
+      p.life--;
+    }
+    for (let i = pops.length - 1; i >= 0; i--) if ((pops[i]?.life ?? 0) <= 0) pops.splice(i, 1);
+  }
+
+  function drawPops(P: Painter): void {
+    for (const p of pops) {
+      const k = p.life / p.max;
+      P.alpha = Math.min(1, k * 1.6);
+      if (p.kind === 'wool') {
+        P.circle(p.x, p.y, (5 + (1 - k) * 4) * f, '#fffaf0', '#bda98a', 1.4 * f);
+      } else if (p.kind === 'line') {
+        const r = (8 + (1 - k) * 12) * f;
+        const from = { x: p.x + Math.cos(p.a) * r, y: p.y + Math.sin(p.a) * r };
+        const to = { x: p.x + Math.cos(p.a) * (r + 9 * f), y: p.y + Math.sin(p.a) * (r + 9 * f) };
+        P.line(from.x, from.y, to.x, to.y, INK, 4 * f);
+        P.line(from.x, from.y, to.x, to.y, C.gold, 2.2 * f);
+      } else if (p.kind === 'star') {
+        const r = (4 + 4 * k) * f;
+        const turn = p.a + (1 - k) * 3;
+        const points = Array.from({ length: 8 }, (_, i) => {
+          const a = turn + (i * Math.PI) / 4;
+          const d = i % 2 ? r * 0.42 : r;
+          return { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
+        });
+        P.poly(points, C.gold, INK, 1.4 * f);
+      } else {
+        P.line(p.x, p.y, p.x + 18 * f * k, p.y, INK, 3.4 * f);
+        P.line(p.x, p.y, p.x + 18 * f * k, p.y, '#fff4df', 2 * f);
+      }
+    }
+    P.alpha = 1;
+  }
+
+  /**
+   * An animal's trick going off, felt as well as seen: a sound, a few bits flying off it, a jump,
+   * a shake or a wobble of its drawing (animal-feedback.ts), and a jolt of the picture for the
+   * crocodile's bite. None of it moves a body.
+   */
+  function feelTrick(b: Body, trick: Trick): void {
+    const m = meta(b);
+    const q = m.brain;
+    m.trick = { kind: trick, at: age };
+    if (trick === 'boing') {
+      pop('wool', b.position.x, b.bounds.min.y + 4 * f, 5);
+      playTrick('boing');
+    } else if (trick === 'bonk' || trick === 'wake') {
+      const at = q?.target ?? { x: b.position.x, y: b.bounds.min.y };
+      pop('line', at.x, at.y, trick === 'bonk' ? 7 : 5);
+      if (trick === 'bonk') playTrick('bonk');
+    } else if (trick === 'throw') {
+      const thrown = q?.victim ?? b;
+      pop('swish', thrown.bounds.max.x, thrown.position.y, 3);
+      playTrick('throw');
+    } else {
+      const bite = q?.reaction?.bitePoint;
+      const at = bite ? reactionPoint(b, bite.x, bite.y) : reactionPoint(b, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y);
+      pop('star', at.x, at.y, 7);
+      playTrick('chomp');
+      shake = Math.max(shake, 3.5);
+    }
+  }
+
+  /** The tricks that went off this step, from what each animal's brain did. */
+  function feelTricks(): void {
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      const q = m.brain;
+      if (!m.animal || !q) continue;
+      const seen = lastTrickState.get(b);
+      const trick = trickOf(m.shape ?? '', seen?.state, q.state, !!seen && seen.started !== q.started);
+      if (trick) feelTrick(b, trick);
+      // The sloth lets go of the piece part of the way through its throw.
+      const fired = !!q.reaction?.fired;
+      if (m.shape === 'sloth' && q.state === 'throw' && fired && !seen?.fired) feelTrick(b, 'throw');
+      lastTrickState.set(b, { state: q.state, started: q.started, fired });
+    }
+  }
+
+  /** Where a piece sets off an animal's trick: the crocodile's mouth, the tortoise's head, the top of the others. */
+  function triggerOf(b: Body): Vec {
+    const k = meta(b).shape;
+    if (k === 'crocodile') return reactionPoint(b, CROCODILE_MOUTH.x, CROCODILE_MOUTH.y);
+    if (k === 'tortoise') return reactionPoint(b, TORTOISE_HEAD_ZONE.left + 6, (TORTOISE_HEAD_ZONE.top + TORTOISE_HEAD_ZONE.bottom) / 2);
+    if (k === 'sheep') return { x: reactionPoint(b, (SHEEP_WOOL_ZONE.left + SHEEP_WOOL_ZONE.right) / 2, 0).x, y: b.bounds.min.y };
+    return { x: b.position.x, y: b.bounds.min.y };
+  }
+
+  /** While packing: how close the piece in hand is to each animal's trick, eased so it never jumps. */
+  function warnAnimals(): void {
+    const inHand = st.phase === 'plan' && !watching && ed.held && !meta(ed.held).animal ? ed.held : null;
+    for (const b of ed.bodies) {
+      const m = meta(b);
+      if (!m.animal) continue;
+      const target = inHand && inHand !== b
+        ? alertOf(triggerOf(b), { x: inHand.position.x, bottom: inHand.bounds.max.y, half: (inHand.bounds.max.x - inHand.bounds.min.x) / 2 }, f)
+        : 0;
+      const eased = lerp(m.alert ?? 0, target, 0.3);
+      m.alert = Math.abs(eased - target) < 0.01 ? target : eased;
+    }
+  }
+
   function movePuffs(): void {
     for (const p of puffs) {
       p.x += p.vx;
@@ -3370,6 +3500,7 @@ export function createDelivery(
         announce(`${ed.calledCap(b)} woke up and is grumpy.`);
         playGrumble();
       }
+      if (!watching) feelTricks();
     }
     for (const b of ed.bodies) if (meta(b).animal) animateCargoAnimal(b, age, { ax: lastAx, jolt: lastJolt });
     if (st.phase === 'run' && !watching) jawLinks.sync(ed.bodies);
@@ -3454,6 +3585,7 @@ export function createDelivery(
     carryOff();
     strainUphill();
     movePuffs();
+    movePops();
     moveBits();
     moveRoadBits();
     blowWind();
@@ -3672,6 +3804,7 @@ export function createDelivery(
       if (!watching) drawHitFlash(P, b, now);
       if (lag) P.restore();
     }
+    for (const b of pieces) if (meta(b).animal && !meta(b).redeemed) drawAnimalBubble(P, b);
     stopTags(P);
     drawBits(P);
     drawRoadBits(P);
@@ -3919,6 +4052,7 @@ export function createDelivery(
       paintSky(bg, oy + road.roadY(0) - base);
       paintGround(bg, ground);
       paintObstacles(bg, 'back', ox, oy);
+      warnAnimals();
       drawTruck(truck);
       planMarkers(fg);
       paintObstacles(fg, 'front', ox, oy);
@@ -3997,6 +4131,7 @@ export function createDelivery(
       // The depot photo shows the load, not the points labels counting it.
       if (!depotPhoto) drawScoring(truck);
       drawPuffs(truck);
+      drawPops(truck);
       paintObstacles(fg, 'front', tx, ty);
       if (st.phase === 'run' && !st.sim) {
         fg.rect(

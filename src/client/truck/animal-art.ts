@@ -146,6 +146,13 @@ export type CutoutPose = {
   bitten?: number | undefined;
   /** Draws what the game puts on an eye at (0, 0): a lid, a brow, a hat. */
   eye: (x: number, y: number) => void;
+  /**
+   * While packing: how close a held piece is to setting off its trick, 0 to 1. The sheep pricks
+   * its ears and the crocodile's jaws gape and twitch.
+   */
+  alert?: number;
+  /** The wall clock in seconds, for what moves while packing, when the animal's own time stands still. */
+  wall?: number;
 };
 
 /** How large the game's eye marks are on each animal, against its picture's eyes. */
@@ -164,14 +171,16 @@ function sheep(pose: CutoutPose, pivot: (name: string) => readonly [number, numb
   const still = pose.still ? 0 : 1;
   const squashed = activity === 'compress' ? Math.sin((progress * Math.PI) / 2) : activity === 'rebound' ? 1 - progress : 0;
   const sprung = activity === 'rebound' ? Math.sin(progress * Math.PI) : 0;
+  // A piece held over its back: ears up and the face turned up to watch it, ready to bounce it.
+  const alert = pose.alert ?? 0;
   // Ears flick now and then, splay under a weight and fly up as the wool springs back.
   const flick = still * now_and_then(t, 3.7, 0.35);
   const near = pivot('nearEar');
-  moves.nearEar = turn(0.18 * flick + 0.3 * squashed - 0.3 * sprung + gait * 0.02, near[0], near[1]);
+  moves.nearEar = turn(0.18 * flick + 0.3 * squashed - 0.3 * sprung - 0.5 * alert + gait * 0.02, near[0], near[1]);
   const far = pivot('farEar');
-  moves.farEar = turn(-0.12 * still * now_and_then(t, 3.7, 0.35, 0.2) + 0.35 * squashed - 0.3 * sprung, far[0], far[1]);
+  moves.farEar = turn(-0.12 * still * now_and_then(t, 3.7, 0.35, 0.2) + 0.35 * squashed - 0.3 * sprung - 0.45 * alert, far[0], far[1]);
   const face = pivot('face');
-  moves.face = turn(still * 0.025 * Math.sin(t * 1.1) + 0.07 * squashed - 0.05 * sprung + gait * 0.008, face[0], face[1]);
+  moves.face = turn(still * 0.025 * Math.sin(t * 1.1) + 0.07 * squashed - 0.05 * sprung - 0.07 * alert + gait * 0.008, face[0], face[1]);
   return moves;
 }
 
@@ -185,7 +194,11 @@ function sloth(pose: CutoutPose, pivot: (name: string) => readonly [number, numb
   const up = -108 * DEG;
   let arm = gait * 0.06;
   let other = -gait * 0.06;
-  if (activity === 'grumpy') {
+  const alert = pose.alert ?? 0;
+  if (alert > 0.02 && activity !== 'grumpy' && activity !== 'throw') {
+    // A piece hanging over it while packing: the throwing arm comes half up, trembling.
+    arm = up * 0.4 * alert + 0.04 * Math.sin((pose.wall ?? t) * 23) * alert;
+  } else if (activity === 'grumpy') {
     // Up to the bump, then rubbing it.
     arm = up * ease(progress / 0.3) + (progress > 0.3 ? 0.11 * Math.sin(t * 12) : 0);
     other = -0.06 * ease(progress / 0.3);
@@ -212,7 +225,13 @@ function crocodile(pose: CutoutPose, pivot: (name: string) => readonly [number, 
   const hinge = pivot('head');
   let head = 0;
   let jaw = 0;
-  if (activity === 'clamp') {
+  const alert = pose.alert ?? 0;
+  if (alert > 0.02 && activity !== 'clamp') {
+    // A piece held over its mouth while packing: the jaws gape wider and twitch, ready to bite.
+    const twitch = Math.sin((pose.wall ?? t) * 19) * alert;
+    head = GAPE.head * (1 + 0.45 * alert) + 2.5 * DEG * twitch;
+    jaw = GAPE.jaw * (1 + 0.5 * alert);
+  } else if (activity === 'clamp') {
     // The bite: the jaws slam shut, spring back a little and stay sunk into what it holds, the
     // teeth drawn over the piece as if bitten right through, with a gnaw now and then.
     const reach = Math.abs(CROCODILE_MOUTH.x - hinge[0]) || 1;

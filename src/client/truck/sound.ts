@@ -559,6 +559,29 @@ export function playGrumble(): void {
   tone({ type: 'sawtooth', at: 0.4, dur: 0.25, from: 130, to: 95, vib: 14, depth: 18, band: 500, gain: 0.45 });
 }
 
+/**
+ * An animal's trick going off: the sheep's wool springing a piece back up, a bump on the
+ * tortoise's shell, the sloth's throw, and the crocodile's jaws snapping shut.
+ */
+export function playTrick(trick: 'boing' | 'bonk' | 'throw' | 'chomp'): void {
+  if (!ready('trick-' + trick, 120)) return;
+  const k = about(0.05);
+  if (trick === 'boing') {
+    tone({ type: 'sine', at: 0, dur: 0.3, from: 210 * k, peak: 560 * k, to: 320 * k, vib: 16, depth: 45, gain: 0.32 });
+  } else if (trick === 'bonk') {
+    // A hollow knock on the shell, then a little slide as the head goes in.
+    tone({ type: 'triangle', at: 0, dur: 0.16, from: 540 * k, to: 280 * k, gain: 0.42, ring: true });
+    noise({ at: 0, dur: 0.05, filter: 'bandpass', from: 1900, q: 2, gain: 0.22 });
+    tone({ type: 'sine', at: 0.06, dur: 0.16, from: 700 * k, to: 380 * k, gain: 0.16 });
+  } else if (trick === 'throw') {
+    noise({ at: 0, dur: 0.26, filter: 'bandpass', from: 500, to: 2400, q: 1.4, gain: 0.3 });
+  } else {
+    // The snap of teeth, and the thud of the jaws closing.
+    noise({ at: 0, dur: 0.06, filter: 'highpass', from: 2600, to: 1400, gain: 0.45 });
+    tone({ type: 'square', at: 0.01, dur: 0.13, from: 170 * k, to: 70 * k, band: 600, gain: 0.34 });
+  }
+}
+
 const ICON_ON = 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12';
 const ICON_OFF = 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6';
 

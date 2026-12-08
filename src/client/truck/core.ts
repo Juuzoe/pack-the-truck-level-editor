@@ -135,6 +135,10 @@ export type Meta = {
   mood?: number;
   /** Physical silhouette compression, also used by the matching animal drawing. */
   reactionScaleY?: number;
+  /** While packing: how close the held piece is to setting off this animal's trick, 0 to 1 (animal-feedback.ts). */
+  alert?: number;
+  /** The last trick this animal did, and the animal time it did it at, for the flourish after it. */
+  trick?: { kind: import('./animal-feedback').Trick; at: number };
   /** The aquarium's water surface tilt and its rate of change. */
   slosh?: number;
   sloshV?: number;

@@ -25,6 +25,7 @@ function load(path) {
 }
 modules['./art/animal-cutouts.ts'] = load('src/client/truck/art/animal-cutouts.ts');
 modules['./animal-art'] = load('src/client/truck/animal-art.ts');
+modules['./animal-feedback'] = load('src/client/truck/animal-feedback.ts');
 const { drawIllustratedCargo } = load('src/client/truck/cargo-art.ts');
 const { drawAnimal } = load('src/client/truck/animals.ts');
 const { CUTOUTS } = modules['./art/animal-cutouts.ts'];
@@ -116,7 +117,32 @@ for (const [kind, poses] of Object.entries(states)) {
   row++;
 }
 writeFileSync('test-artifacts/animal-poses.svg', sheet(animalCells, 600, 1000));
-console.log('Cutout art checks passed: 22 cargo skins, matching SVGs and all four animal reaction families.');
+// While packing, a piece held over the spot that sets off an animal's trick shows in its pose,
+// and after a trick its drawing jumps, shakes or wobbles, then comes back exactly to rest.
+const tricks = { sheep: 'boing', tortoise: 'bonk', sloth: 'wake', crocodile: 'chomp' };
+const { FLOURISH_SECONDS } = modules['./animal-feedback'];
+const warnCells = [];
+Object.keys(states).forEach((kind, i) => {
+  const drawn = (setup) => {
+    const b = body(kind); setup(b.plugin);
+    const s = surface(); drawAnimal(s.p, b); const calls = s.finish();
+    const svg = new SvgArt(); drawAnimal(svg.pen(), b);
+    return { calls, svg: svg.svg([-110, -100, 220, 200]) };
+  };
+  const packing = (alert) => (m) => { m.brain = undefined; m.planningFrozen = true; m.alert = alert; };
+  const calm = drawn(packing(0));
+  const warned = drawn(packing(1));
+  assert.notEqual(warned.calls, calm.calls, kind + ' must show a piece held over its trick');
+  const trick = tricks[kind];
+  const after = (since) => (m) => { m.trick = { kind: trick, at: m.animalTime - since * 60 }; };
+  const rest = drawn(() => {});
+  const mid = drawn(after(trick === 'boing' ? 0.42 : 0.12));
+  assert.notEqual(mid.calls, rest.calls, kind + ' must move after its trick');
+  assert.equal(drawn(after(FLOURISH_SECONDS[trick])).calls, rest.calls, kind + ' must be back at rest after its trick');
+  warnCells.push(cell(calm.svg, kind + ': packing', 0, i * 200), cell(warned.svg, kind + ': piece held over it', 200, i * 200), cell(mid.svg, kind + ': ' + trick, 400, i * 200));
+});
+writeFileSync('test-artifacts/animal-warnings.svg', sheet(warnCells, 600, 800));
+console.log('Cutout art checks passed: 22 cargo skins, matching SVGs, all four animal reaction families, their packing warnings and their flourishes.');
 
 const portraitCells = [];
 const portraits = ['crocodile', 'sloth', 'sheep', 'tortoise'];
