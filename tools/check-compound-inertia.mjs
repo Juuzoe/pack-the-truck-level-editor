@@ -11,6 +11,7 @@ const stubs = {
   './core': { M,meta: b=>b.plugin,C: { gold:'#ffcb47',red:'#ee8c7a' } },
   './svg-art': {}, './animals': {}, './animal-bodies': { ANIMAL_BODIES: {} },
   './garage': {}, './cargo-art': {}, '../../shared/levels': { BONUS_POINTS:150 },
+  '../../shared/items': { ANIMALS: new Set(['tortoise','sheep','crocodile','sloth']) },
 };
 function load(file) {
   if (cache[file]) return cache[file];
