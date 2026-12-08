@@ -29,6 +29,67 @@ void test('all 15 approved objects have ordinary settings and usable convex coll
   }
 });
 
+// A level is built around its pieces' outlines, and the outline is the collision shape, so each
+// one is pinned here: parts, area and bounds. A new drawing goes inside it; a new shape is a choice
+// to make on purpose. The published level "Draku OFF level" is built on the fallen branch.
+const SHAPES: Record<string, [number, number, [number, number, number, number]]> = {
+  wheelbarrow: [6, 8098.2, [-73, -51, 85.9, 48]],
+  trafficcone: [1, 4512, [-38, -57, 38, 55]],
+  anchor: [26, 3981.9, [-57, -79, 57, 54.1]],
+  wrench: [18, 3762.7, [-63, -65, 69, 68]],
+  umbrella: [16, 5718.6, [-70, -84, 70, 79]],
+  coatrack: [12, 6443.4, [-40.5, -91.7, 40.5, 72]],
+  elbowpipe: [3, 5697, [-56, -70, 60, 58]],
+  scrappanel: [1, 14658, [-64, -60, 64, 60]],
+  fallenbranch: [16, 3677.7, [-80.2, -78.2, 78.8, 62.6]],
+  crescent: [1, 8857.9, [-69.9, -73.9, 63.3, 65.8]],
+  cardoor: [4, 13730, [-66, -70, 66, 68]],
+  aerial: [17, 5425.9, [-60.9, -67.2, 62.9, 78]],
+  stump: [4, 11793.7, [-67, -57, 66, 64]],
+  trestle: [7, 7839.4, [-76, -62, 70, 67]],
+  trident: [11, 2253.2, [-34, -89, 34, 88]],
+};
+const tenth = (v: number) => Math.round(v * 10) / 10;
+
+void test('the editor objects keep their pinned collision shapes', () => {
+  for (const def of EXTRA_CARGO) {
+    const points = def.polygons.flat();
+    const area = def.polygons.reduce((sum, p) => sum + Math.abs(polygonArea2(p)) / 2, 0);
+    const bounds = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))].map(tenth);
+    assert.deepEqual([def.polygons.length, tenth(area), bounds], SHAPES[def.id], def.id);
+  }
+});
+
+type Point = readonly [number, number];
+const inPolygon = (p: readonly Point[], [x, y]: Point) =>
+  p.reduce((inside, a, i) => {
+    const b = p[(i + 1) % p.length]!;
+    return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]) ? !inside : inside;
+  }, false);
+const toEdge = (p: readonly Point[], [x, y]: Point) =>
+  Math.min(...p.map((a, i) => {
+    const b = p[(i + 1) % p.length]!, dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
+  }));
+const along = (points: readonly Point[], closed: boolean): Point[] =>
+  points.slice(0, closed ? points.length : -1).flatMap((a, i) => {
+    const b = points[(i + 1) % points.length]!;
+    return Array.from({ length: 8 }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / 8, a[1] + ((b[1] - a[1]) * k) / 8] as const);
+  }).concat(closed ? [] : [points[points.length - 1]!]);
+
+void test('every detail of an editor object is drawn inside its outline', () => {
+  for (const def of EXTRA_CARGO) for (const [m, mark] of def.marks.entries()) {
+    const points = 'r' in mark
+      ? Array.from({ length: 16 }, (_, k) => [mark.x + Math.cos((k * Math.PI) / 8) * mark.r, mark.y + Math.sin((k * Math.PI) / 8) * mark.r] as const)
+      : along(mark.points, !('color' in mark));
+    for (const point of points) {
+      const inside = def.polygons.some((p) => inPolygon(p, point)) || Math.min(...def.polygons.map((p) => toEdge(p, point))) <= 1.5;
+      assert.ok(inside, `${def.id} detail ${m} goes outside at ${point.map(tenth).join(', ')}`);
+    }
+  }
+});
+
 const base = { v: 1 as const, w: 600, h: 300, roof: false, glue: 20,
   cargo: [{ id: 'wheelbarrow', count: 80 }, { id: 'statue', count: 3 }, { id: 'aquarium', count: 4 }],
   animals: ['crocodile','crocodile','tortoise','tortoise','tortoise'],
