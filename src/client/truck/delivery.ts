@@ -245,9 +245,6 @@ const FLOOR_GLUE = '__grip_floor';
 const svg = (d: string) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" /></svg>`;
 const ICONS = {
-  rotateLeft: svg('M8 3L4 7l4 4M4 7h9a7 7 0 0 1 0 14H9'),
-  rotateRight: svg('M16 3l4 4-4 4M20 7h-9a7 7 0 0 0 0 14h4'),
-  remove: svg('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'),
   garage: svg('M3 11l9-6 9 6v9H3zM7 20v-6h10v6M7 17h10'),
   drive: svg('M7 4.5v15l12-7.5z'),
   pack: svg('M4 20L14 10M15 4v3M15 13v3M19 8.5h3M8 8.5h3M18 5l-1.5 1.5M18 12l-1.5-1.5'),
@@ -904,7 +901,7 @@ export function createDelivery(
   /** How hard the picture is shaking after a hard landing or a blast, fading step by step. */
   let shake = 0;
   hud.reset();
-  hud.level(levels.indexOf(level), levels.length, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job));
+  hud.level(levels.indexOf(level), levels.length, job.name, setLabel ? `${setLabel}. ${describeJob(job)}` : describeJob(job), daily !== null && !custom && !tutorial);
   // A player level has no leaderboard dialog: its place is on the result card.
   hud.showLeaderboardButton(!custom);
   if (custom) hints.push(...balanceHints(custom.spec));
@@ -1263,14 +1260,6 @@ export function createDelivery(
     hud.setPacking(true);
     ed.refreshInventory();
     controls = hud.setControls([
-      { key: 'undo', label: 'Undo', group: 'item', icon: ICONS.rotateLeft, onClick: () => { changeHistory('undo'); } },
-      { key: 'redo', label: 'Redo', group: 'item', icon: ICONS.rotateRight, onClick: () => { changeHistory('redo'); } },
-      { key: 'remove', label: 'Return to cargo', group: 'item', icon: ICONS.remove, onClick: () => ed.remove() },
-      { key: 'snap', label: 'Snap rotation to fifteen degrees', group: 'item', icon: svg('M5 8V5h3M16 5h3v3M19 16v3h-3M8 19H5v-3M9 12h6M12 9v6'), pressed: ring.snapping,
-        onClick: () => {
-          controls.get('snap')?.setAttribute('aria-pressed', String(ring.toggleSnap()));
-          hud.say(ring.snapping ? 'Rotation snaps to fifteen degrees.' : 'Rotation is free.');
-        } },
       { key: 'route', label: 'View route', group: 'level', icon: ICONS.route, onClick: showRoute },
       { key: 'reset', label: 'Reset delivery', group: 'level', icon: svg('M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5'), onClick: () => env.restart(level) },
       ...(showSettings ? [{ key: 'settings', label: 'Level tools', group: 'level' as const, icon: ICONS.settings, onClick: () => openItemSettings(next => env.restart(next ?? level), level) }] : []),
@@ -1324,22 +1313,17 @@ export function createDelivery(
 
   function syncTools(): void {
     const busy = history.busy || autoPacking;
-    const selected = !!ed.selected;
-    const rotatable = selected && !meta(ed.selected!).animal;
     const had = document.activeElement;
     for (const [key, disabled] of [
-      ['undo', busy || !history.canUndo], ['redo', busy || !history.canRedo],
-      ['remove', !selected || autoPacking], ['snap', !rotatable || busy],
       ['start', busy], ['pack', busy], ['route', busy], ['settings', busy], ['reset', busy],
     ] as const) {
       const button = controls.get(key);
       if (button) button.disabled = disabled;
     }
-    // A button that turns off while it has the focus, such as Undo with nothing left to undo,
-    // would drop the keyboard to the page. The focus moves to its partner, or to the truck.
+    // A button that turns off while it has the focus would drop the keyboard to the page: the
+    // focus moves to the truck.
     if (had instanceof HTMLButtonElement && had.disabled && had.dataset.key && controls.get(had.dataset.key) === had) {
-      const partner = controls.get(had.dataset.key === 'undo' ? 'redo' : had.dataset.key === 'redo' ? 'undo' : '');
-      (partner && !partner.disabled ? partner : document.querySelector<HTMLElement>('#game-container canvas'))?.focus({ preventScroll: true });
+      document.querySelector<HTMLElement>('#game-container canvas')?.focus({ preventScroll: true });
     }
   }
 
@@ -2168,6 +2152,15 @@ export function createDelivery(
     }
     // With both tries used, Next takes Try again's place and the focus.
     const onward = lastTry ? { primary: true, lead: true } : {};
+    // Today's delivery leads on to the rest of the levels, which its header kept out of sight.
+    if (daily !== null) {
+      return [
+        { key: 'board', label: 'Leaderboard', onClick: showBoard },
+        ...(lastTry ? [] : [{ key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry }]),
+        ...(clip && replay ? [{ key: 'crash', label: 'Watch the crash', onClick: () => env.restart(level, undefined, { replay, who: null, clip, ...(blueprint ? { back: blueprint } : {}) }) }] : []),
+        { key: 'next', label: 'Play more levels', onClick: env.openLevels, ...onward },
+      ];
+    }
     return [
       { key: 'board', label: 'Leaderboard', onClick: showBoard },
       ...(lastTry ? [] : [{ key: 'again', label: 'Try again', primary: true, lead: true, onClick: retry }]),

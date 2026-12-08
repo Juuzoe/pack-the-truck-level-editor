@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { dailyLevel, dayOf } from '../../shared/daily';
-import { CUSTOM_LEVEL, jobAt, levelIndex, stepLevel } from '../../shared/levels';
+import { CUSTOM_LEVEL, jobAt, levelIndex } from '../../shared/levels';
 import { sceneFor } from '../../shared/scenes';
 import { bindMatter, type Vec } from './core';
 import { bedFor, createDelivery, moveLoad, type Bounds, type Delivery, type Env, type Placement, type Watch } from './delivery';
@@ -210,9 +210,6 @@ export class TruckScene extends Phaser.Scene {
     this.fit();
     hud.bindNav({
       help: () => this.delivery.showHelp(),
-      // The arrows go round the set this level is in: the classic deliveries or the new levels.
-      prev: () => restart(stepLevel(this.level, -1)),
-      next: () => restart(stepLevel(this.level, 1)),
       leaderboard: () => this.delivery.showLeaderboard(),
       // The list covers the truck, so a drive waits behind it, as it does for the leaderboard.
       levels: () => {

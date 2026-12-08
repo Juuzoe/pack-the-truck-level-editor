@@ -1,4 +1,5 @@
-import { JOBS, type Job } from '../../shared/levels';
+import { JOBS, describeJob, type Job } from '../../shared/levels';
+import { OBSTACLES } from '../../shared/obstacles';
 import { coachActive } from './coach';
 import { hintText } from './hud';
 import { ROUTE, type Road } from './road';
@@ -8,7 +9,10 @@ export function openRoutePreview(job: Job, road: Road, f: number): () => void {
   const dialog = document.createElement('dialog');
   dialog.className = 'route-preview';
   dialog.setAttribute('aria-labelledby', 'route-title');
-  const title = document.createElement('h2'); title.id = 'route-title'; title.textContent = `${job.name} route`;
+  const title = document.createElement('h2'); title.id = 'route-title'; title.textContent = job.name;
+  // What the truck carries, under its name: "6 pieces and a sheep, 5.6 m bed".
+  const load = describeJob(job);
+  const sub = document.createElement('p'); sub.className = 'route-sub'; sub.textContent = `${load[0]?.toUpperCase() ?? ''}${load.slice(1)}.`;
   const opener = document.activeElement;
   const description = document.createElement('p'); description.textContent = road.profile.description;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -25,7 +29,10 @@ export function openRoutePreview(job: Job, road: Road, f: number): () => void {
   const x = (at: number) => narrow ? at < L / 2 ? 40 + at / (L / 2) * 400 : 440 - (at - L / 2) / (L / 2) * 400 : 65 + at / L * 800;
   const y = (at: number) => (narrow ? at < L / 2 ? 120 : 285 : 193) + road.roadY(at * f) / f * (narrow ? 0.45 : 0.65);
   const points = Array.from({ length: 241 }, (_, i) => { const at = i / 240 * L; return `${x(at)},${y(at)}`; }).join(' ');
-  svg.innerHTML = `<rect width="960" height="290" rx="16" fill="#b9e6f5"/>
+  svg.innerHTML = `<rect width="960" height="290" fill="#b9e6f5"/>
+    <circle cx="520" cy="58" r="24" fill="#ffe08a" stroke="#211d37" stroke-width="2.5"/>
+    <g fill="#ffffff"><ellipse cx="300" cy="62" rx="44" ry="14"/><ellipse cx="326" cy="52" rx="26" ry="14"/><ellipse cx="700" cy="44" rx="38" ry="12"/><ellipse cx="722" cy="36" rx="22" ry="12"/></g>
+    <path d="M0 225 Q160 150 330 210 Q520 140 720 205 Q850 160 960 190 V290 H0Z" fill="#a9d4a6"/>
     <path d="M0 245 Q200 125 380 238 Q620 120 960 232 V290 H0Z" fill="#8cbe92"/>
     <polyline points="${points}" fill="none" stroke="#fff2cf" stroke-width="16" stroke-linecap="round"/>
     <polyline points="${points}" fill="none" stroke="#5b5b71" stroke-width="10" stroke-linecap="round"/>
@@ -40,7 +47,7 @@ export function openRoutePreview(job: Job, road: Road, f: number): () => void {
   if (narrow) {
     svg.setAttribute('viewBox', '0 0 480 390');
     const line = (row: number) => Array.from({ length: 121 }, (_, i) => { const at = (row + i / 120) * L / 2; return `${x(at)},${(row ? 285 : 120) + road.roadY(at * f) / f * 0.45}`; }).join(' ');
-    svg.innerHTML = `<rect width="480" height="390" rx="16" fill="#b9e6f5"/><path d="M0 145 Q130 60 270 145 Q400 95 480 150 V390 H0Z" fill="#9ac99c"/><polyline points="${line(0)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(0)}" fill="none" stroke="#5b5b71" stroke-width="8"/><polyline points="${line(1)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(1)}" fill="none" stroke="#5b5b71" stroke-width="8"/><path d="M440 135 V236 M430 225 L440 238 L450 225" fill="none" stroke="#5b5b71" stroke-width="4"/><rect x="20" y="86" width="30" height="25" rx="4" fill="#f2785c" stroke="#211d37" stroke-width="3"/><circle cx="25" cy="115" r="5" fill="#211d37"/><circle cx="46" cy="115" r="5" fill="#211d37"/><text x="36" y="160" text-anchor="middle" font-size="21" fill="#211d37">Start</text><path d="M5 228 L43 202 L83 228Z" fill="#e3755c" stroke="#211d37" stroke-width="3"/><rect x="11" y="229" width="66" height="57" fill="#fff0c6" stroke="#211d37" stroke-width="3"/><rect x="27" y="249" width="34" height="37" fill="#626275"/><text x="44" y="242" text-anchor="middle" font-size="11" fill="#211d37">DEPOT</text><text x="44" y="325" text-anchor="middle" font-size="21" fill="#211d37">Finish</text>`;
+    svg.innerHTML = `<rect width="480" height="390" fill="#b9e6f5"/><circle cx="250" cy="40" r="18" fill="#ffe08a" stroke="#211d37" stroke-width="2.5"/><g fill="#ffffff"><ellipse cx="150" cy="44" rx="34" ry="11"/><ellipse cx="168" cy="36" rx="20" ry="11"/></g><path d="M0 145 Q130 60 270 145 Q400 95 480 150 V390 H0Z" fill="#9ac99c"/><polyline points="${line(0)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(0)}" fill="none" stroke="#5b5b71" stroke-width="8"/><polyline points="${line(1)}" fill="none" stroke="#fff2cf" stroke-width="14"/><polyline points="${line(1)}" fill="none" stroke="#5b5b71" stroke-width="8"/><path d="M440 135 V236 M430 225 L440 238 L450 225" fill="none" stroke="#5b5b71" stroke-width="4"/><rect x="20" y="86" width="30" height="25" rx="4" fill="#f2785c" stroke="#211d37" stroke-width="3"/><circle cx="25" cy="115" r="5" fill="#211d37"/><circle cx="46" cy="115" r="5" fill="#211d37"/><text x="36" y="160" text-anchor="middle" font-size="21" fill="#211d37">Start</text><path d="M5 228 L43 202 L83 228Z" fill="#e3755c" stroke="#211d37" stroke-width="3"/><rect x="11" y="229" width="66" height="57" fill="#fff0c6" stroke="#211d37" stroke-width="3"/><rect x="27" y="249" width="34" height="37" fill="#626275"/><text x="44" y="242" text-anchor="middle" font-size="11" fill="#211d37">DEPOT</text><text x="44" y="325" text-anchor="middle" font-size="21" fill="#211d37">Finish</text>`;
   }
   // Labels never overlap: a sign that would cover another, or the traffic light, is raised above it.
   type Box = { x0: number; x1: number; y0: number; y1: number };
@@ -73,18 +80,27 @@ export function openRoutePreview(job: Job, road: Road, f: number): () => void {
   });
   // The phone view is drawn at about two thirds of its size: larger signs keep their words readable.
   const k = narrow ? 1.25 : 1;
-  const w = 64 * k, h = 27 * k;
-  for (const sign of road.signs) {
+  const h = 27 * k;
+  /** A sign on a post above the road at `at`, raised above any it would cover. */
+  const sign = (label: string, at: number, fill: string) => {
     const group = document.createElementNS(svg.namespaceURI, 'g');
-    const sx = x(sign.at), sy = y(sign.at);
-    const label = sign.label === 'HILL' ? 'Hill' : sign.label === 'DIP' ? 'Dip' : sign.label === 'BUMPS' ? 'Bumps' : 'Slow';
+    const sx = x(at), sy = y(at);
+    const w = Math.max(64, label.length * 9 + 18) * k;
     let top = sy - 76 * k;
     const box = () => ({ x0: sx - w / 2 - 3, x1: sx + w / 2 + 3, y0: top - 3, y1: top + h + 3 });
     while (covers(box()) && top > h) top -= h + 6;
+    // A sign raised past the top of the map would be cut off: it stays just inside it.
+    top = Math.max(4, top);
     taken.push(box());
-    group.innerHTML = `<line x1="${sx}" y1="${sy - 4}" x2="${sx}" y2="${top + h}" stroke="#49425b" stroke-width="3"/><rect x="${sx - w / 2}" y="${top}" width="${w}" height="${h}" rx="5" fill="${label !== 'Slow' ? '#ffd051' : '#ff9675'}" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${top + 19 * k}" text-anchor="middle" font-size="${16 * k}" fill="#211d37">${label}</text>`;
+    group.innerHTML = `<line x1="${sx}" y1="${sy - 4}" x2="${sx}" y2="${top + h}" stroke="#49425b" stroke-width="3"/><rect x="${sx - w / 2}" y="${top}" width="${w}" height="${h}" rx="5" fill="${fill}" stroke="#211d37" stroke-width="2"/><text x="${sx}" y="${top + 19 * k}" text-anchor="middle" font-size="${16 * k}" fill="#211d37">${label}</text>`;
     svg.append(group);
+  };
+  for (const s of road.signs) {
+    const label = s.label === 'HILL' ? 'Hill' : s.label === 'DIP' ? 'Dip' : s.label === 'BUMPS' ? 'Bumps' : 'Slow';
+    sign(label, s.at, label !== 'Slow' ? '#ffd051' : '#ff9675');
   }
+  // What lies on a player's road (mud, ice, a low branch), in coral, where it is.
+  for (const [kind, at] of road.profile.obstacles ?? []) sign(OBSTACLES[kind].label, at + OBSTACLES[kind].length / 2, '#ff9675');
   // The first delivery, and any delivery a new player opens on, says what the game is about:
   // a player who came in from the feed card has not seen the pitch on the home screen.
   const goal = document.createElement('p');
@@ -119,15 +135,18 @@ export function openRoutePreview(job: Job, road: Road, f: number): () => void {
     back?.focus({ preventScroll: true });
   };
   const button = document.createElement('button'); button.type = 'button'; button.className = 'primary'; button.textContent = 'Pack the truck'; button.onclick = close;
+  // The card opens on its button, not on the tips.
+  button.autofocus = true;
   // The button stays pinned to the bottom of a card that is taller than a short phone.
   const actions = document.createElement('div'); actions.className = 'route-actions'; actions.append(button);
   dialog.addEventListener('cancel', close);
   const more = document.createElement('details');
   more.className = 'route-more';
   const summary = document.createElement('summary');
-  summary.textContent = 'Tips for this truck';
-  more.append(summary, ...(tips.textContent ? [tips] : []), note);
-  dialog.append(title, ...(job === JOBS[0] || coachActive() ? [goal] : []), description, svg, ...(missionGoal ? [headline] : []), more, actions);
+  summary.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg><span>Tips for this truck</span>';
+  more.append(summary, ...(tips.textContent ? [tips] : []), ...(note.textContent ? [note] : []));
+  const hasTips = !!tips.textContent || !!note.textContent;
+  dialog.append(title, sub, ...(job === JOBS[0] || coachActive() ? [goal] : []), description, svg, ...(missionGoal ? [headline] : []), ...(hasTips ? [more] : []), actions);
   document.body.append(dialog); dialog.showModal();
   // Opening focuses the button, which can scroll a tall card to its end: start at the title.
   dialog.scrollTop = 0;

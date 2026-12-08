@@ -202,13 +202,18 @@ export function hintText(): string {
   return el('hint').textContent ?? '';
 }
 
-export function level(index: number, count: number, name: string, details: string): void {
+/**
+ * The delivery's name in the header, which opens the list of levels. On today's delivery it says
+ * Today instead of the place in the list, and opens nothing: the other levels come after it.
+ */
+export function level(index: number, count: number, name: string, details: string, today = false): void {
   const place = `${index + 1} of ${count}`;
-  el('level').textContent = place;
-  // A set of one level has nowhere for the arrows to go.
-  el('prev').hidden = el('next').hidden = count < 2;
+  const open = el('levels-open');
+  el('level').textContent = today ? 'Today' : place;
   el('job').textContent = name;
-  el('levels-open').setAttribute('aria-label', `${name}, ${place}. Choose a level.`);
+  open.classList.toggle('today', today);
+  if (open instanceof HTMLButtonElement) open.disabled = today;
+  open.setAttribute('aria-label', today ? `${name}, today’s delivery.` : `${name}, ${place}. Choose a level.`);
   el('details').textContent = details;
 }
 
@@ -342,13 +347,6 @@ export function setControls(controls: Control[]): Map<string, HTMLButtonElement>
   } else {
     dock.replaceChildren(...controls.filter((c) => !c.menu).flatMap((c) => buttons.get(c.key) ?? []));
   }
-  for (const [key, shortcut] of [['undo', 'Control+Z Meta+Z'], ['redo', 'Control+Shift+Z Meta+Shift+Z Control+Y'], ['remove', 'Delete']]) {
-    const b = buttons.get(key!);
-    if (b) {
-      b.setAttribute('aria-keyshortcuts', shortcut!);
-      b.title += key === 'undo' ? ' (Ctrl+Z)' : key === 'redo' ? ' (Ctrl+Shift+Z)' : ' (Delete)';
-    }
-  }
   if (focusedKey !== null && !dock.contains(document.activeElement)) {
     const same = buttons.get(focusedKey);
     if (same?.isConnected) same.focus({ preventScroll: true });
@@ -469,7 +467,7 @@ function bindMenu(): void {
   });
 }
 
-export type NavHandlers = { prev: () => void; next: () => void; leaderboard: () => void; levels: () => void; help: () => void };
+export type NavHandlers = { leaderboard: () => void; levels: () => void; help: () => void };
 
 export function openControlsHelp(): void {
   const dialog = el('controls-help');
@@ -479,8 +477,6 @@ export function openControlsHelp(): void {
 /** Points the header buttons at the current delivery. */
 export function bindNav(handlers: NavHandlers): void {
   el('help-open').onclick = handlers.help;
-  el('prev').onclick = handlers.prev;
-  el('next').onclick = handlers.next;
   el('board-open').onclick = handlers.leaderboard;
   el('levels-open').onclick = handlers.levels;
   bindMenu();

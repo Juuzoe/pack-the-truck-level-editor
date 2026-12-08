@@ -60,6 +60,16 @@ try {
   await writeFile('test-artifacts/approved-cargo.html','<html><head><style>body{margin:0;padding:24px;background:#fff4df;color:#433027;font-family:Arial}h1{text-align:center}main{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}figure{margin:0;padding:12px;border:2px solid #d6c3a2;border-radius:12px;text-align:center}svg{width:100%;height:210px}figcaption{font-size:16px;font-weight:bold}</style></head><body><h1>Pack the Truck: approved cargo in game</h1><main>'+cards+'</main></body></html>');
   console.log('Saved the 15-object SVG reference sheet.');
   const openEditor=async () => {
+    // Today's delivery keeps the other levels out of reach until it is finished, so the list
+    // opens from another level.
+    if (await page.locator('#levels-open').isDisabled()) {
+      await page.evaluate(() => {
+        const today = window.__scene.level;
+        window.__old = window.__scene.delivery;
+        window.__scene.scene.restart({ level: today === 40 ? 41 : 40, quiet: true });
+      });
+      await page.waitForFunction(() => window.__scene.delivery !== window.__old && window.__scene.state.phase === 'plan');
+    }
     await page.locator('#levels-open').click();
     await page.getByRole('button',{ name:'Create',exact:true }).click();
     const edit=page.locator('#levels [data-at^="edit:"]').first();

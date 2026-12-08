@@ -145,10 +145,16 @@ function back(P: Painter, v: RoadView, kind: ObstacleKind, at: number): void {
       break;
     }
     case 'branch': {
-      // The tree stands on the far side of the road; its branch reaches over it.
+      // The tree stands on the far side of the road; its branch reaches over it (front layer).
       const top = underside(v, mid, 135);
-      P.rect(mx + 30 * k, top - 40 * k, 16 * k, my - top + 40 * k, '#7d5634', 3 * k);
-      P.circle(mx + 38 * k, top - 52 * k, 34 * k, '#5f9e55');
+      const tx = mx + 38 * k;
+      // A trunk that narrows as it rises, with a root flare at the ground and a line of bark.
+      P.poly([
+        { x: tx - 13 * k, y: my }, { x: tx - 8 * k, y: my - 10 * k }, { x: tx - 6 * k, y: top - 40 * k },
+        { x: tx + 6 * k, y: top - 40 * k }, { x: tx + 8 * k, y: my - 10 * k }, { x: tx + 13 * k, y: my },
+      ], BARK, INK, 2 * k);
+      P.line(tx + 2 * k, my - 14 * k, tx + 1 * k, top - 30 * k, BARK_DARK, 2 * k);
+      leaves(P, tx, top - 58 * k, k, [[0, 0, 30], [-24, 10, 20], [24, 8, 22], [-12, -20, 20], [14, -22, 19]]);
       break;
     }
     case 'heightbar': {
@@ -178,8 +184,18 @@ function front(P: Painter, v: RoadView, kind: ObstacleKind, at: number, time: nu
     const w = o.w * k;
     const h = o.h * k;
     if (kind === 'branch') {
-      P.rect(mx - w / 2, bottom - h, w, h, '#7d5634', h / 2);
-      for (let i = 0; i < 4; i++) P.circle(mx - w / 2 + (i + 0.5) * (w / 4), bottom - h - 4 * k, 9 * k, '#6fb35f', INK, 1.2 * k);
+      // The branch from the trunk to its tip, thick where it leaves the tree, with leaves along it.
+      // Its underside is the height a stack hits it at.
+      const root = mx + w / 2 + 6 * k;
+      const tip = mx - w / 2 - 8 * k;
+      P.poly([
+        { x: root, y: bottom - h - 2 * k }, { x: mx, y: bottom - h + 1 * k }, { x: tip, y: bottom - h * 0.55 },
+        { x: tip, y: bottom - h * 0.25 }, { x: mx, y: bottom }, { x: root, y: bottom + 2 * k },
+      ], BARK, INK, 2 * k);
+      P.line(mx - 10 * k, bottom - h * 0.5, mx - 22 * k, bottom - h - 10 * k, BARK, 3 * k);
+      leaves(P, mx - 24 * k, bottom - h - 12 * k, k, [[0, 0, 11], [-12, 4, 8], [9, 3, 8]]);
+      leaves(P, tip + 2 * k, bottom - h * 0.6, k, [[0, 0, 9], [-8, 5, 7]]);
+      leaves(P, mx + 16 * k, bottom - h - 4 * k, k, [[0, 0, 8], [9, 2, 6]]);
     } else if (kind === 'heightbar') {
       P.rect(mx - w / 2, bottom - h, w, h, '#ffffff', 2 * k);
       P.rect(mx - w / 2, bottom - h, w / 2, h, '#d0473a', 2 * k);
@@ -203,6 +219,21 @@ function front(P: Painter, v: RoadView, kind: ObstacleKind, at: number, time: nu
     }
     P.alpha = 1;
   }
+}
+
+const BARK = '#7d5634';
+const BARK_DARK = '#5e3f24';
+const LEAF = '#5c9e50';
+const LEAF_LIGHT = '#82c069';
+
+/**
+ * A clump of leaves: overlapping round blobs inside one ink line, `[x, y, r]` each in road units
+ * from (x, y), with a lighter top on each.
+ */
+function leaves(P: Painter, x: number, y: number, k: number, blobs: readonly (readonly [number, number, number])[]): void {
+  for (const [dx, dy, r] of blobs) P.circle(x + dx * k, y + dy * k, (r + 2) * k, INK);
+  for (const [dx, dy, r] of blobs) P.circle(x + dx * k, y + dy * k, r * k, LEAF);
+  for (const [dx, dy, r] of blobs) P.circle(x + (dx - r * 0.25) * k, y + (dy - r * 0.3) * k, r * 0.55 * k, LEAF_LIGHT);
 }
 
 /** A railway crossing sign: a post and a white cross. */

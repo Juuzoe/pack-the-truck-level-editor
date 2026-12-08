@@ -188,14 +188,16 @@ try {
   await page.evaluate(() => { const d = window.__scene.delivery; d.key('Enter', false); d.key('Enter', false); d.key('r', false); });
   assert.equal((await load())[0].a, 0);
   assert.equal(await page.locator('.rotation-tool:not([hidden])').count(), 0);
-  assert.equal(await page.getByRole('button', { name: 'Snap rotation to fifteen degrees', exact: true }).isEnabled(), false);
+  // The piece tools are on the keyboard only: no Undo, Redo, Return to cargo or Snap buttons.
+  assert.equal(await page.locator('#controls [data-key="snap"]').count(), 0);
 
 
   for (const [width, height] of [[1280, 900], [375, 810], [320, 740]]) {
     await page.setViewportSize({ width, height });
     console.log('Checking packing controls at', width, height);
     await page.goto('http://127.0.0.1:5199/game.html'); await waitPlan(); await restart();
-    for (const key of ['route', 'reset', 'settings', 'undo', 'redo', 'remove', 'snap']) {
+    for (const key of ['undo', 'redo', 'remove', 'snap']) assert.equal(await page.locator('[data-key="' + key + '"]').count(), 0);
+    for (const key of ['route', 'reset', 'settings']) {
       assert.equal(await page.locator('#controls button[data-key="' + key + '"]').count(), 1);
       assert.equal(await page.locator('#menu button[data-key="' + key + '"]').count(), 0);
     }
@@ -233,13 +235,9 @@ try {
     await page.keyboard.press('ArrowRight');
     assert.ok(Math.abs((await load())[0].a - Math.PI / 180) < 0.001, 'keyboard ring can turn one degree');
     await page.keyboard.press('Home');
-    await page.getByRole('button', { name: 'Snap rotation to fifteen degrees', exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: 'Snap rotation to fifteen degrees', exact: true }).getAttribute('aria-pressed'), 'true');
-    const snap = await ringPoint();
-    await page.mouse.move(snap.x, snap.y); await page.mouse.down();
-    for (let deg = 1; deg <= 38; deg++) await page.mouse.move(snap.cx + Math.cos(deg * Math.PI / 180) * snap.r, snap.cy + Math.sin(deg * Math.PI / 180) * snap.r);
-    assert.ok(Math.abs((await load())[0].a - Math.PI / 4) < 0.02);
-    await page.mouse.up();
+    // Shift and the arrows turn the ring fifteen degrees at a time.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
+    assert.ok(Math.abs((await load())[0].a - Math.PI / 4) < 0.02, 'Shift and the arrows turn fifteen degrees');
     const previous = (await load())[0];
     const cancelPoint = await ringPoint(Math.PI / 4);
     await page.mouse.move(cancelPoint.x, cancelPoint.y); await page.mouse.down();
@@ -265,17 +263,19 @@ try {
     assert.equal((await load()).length, 1, 'undo during a drag cancels the gesture without undoing an earlier placement');
     assert.ok(Math.hypot((await load())[0].p.x - previous.p.x, (await load())[0].p.y - previous.p.y) < 0.01);
     await selectFirst();
-    await page.getByRole('button', { name: 'Return to cargo', exact: true }).click();
-    assert.equal((await load()).length, 0);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.locator('#game-container canvas').focus();
+    await page.keyboard.press('Delete');
+    assert.equal((await load()).length, 0, 'Delete returns the selected piece to the cargo');
+    await page.keyboard.press('Control+z');
     assert.equal((await load()).length, 1);
     await page.getByRole('button', { name: 'Auto-pack', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('#controls [data-key="start"]')?.classList.contains('ready') && !document.querySelector('#controls [data-key="undo"]')?.disabled);
+    await page.waitForFunction(() => document.querySelector('#controls [data-key="start"]')?.classList.contains('ready'));
+    await page.waitForTimeout(300);
     const packed = await load();
     assert.ok(packed.length > 1);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.keyboard.press('Control+z');
     assert.equal((await load()).length, 1, 'Auto-pack must be one undo step');
-    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await page.keyboard.press('Control+Shift+z');
     assert.equal((await load()).length, packed.length);
     await page.getByRole('button', { name: 'View route', exact: true }).click();
     assert.equal(await page.locator('dialog[open]').count(), 1);
@@ -313,9 +313,9 @@ try {
   });
   const glued = await load();
   assert.ok(glued.some(p => p.grip));
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.keyboard.press('Control+z');
   assert.ok(!(await load()).some(p => p.grip));
-  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await page.keyboard.press('Control+Shift+z');
   assert.ok((await load()).some(p => p.grip));
   assert.deepEqual(errors, []);
   await writeFile('test-artifacts/packing-controls.json', JSON.stringify(metrics, null, 2));

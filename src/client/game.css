@@ -237,6 +237,19 @@ button.icon svg {
   transform: translateY(2px);
 }
 
+/* Today's delivery keeps the other levels out of sight: its name, Today, and nothing to open. */
+#levels-open.today {
+  cursor: default;
+}
+
+#levels-open.today:hover {
+  background: var(--panel);
+}
+
+#levels-open.today > svg {
+  display: none;
+}
+
 #job {
   min-width: 0;
   overflow: hidden;
@@ -3582,7 +3595,7 @@ button.icon[hidden] {
 }
 
 .route-preview {
-  width: min(1000px, calc(100vw - 16px));
+  width: min(820px, calc(100vw - 16px));
   /* No bottom padding: the button's bar sits flush with the bottom edge. */
   padding: 16px 20px 0;
 }
@@ -3620,19 +3633,61 @@ button.icon[hidden] {
   font-weight: 800;
 }
 
+/* The load under the delivery's name, quiet beside it. */
+.route-preview > h2 {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.route-preview > p.route-sub {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
 .route-more {
   margin-top: 10px;
   font-size: 14px;
 }
 
+/* Tips sit behind a small paper pill with a bulb, not a line of underlined text. */
 .route-more summary {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  gap: 8px;
   min-height: var(--tap);
+  padding: 0 16px 0 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 2px 0 var(--ink);
   font-weight: 800;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  list-style: none;
   cursor: pointer;
+}
+
+.route-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.route-more summary:hover {
+  background: var(--sun);
+}
+
+.route-more summary svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--sun);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.route-more[open] summary {
+  background: var(--sun);
 }
 
 .route-more summary:focus-visible {
@@ -3642,15 +3697,23 @@ button.icon[hidden] {
 }
 
 .route-more[open] > p {
-  margin: 0 0 8px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
   animation: unfold 220ms ease-out both;
 }
 
-.route-preview svg {
+/* The map in an ink frame, like the cards and buttons. */
+.route-preview > svg {
   display: block;
   width: 100%;
   height: auto;
   margin: 12px 0 4px;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 3px 0 var(--ink);
+  overflow: hidden;
 }
 
 /* Like Item settings' actions: Pack the truck stays in reach while a long briefing scrolls. */
@@ -3659,6 +3722,7 @@ button.icon[hidden] {
   bottom: -1px;
   z-index: 1;
   display: flex;
+  justify-content: flex-end;
   margin: 12px -20px 0;
   padding: 10px 20px 12px;
   background: var(--paper);
@@ -4445,6 +4509,9 @@ button.icon[hidden] {
 .controls.packing-controls { gap: 12px; }
 .control-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .control-level { padding-left: 12px; border-left: 2px solid var(--raised-hover); }
+/* With no piece tools in the dock, the level actions start it, with no line before them. */
+.control-item:empty { display: none; }
+.control-item:empty + .control-level { padding-left: 0; border-left: 0; }
 .control-main { margin-left: auto; }
 .controls.packing-controls button.icon { min-width: 44px; padding-inline: 9px; }
 .controls.packing-controls button[data-key='pack'] { margin-left: 0; }
@@ -4478,6 +4545,7 @@ button.icon[hidden] {
   .control-group { gap: 5px; }
   .control-item { grid-column: 1; grid-row: 1; }
   .control-level { grid-column: 1; grid-row: 2; padding: 0; border: 0; }
+  .control-item:empty + .control-level { grid-row: 1 / 3; }
   .control-main { grid-column: 2; grid-row: 1 / 3; flex-direction: column; align-items: stretch; margin: 0; gap: 5px; }
   .controls.packing-controls .control-main button[data-key='start'] { min-width: 92px; max-width: none; font-size: 15px; padding-inline: 10px; }
   .controls.packing-controls .control-main button[data-key='pack'].labelled span {
