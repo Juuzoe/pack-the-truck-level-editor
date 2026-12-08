@@ -19,6 +19,8 @@ try {
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
   const errors = [], metrics = [];
   const page = await browser.newPage();
+  // The game opens on today's delivery, and the card that introduces its animals would cover the page.
+  await page.addInitScript(() => localStorage.setItem('pack-the-truck:animal-tips:v1', JSON.stringify(['tortoise', 'sheep', 'crocodile', 'sloth'])));
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error' && message.text().includes('hit an error in a frame')) errors.push(message.text()); });
   for (const [width, height] of [[375, 320], [700, 320]]) {

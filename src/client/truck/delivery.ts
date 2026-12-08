@@ -35,6 +35,7 @@ import { currentStreak, dailyLevel, dayOf } from '../../shared/daily';
 import { cleanName } from '../../shared/player';
 import {
   CUSTOM_LEVEL,
+  LEVELS,
   called,
   calledCap,
   describeJob,
@@ -501,8 +502,6 @@ export function createDelivery(
         : 'Your level, not published yet'
     : tutorial
       ? 'Tutorial'
-      : set.id === 'picked'
-      ? `Player level by ${job.by ?? 'a player'}`
       : set.id === 'new'
       ? 'New level'
       : set.id === 'normal'
@@ -2164,7 +2163,7 @@ export function createDelivery(
     if (tutorial) {
       return [
         { key: 'again', label: 'Try again', primary: true, onClick: retry },
-        { key: 'next', label: 'First delivery', lead: true, onClick: () => env.restart(0) },
+        { key: 'next', label: 'First level', lead: true, onClick: () => env.restart(levelsOf(LEVELS)[0] ?? 0) },
       ];
     }
     // With both tries used, Next takes Try again's place and the focus.
@@ -2176,7 +2175,7 @@ export function createDelivery(
       // A set of one level has no next one: the button opens the list of levels instead.
       levels.length === 1
         ? { key: 'next', label: 'More levels', onClick: env.openLevels, ...onward }
-        : { key: 'next', label: last ? (newLevel ? 'Back to new level 1' : set.id === 'maksym' ? 'Back to Maksym’s level 1' : 'Back to delivery 1') : setLabel ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)), ...onward },
+        : { key: 'next', label: last ? (set.id === 'levels' ? 'Back to level 1' : newLevel ? 'Back to new level 1' : set.id === 'maksym' ? 'Back to Maksym’s level 1' : 'Back to delivery 1') : setLabel || set.id === 'levels' ? 'Next level' : 'Next delivery', onClick: () => env.restart(stepLevel(level, 1)), ...onward },
     ];
   }
 
@@ -2214,7 +2213,7 @@ export function createDelivery(
         note: done.proven
           ? customRun
             ? 'Your Level tools settings change how the pieces behave, so this run can’t publish your level. In Level tools, choose Reset all and then Apply settings, and drive it again. To change pieces on this level only, use Balance in the level editor.'
-            : 'This run shows your level can be done, so you can publish it here or later from the Drafts tab of Levels.'
+            : 'This run shows your level can be done, so you can publish it here or later from the Create tab of Levels.'
           : 'To publish your level, finish it with two stars and its mission complete.',
       });
       return;
@@ -2242,7 +2241,7 @@ export function createDelivery(
     hud.resultActions(resultActions());
     const made = customTitle(unnamed(custom.spec));
     hud.askName(
-      `Other players see this name on the Players tab. Leave it empty to call the level ${made}.`,
+      `Other players see this name on the Create tab. Leave it empty to call the level ${made}.`,
       custom.spec.name ?? '',
       (typed) => {
         const checked = cleanLevelName(typed);
@@ -2287,8 +2286,8 @@ export function createDelivery(
     hud.resultActions(resultActions());
     hud.updateResult({
       note: changes
-        ? 'Your changes are published. They replaced the level on the Players tab, and its board starts again.'
-        : 'Your level is published. You and other players will find it under Levels, on the Players tab.',
+        ? 'Your changes are published. They replaced the level on the Create tab, and its board starts again.'
+        : 'Your level is published. You and other players will find it under Levels, on the Create tab.',
     });
   }
 

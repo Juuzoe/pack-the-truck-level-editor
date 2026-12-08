@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDaily, isLeaderboard, isScoreResponse, parseCrashReport } from './api.ts';
 import { DAY_MS, currentStreak, dailyLevel, dayOf, extendStreak, formatStreak, mergeStreaks, parseStreak, runDay } from './daily.ts';
-import { CLASSIC_COUNT, JOBS, animalsOf } from './levels.ts';
+import { ANIMALS } from './items.ts';
+import { JOBS, LEVELS, animalsOf, levelsOf } from './levels.ts';
+import { SCENES, sceneFor } from './scenes.ts';
 
 void test('a day changes at midnight UTC', () => {
   const day = 20_400;
@@ -11,21 +13,15 @@ void test('a day changes at midnight UTC', () => {
   assert.equal(dayOf((day + 1) * DAY_MS), day + 1);
 });
 
-void test('every classic delivery comes up once in each round of days, and neighbouring days differ', () => {
-  const start = 20_400;
-  const round = Array.from({ length: CLASSIC_COUNT }, (_, i) => dailyLevel(start + i));
-  assert.deepEqual([...round].sort((a, b) => a - b), Array.from({ length: CLASSIC_COUNT }, (_, i) => i));
-  for (let day = start; day < start + 3 * CLASSIC_COUNT; day++) {
+void test('the levels come round one a day in the order of the list, and neighbouring days differ', () => {
+  const levels = levelsOf(LEVELS);
+  const first = dayOf(Date.UTC(2026, 11, 9));
+  assert.deepEqual(Array.from({ length: levels.length }, (_, i) => dailyLevel(first + i)), levels, 'the first judging day brings the first level');
+  for (let day = first - 30; day < first + 30; day++) {
     assert.notEqual(dailyLevel(day), dailyLevel(day + 1), `day ${day}`);
-    assert.equal(dailyLevel(day), dailyLevel(day + CLASSIC_COUNT));
+    assert.equal(dailyLevel(day), dailyLevel(day + levels.length));
+    assert.ok(levels.includes(dailyLevel(day)));
   }
-  assert.ok(dailyLevel(-5) >= 0 && dailyLevel(-5) < CLASSIC_COUNT);
-});
-
-void test('the new levels left every day of the rotation as it was', () => {
-  // 22 November 2026 was the giraffe convoy before the new levels were added. It carries a
-  // crocodile now, as the tall load convoy.
-  assert.equal(JOBS[dailyLevel(dayOf(Date.UTC(2026, 10, 22)))]?.name, 'Tall load convoy');
 });
 
 void test('a run counts for the day it names, give or take a day of clock drift', () => {
@@ -88,14 +84,14 @@ void test('the daily answer is checked, and a score without one still passes', (
   assert.equal(isScoreResponse({ ...score, daily: { ...daily, streak: null } }), false);
 });
 
-void test('every judging day of the hackathon brings an animal, with the petting zoo at the deadline', () => {
+void test('the judging days of the hackathon bring every level, every animal and every world', () => {
   // The deadline is 8 December 2026 at 18:00 PT, already 9 December in UTC.
-  const deadline = dayOf(Date.UTC(2026, 11, 9));
-  assert.equal(JOBS[dailyLevel(deadline)]?.name, 'Petting zoo run');
-  for (let day = deadline; day <= dayOf(Date.UTC(2026, 11, 20)); day++) {
-    const job = JOBS[dailyLevel(day)];
-    assert.ok(job && animalsOf(job).length > 0, `${new Date(day * DAY_MS).toISOString().slice(0, 10)}: ${job?.name}`);
-  }
+  const days = Array.from({ length: 12 }, (_, i) => dailyLevel(dayOf(Date.UTC(2026, 11, 9)) + i));
+  assert.deepEqual([...new Set(days)].sort((a, b) => a - b), levelsOf(LEVELS));
+  const jobs = days.map((level) => ({ level, job: JOBS[level]! }));
+  assert.deepEqual([...new Set(jobs.flatMap(({ job }) => animalsOf(job).map((a) => a.shape)))].sort(), [...ANIMALS].sort());
+  assert.deepEqual([...new Set(jobs.map(({ level, job }) => sceneFor(level, job)))].sort(), [...SCENES].sort());
+  assert.ok(DAY_MS > 0);
 });
 
 void test('a reported crash is read only when it is whole numbers and something was lost', () => {

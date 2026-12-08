@@ -1,4 +1,4 @@
-import { CLASSIC_COUNT } from './levels.ts';
+import { LEVELS, levelsOf } from './levels.ts';
 
 /**
  * The delivery of the day. A day is a whole UTC day counted from 1 January 1970, so every
@@ -9,35 +9,16 @@ export const DAY_MS = 86_400_000;
 export const dayOf = (ms: number): number => Math.floor(ms / DAY_MS);
 
 /**
- * The order the deliveries come round in: a fixed shuffle, so neighbouring days get different
- * trucks and every classic delivery comes up once in each round of `CLASSIC_COUNT` days. The
- * new levels stay out of it, so adding them left every day's truck as it was.
+ * The first day of the hackathon's judging, 9 December 2026, which brings the first level of the
+ * list. From there the levels come round one a day in the order the list has them.
  */
-function shuffled(n: number): number[] {
-  const list = Array.from({ length: n }, (_, i) => i);
-  // Picked so the judging days of the hackathon (9 to 20 December 2026) all carry an animal,
-  // with the petting zoo at the deadline. Adding or removing a delivery reshuffles every day:
-  // daily.test.ts then fails, and a new seed has to be picked.
-  let seed = 0xb2c793;
-  const next = () => {
-    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-    return seed / 2 ** 32;
-  };
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(next() * (i + 1));
-    const a = list[i] ?? 0;
-    list[i] = list[j] ?? 0;
-    list[j] = a;
-  }
-  return list;
-}
-
-const ORDER = shuffled(CLASSIC_COUNT);
+const FIRST_DAY = Date.UTC(2026, 11, 9) / DAY_MS;
 
 /** The level index of the delivery of the day. */
 export function dailyLevel(day: number): number {
-  const n = ORDER.length;
-  return ORDER[((day % n) + n) % n] ?? 0;
+  const order = levelsOf(LEVELS);
+  const n = order.length;
+  return order[(((day - FIRST_DAY) % n) + n) % n] ?? 0;
 }
 
 /**

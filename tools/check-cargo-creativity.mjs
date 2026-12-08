@@ -23,6 +23,8 @@ try {
   }
   browser = await chromium.launch({ headless: true,args: ['--no-sandbox','--enable-unsafe-swiftshader'] });
   const page = await browser.newPage();
+  // The game opens on today's delivery, and the card that introduces its animals would cover the page.
+  await page.addInitScript(() => localStorage.setItem('pack-the-truck:animal-tips:v1', JSON.stringify(['tortoise', 'sheep', 'crocodile', 'sloth'])));
   page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(15000);
   const errors = [];
   page.on('pageerror',error => errors.push(error.message));
@@ -59,7 +61,7 @@ try {
   console.log('Saved the 15-object SVG reference sheet.');
   const openEditor=async () => {
     await page.locator('#levels-open').click();
-    await page.getByRole('button',{ name:'Drafts',exact:true }).click();
+    await page.getByRole('button',{ name:'Create',exact:true }).click();
     const edit=page.locator('#levels [data-at^="edit:"]').first();
     if (await edit.count()) await edit.click();
     else await page.getByRole('button',{ name:'Build a level',exact:true }).click();

@@ -1,7 +1,7 @@
 import { dailyLevel, dayOf } from '../../shared/daily';
 import { customPieces, customTitle } from '../../shared/custom';
-import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, levelsOf, setOf, type LevelSet } from '../../shared/levels';
-import { currentCustom, playDraft, playingTutorial } from './custom-play';
+import { CUSTOM_LEVEL, LEVELS, describeJob, jobAt, levelsOf } from '../../shared/levels';
+import { playDraft, playingTutorial } from './custom-play';
 import { TRASH, showPlayerLevels } from './player-levels';
 import { triesPips } from './hud';
 import { localBest, triesUsed } from './storage';
@@ -10,44 +10,27 @@ import { listTeamLevels, removeTeamLevel, teamLevelsOn } from './team-levels';
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 
-/** A tab of the menu: a set of levels, or the player's drafts. */
-export type LevelsTab = LevelSet['id'] | 'drafts';
+/** A tab of the menu: the game's levels, or making levels and the levels players made. */
+export type LevelsTab = 'levels' | 'create';
 
-/** The sets the menu lists, each on a tab of its own. The classic deliveries are the daily ones. */
 const TABS: { id: LevelsTab; label: string; intro: string }[] = [
   {
-    id: 'maksym',
-    label: 'Maksym',
-    intro: 'Six hard deliveries, each with a truck and a road built for its load.',
+    id: 'levels',
+    label: 'Levels',
+    intro: 'The levels of the game. One of them comes round as today’s delivery each day.',
   },
   {
-    id: 'new',
-    label: 'New',
-    intro: 'Ten longer, harder deliveries. Each asks for something new: a stop on the way, more cargo than fits, ice on a hot day or a mission of its own.',
-  },
-  {
-    id: 'normal',
-    label: 'Normal',
-    intro: 'Levels built and played through by hand, each around one idea.',
-  },
-  {
-    id: 'player',
-    label: 'Players',
-    intro: 'The levels you published, then deliveries built by other players. Every truck that loses something on your level counts as a wreck for you.',
-  },
-  {
-    id: 'drafts',
-    label: 'Drafts',
-    intro: 'Levels you are building. Play one to try it, edit it, and publish it once you have finished it with two stars and its mission complete.',
+    id: 'create',
+    label: 'Create',
+    intro: 'Build a level of your own, carry on with your drafts, and play the levels other players published.',
   },
 ];
 
 /**
- * Levels: Maksym's levels, the new levels, the normal levels and the player levels on four
- * tabs. A built-in level shows its name and this browser's best; a player level shows who built
- * it and how many trucks it has wrecked, and the player's own drafts and levels come first
- * (player-levels.ts). Picking one opens it. From any of them, the last button goes back to
- * today's delivery.
+ * Levels on two tabs: the game's levels, and Create, with the player's drafts and levels and the
+ * levels other players published (player-levels.ts). A level of the game shows its name, this
+ * browser's best and its tries; a player level shows who built it and how many trucks it has
+ * wrecked. Picking one opens it. Away from today's delivery, the last button goes back to it.
  */
 export function openLevelsMenu(current: number, go: (level: number) => void, tab?: LevelsTab): void {
   document.getElementById('levels')?.remove();
@@ -75,7 +58,7 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
   const intro = document.createElement('p');
   const list = document.createElement('ol');
   list.className = 'levels-list';
-  // What the last action on the Players tab did, such as a deleted draft.
+  // What the last action on the Create tab did, such as a deleted draft.
   const said = document.createElement('div');
   said.className = 'levels-said';
   said.setAttribute('role', 'status');
@@ -92,30 +75,22 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
   /** Counts the times the player levels were asked for, so a late answer for another tab is dropped. */
   let asked = 0;
 
-  /**
-   * The Players tab, the player's levels and then the newest levels by other players, or the
-   * Drafts tab, the levels the player is building.
-   */
-  const showPlayer = (part: 'players' | 'drafts'): void => {
+  /** The Create tab: building a level, the player's drafts and levels, then other players' levels. */
+  const showCreate = (): void => {
     const ask = ++asked;
     showPlayerLevels({
-      part,
       list,
       said,
       go,
       finish,
       // The editor comes back to the drafts.
-      reopen: () => openLevelsMenu(current, go, 'drafts'),
+      reopen: () => openLevelsMenu(current, go, 'create'),
       stillHere: () => ask === asked && dialog.isConnected,
-      picked: () => {
-        const set = LEVEL_SETS.find((s) => s.id === 'picked');
-        return set ? levelsOf(set).map((level, i) => levelRow(level, i, `By ${jobAt(level).by ?? 'a player'}. `)) : [];
-      },
     });
   };
 
   /**
-   * The team's levels from their drafts, after the New tab's own (`teamLevelsOn`). Each plays
+   * The team's levels from their drafts, after the Levels tab's own (`teamLevelsOn`). Each plays
    * like a test drive of its draft, and can be taken out of the tab again.
    */
   const teamRows = (): HTMLLIElement[] =>
@@ -148,12 +123,12 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
       out.type = 'button';
       out.className = 'icon';
       out.innerHTML = TRASH;
-      out.title = `Take ${title} out of the New tab`;
+      out.title = `Take ${title} out of the Levels tab`;
       out.setAttribute('aria-label', out.title);
       out.onclick = () => {
         removeTeamLevel(t.draft);
-        show('new');
-        said.textContent = `${title} is out of the New tab.`;
+        show('levels');
+        said.textContent = `${title} is out of the Levels tab.`;
         list.querySelector('button')?.focus({ preventScroll: true });
       };
       item.append(pick, out);
@@ -212,16 +187,14 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.set === id));
     intro.textContent = tab.intro;
     said.textContent = '';
-    if (id === 'player' || id === 'drafts') {
-      showPlayer(id === 'player' ? 'players' : 'drafts');
+    if (id === 'create') {
+      showCreate();
       return null;
     }
     asked++;
-    const set = LEVEL_SETS.find((s) => s.id === id);
-    if (!set) return null;
     playing = null;
-    const rows = levelsOf(set).map((level, i) => levelRow(level, i));
-    if (id === 'new' && teamLevelsOn()) rows.push(...teamRows());
+    const rows = levelsOf(LEVELS).map((level, i) => levelRow(level, i));
+    if (teamLevelsOn()) rows.push(...teamRows());
     list.replaceChildren(...rows);
     return playing;
   };
@@ -237,11 +210,10 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
 
   const actions = document.createElement('div');
   actions.className = 'levels-actions';
-  // A picked player level is on the Players tab, and a draft on a test drive on the Drafts tab.
-  // The tutorial plays in the player level's slot, but it belongs with the deliveries.
-  const here: LevelsTab =
-    current === CUSTOM_LEVEL && playingTutorial() ? 'classic' : current === CUSTOM_LEVEL && currentCustom()?.draft ? 'drafts' : setOf(current).id === 'picked' ? 'player' : setOf(current).id;
-  if (here !== 'classic') {
+  // A player level or a draft on a test drive is on the Create tab. The tutorial plays in the
+  // player level's slot, but it belongs with the levels.
+  const here: LevelsTab = current === CUSTOM_LEVEL && !playingTutorial() ? 'create' : 'levels';
+  if (current !== dailyLevel(dayOf(Date.now()))) {
     const back = document.createElement('button');
     back.type = 'button';
     back.textContent = 'Back to today’s delivery';
@@ -260,9 +232,8 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
 
   dialog.append(header, tabs, intro, said, list, ...(actions.childElementCount ? [actions] : []));
   document.body.append(dialog);
-  // The menu opens on the tab of the level being played, or on the first tab from a classic one.
-  // Or on the tab the caller asked for: the home screen's link to the levels from players.
-  const shown = show(tab && TABS.some((t) => t.id === tab) ? tab : TABS.some((t) => t.id === here) ? here : 'maksym');
+  // The menu opens on the tab of the level being played, or on the tab the caller asked for.
+  const shown = show(tab && TABS.some((t) => t.id === tab) ? tab : here);
   dialog.showModal();
   (shown ?? playing ?? list.querySelector('button'))?.focus();
 }

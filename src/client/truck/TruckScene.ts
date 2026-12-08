@@ -223,7 +223,7 @@ export class TruckScene extends Phaser.Scene {
 
     // The home screen's level links open the game with the list of levels showing.
     const opening = takeOpeningMenu();
-    if (opening) openLevelsMenu(this.level, (level) => restart(level), opening === 'player' ? 'player' : undefined);
+    if (opening) openLevelsMenu(this.level, (level) => restart(level), opening === 'player' ? 'create' : undefined);
 
     const canvas = this.game.canvas;
     canvas.tabIndex = 0;

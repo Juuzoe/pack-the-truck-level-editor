@@ -20,6 +20,8 @@ try {
   page.on('pageerror', e => { errors.push(e.message); console.error('Browser error:', e.message); });
   page.on('console', m => { if (m.type() === 'error' && m.text().includes('hit an error in a frame')) errors.push(m.text()); });
   await page.addInitScript(() => localStorage.setItem('pack-the-truck:coach:v1', 'done'));
+  // The game opens on today's delivery, and the card that introduces its animals would cover the page.
+  await page.addInitScript(() => localStorage.setItem('pack-the-truck:animal-tips:v1', JSON.stringify(['tortoise', 'sheep', 'crocodile', 'sloth'])));
   const waitPlan = () => page.waitForFunction(() => window.__scene?.state?.phase === 'plan');
   const restart = async (level = 0, blueprint) => {
     await page.evaluate(({ level, blueprint }) => {

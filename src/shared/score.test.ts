@@ -2,7 +2,7 @@ import { itemBasePoints } from './items.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isLeaderboard } from './api.ts';
-import { BUILT_IN_COUNT, CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
+import { BUILT_IN_COUNT, CLASSIC_COUNT, LEVELS, LEVEL_SETS, JOBS, levelsOf, ORIGINAL_JOBS, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { clockWorth } from './clock.ts';
 import { bestPoints, maxPoints, parseResult, pointsFromRankScore, rankScore } from './score.ts';
@@ -15,26 +15,21 @@ void test('level indexes wrap in both directions', () => {
   assert.equal(levelIndex(-1), JOBS.length - 1);
 });
 
-void test('the arrows go round the classic deliveries and the new levels separately', () => {
+void test('the arrows go round the levels of the game, and an older set on its own', () => {
+  // The game's levels are the ones kept from the level editor, after every hand-written one.
+  const levels = levelsOf(LEVELS);
+  assert.deepEqual(levels, JOBS.map((_, level) => level).filter((level) => level >= BUILT_IN_COUNT));
+  assert.ok(levels.length >= 5 && levels.length <= 12, `${levels.length} levels`);
+  assert.equal(stepLevel(levels.at(-1)!, 1), levels[0]);
+  assert.equal(stepLevel(levels[0]!, -1), levels.at(-1));
+  for (const level of levels) assert.equal(setOf(level).id, 'levels');
+  // The older levels keep their numbers, which their scores are kept under.
   assert.equal(stepLevel(CLASSIC_COUNT - 1, 1), 0);
-  assert.equal(stepLevel(0, -1), CLASSIC_COUNT - 1);
-  // After the ten new levels come the team's ones kept from the level editor, then the first
-  // again. The players' picked ones are a set of their own.
-  const team = JOBS.map((job, level) => (level >= BUILT_IN_COUNT && !job.by ? level : -1)).filter((level) => level >= 0);
-  const afterTen = team[0] ?? CLASSIC_COUNT;
-  const lastNew = team.at(-1) ?? CLASSIC_COUNT + 9;
-  assert.equal(stepLevel(CLASSIC_COUNT + 9, 1), afterTen);
-  assert.equal(stepLevel(lastNew, 1), CLASSIC_COUNT);
-  assert.equal(stepLevel(CLASSIC_COUNT, -1), lastNew);
   assert.equal(setOf(CLASSIC_COUNT).id, 'new');
   assert.equal(setOf(CLASSIC_COUNT + 10).id, 'normal');
   assert.equal(setOf(BUILT_IN_COUNT - 1).id, 'maksym');
-  for (let level = BUILT_IN_COUNT; level < JOBS.length; level++) assert.equal(setOf(level).id, JOBS[level]?.by ? 'picked' : 'new');
   assert.equal(setOf(CLASSIC_COUNT - 1).id, 'classic');
-  assert.deepEqual(LEVEL_SETS.map((s) => [s.id, s.first, s.count]), [['classic', 0, 23], ['new', 23, 10], ['picked', 0, 0], ['normal', 33, 1], ['maksym', 34, 6]]);
-  // Every level kept from the editor is in exactly one set.
-  const kept = LEVEL_SETS.flatMap((s) => s.more ?? []);
-  assert.deepEqual([...kept].sort((a, b) => a - b), JOBS.map((_, level) => level).filter((level) => level >= BUILT_IN_COUNT));
+  assert.deepEqual(LEVEL_SETS.map((s) => [s.id, s.first, s.count]), [['levels', BUILT_IN_COUNT, levels.length], ['classic', 0, 23], ['new', 23, 10], ['normal', 33, 1], ['maksym', 34, 6]]);
   // A set of one level leads back to itself.
   assert.equal(stepLevel(33, 1), 33);
 });

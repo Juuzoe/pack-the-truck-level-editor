@@ -50,7 +50,7 @@ export function putTeamLevel(draft: string, spec: CustomSpec, title: string, cha
   const levels = read();
   const before = levels.find((l) => l.draft === draft);
   const ok = write([...levels.filter((l) => l.draft !== draft), { draft, spec: structuredClone(spec), at: before?.at ?? Date.now() }]);
-  return { ok, says: ok ? `${title} is in the New tab on this device only. ${changes ? 'The changes are' : 'It is'} not online.` : `${title} could not go in the New tab, because this browser is not saving anything.` };
+  return { ok, says: ok ? `${title} is in the Levels tab on this device only. ${changes ? 'The changes are' : 'It is'} not online.` : `${title} could not go in the Levels tab, because this browser is not saving anything.` };
 }
 
 export function removeTeamLevel(draft: string): void {

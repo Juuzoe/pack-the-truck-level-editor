@@ -17,6 +17,8 @@ try {
   const errors = [];
   page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
   await page.addInitScript(() => localStorage.setItem('pack-the-truck:coach:v1', 'done'));
+  // The game opens on today's delivery, and the card that introduces its animals would cover the page.
+  await page.addInitScript(() => localStorage.setItem('pack-the-truck:animal-tips:v1', JSON.stringify(['tortoise', 'sheep', 'crocodile', 'sloth'])));
   const load = () => page.evaluate(() => window.__scene.delivery.packing());
   const reset = async () => {
     await page.evaluate(() => { window.__old = window.__scene.delivery; window.__scene.scene.restart({ level: 0, quiet: true }); });
