@@ -10,7 +10,7 @@ NEVER: gradient text, glows or blurred orbs, emoji as icons, scroll-triggered en
 display: the rounded system stack in `--font`, weight 800
 text:    the same stack, 600 to 700
 mono:    none
-scale:   the home logo is drawn lettering (tools/build-logo.mjs); Play 32px against 15 to 17px body, about 2:1
+scale:   the home logo is the team's approved truck picture (`src/client/art/approved-truck-logo.webp`); Play 32px against 15 to 17px body, about 2:1
 tracking: display -0.02em, body 0
 leading: display 0.95, body 1.45
 

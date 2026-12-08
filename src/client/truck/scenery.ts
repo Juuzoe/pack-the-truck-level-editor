@@ -1,7 +1,7 @@
 import type { Painter } from './painter';
 import type { Vec } from './core';
-import { Brush, drawProp, roadsideItems, type Item } from './scene-things';
-import { bandOf, thingOf, type Life, type Prop, type Scene } from './scenes';
+import { Brush, drawProp, roadsideItems, type Item } from './scene-things.ts';
+import { bandOf, thingOf, type Life, type Prop, type Scene } from './scenes.ts';
 
 /**
  * The near part of a world: the ground behind the road, what stands on it, and the field in
@@ -31,6 +31,8 @@ export type Scenery = {
   depot?: { x: number; size: number };
   /** The world this delivery drives through. */
   scene: Scene;
+  /** On the home screen the sun stands clear above the hills, so its whole face shows, smile and all. */
+  sunClear?: boolean;
 };
 
 /** The scenery is drawn at this share of the truck's scale: a little way behind the road. */
@@ -502,9 +504,10 @@ function fieldOf(scene: Scene): FieldKind[] {
  * Stones, plants and small animals in the field in front of the road, each world with its own,
  * in rows from the road down to the bottom of the picture: the further down, the nearer and
  * the larger. They pass faster than the road, which reads as depth. `under` is the road's
- * lower edge below the truck, `edge` gives it at any x (a thing is left out where the road
- * dips over its place), `shift` is how far the road has run on screen, and `u` is the size of
- * a road unit.
+ * lower edge below the truck, `edge` gives it at any x, `shift` is how far the road has run on
+ * screen, and `u` is the size of a road unit. Each thing stands on the ground below the road at
+ * its own place, like the grass, so it rises and falls with the road on a hill and stays where
+ * it is when the camera follows the truck up or down.
  */
 export function drawField(
   P: Painter,
@@ -535,18 +538,15 @@ export function drawField(
   const n = Math.ceil((Math.ceil(Math.max(6000 * u, x1 - x0 + 160 * u) / gap) + 1) / kinds.length) * kinds.length;
   const span = n * gap;
   const from = x0 - 80 * u;
-  const alpha = P.alpha;
   for (let i = 0; i < n; i++) {
     const row = (i * 7) % rows;
     const reach = 1 + row * 0.28;
     const at = i * gap + (i % 2) * 60 * u - shift * (1.2 + row * 0.12);
     const x = from + ((((at - from) % span) + span) % span);
-    const y = under + depth(row);
     const size = (0.82 + reach * 0.28) * u;
-    const fade = Math.max(0, Math.min(1, (y - 26 * size - edge(x)) / (12 * u)));
     const kind = kinds[i % kinds.length];
-    if (!kind || fade <= 0 || x > x1 + 60 * size) continue;
-    P.alpha = alpha * fade;
+    if (!kind || x > x1 + 60 * size) continue;
+    const y = edge(x) + depth(row);
     P.save();
     P.translate(x, y);
     P.scale(size * 1.25);
@@ -554,12 +554,11 @@ export function drawField(
     else drawProp(B, kind as Prop);
     P.restore();
   }
-  P.alpha = alpha;
-  if (scene.life.includes('tumbleweed')) tumbleweed(P, x1, under + depth(0) - 8 * u, shift, u, clock);
+  if (scene.life.includes('tumbleweed')) tumbleweed(P, x1, (x) => edge(x) + depth(0) - 8 * u, shift, u, clock);
 }
 
 /** A tumbleweed bowling along beside the road on the wind, coming in at one edge and leaving at the other. */
-function tumbleweed(P: Painter, x1: number, y: number, shift: number, u: number, clock: number): void {
+function tumbleweed(P: Painter, x1: number, ground: (x: number) => number, shift: number, u: number, clock: number): void {
   if (!clock) return;
   // On the ground like the rest of the field, so the camera's moves leave it where it is.
   const span = 3000 * u;
@@ -569,7 +568,7 @@ function tumbleweed(P: Painter, x1: number, y: number, shift: number, u: number,
   const x = to - ((((to - at) % span) + span) % span);
   const hop = Math.abs(Math.sin(run / (34 * u))) * 7 * u;
   P.save();
-  P.translate(x, y - 8 * u - hop);
+  P.translate(x, ground(x) - 8 * u - hop);
   P.rotate(-run / (9 * u));
   P.scale(u);
   P.circle(0, 0, 8, null, '#8a6f52', 1.4);

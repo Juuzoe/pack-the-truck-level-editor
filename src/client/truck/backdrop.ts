@@ -54,8 +54,15 @@ function sky(P: Painter, f: Frame): void {
 function sun(P: Painter, f: Frame, W: number): void {
   const { colour, glow, rise, size = 1 } = f.scenery.scene.sun;
   const x = W * 0.82;
-  const y = rise === undefined ? 91 : f.line - rise * f.unit;
   const s = size;
+  let y = rise === undefined ? 91 : f.line - rise * f.unit;
+  if (f.scenery.sunClear) {
+    // Above the top of the highest band of hills, smile included, but never off the top.
+    const world = f.scenery.scene.name;
+    const rises = f.scenery.scene.layers.flatMap((l) => ('band' in l && !l.open ? [bandOf(world, l.band)?.rise ?? 0] : []));
+    const hills = f.line - Math.max(0, ...rises) * f.unit;
+    y = Math.max(24 * s, Math.min(y, hills - 16 * s));
+  }
   P.circle(x, y, (50 + Math.sin(f.clock / 1900) * 2.5) * s, glow);
   P.circle(x, y, 36 * s, colour);
   const face = '#b8742a';

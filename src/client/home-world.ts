@@ -58,6 +58,8 @@ export function startHomeWorld(parent: HTMLElement, logo: HTMLElement): () => vo
         base: this.road, scale: this.unit, zoom: 1,
         // The menu has no packing gap: the fence and scenery continue behind the logo.
         clear: [-10000, -9999], top: -10000, room: [0, 0], scene: SCENE_LIST[world],
+        // The setting sun of the dusk would hide its smile behind the hills.
+        sunClear: true,
       };
       const P = layer.pen;
       P.begin();

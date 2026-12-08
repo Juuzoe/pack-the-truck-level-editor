@@ -1,6 +1,6 @@
 import type { Painter } from './painter';
 import type { Prop, Roadside, Scene } from './scenes';
-import { thingOf, thingsNamed } from './scenes';
+import { thingOf, thingsNamed } from './scenes.ts';
 
 /**
  * What stands by the road and lies in the field, drawn by the game: buildings, trees and small
@@ -32,12 +32,16 @@ const LAMPLIGHT = '#f8cf7a';
 
 /** Draws shapes the way the world asks: in their colours with a line round them, or all in one colour. */
 export class Brush {
-  constructor(
-    readonly P: Painter,
-    /** The one colour of a world of plain shapes. */
-    private readonly shade: string | undefined,
-    private readonly edge: string
-  ) {}
+  readonly P: Painter;
+  /** The one colour of a world of plain shapes. */
+  private readonly shade: string | undefined;
+  private readonly edge: string;
+
+  constructor(P: Painter, shade: string | undefined, edge: string) {
+    this.P = P;
+    this.shade = shade;
+    this.edge = edge;
+  }
 
   /** Whether this world shows only outlines: details inside a shape are left out. */
   get plain(): boolean {
