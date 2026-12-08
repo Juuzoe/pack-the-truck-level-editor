@@ -1,16 +1,47 @@
-/** Ordinary cargo approved in the reference sheets. Geometry is shared by art and physics. */
+/**
+ * Ordinary cargo approved in the reference sheets. Geometry is shared by art and physics: the
+ * parts' polygons, in order, are the collision shape. Each part is drawn in its own colour with
+ * the ink line round it, like the game's own carton, suitcase and barrel, and the marks are the
+ * few details on top (a hub, a band, a bolt). Flat colours only: no light or shade.
+ */
 export type CargoPoint = readonly [number, number];
 export type CargoPolygon = readonly CargoPoint[];
-export type CargoMark = { points: CargoPolygon; fill: string } | { x: number; y: number; r: number; fill: string } | { points: CargoPolygon; color: string; width: number };
+/** A detail drawn on top. `edge` is the width of an ink line round it; without one it has none. */
+export type CargoMark =
+  | { points: CargoPolygon; fill: string; edge?: number }
+  | { x: number; y: number; r: number; fill: string; edge?: number }
+  | { points: CargoPolygon; color: string; width: number };
+/** Polygons drawn in one colour, `z` deep: the lower drawn first, the same colour joined without a seam. */
+export type CargoPart = { fill: string; z: number; polygons: CargoPolygon[] };
 export type ExtraCargo = {
   id: string; name: string; single: string; mass: number; scale: number;
   material: 'wood' | 'metal' | 'rubber' | 'fabric';
-  fill: string; polygons: CargoPolygon[]; marks: CargoMark[];
+  /** The piece's main colour, for what breaks off it. */
+  fill: string;
+  /** Every part's polygons in order: the collision shape. */
+  polygons: CargoPolygon[];
+  parts: CargoPart[];
+  marks: CargoMark[];
 };
-const wood = '#d6a154', rust = '#bb6651', steel = '#8b9da7', cream = '#f6ead6', sage = '#9da66b';
+/** The game's own pieces' palette (client/truck/cargo-art.ts), with the darker shade of each for parts and lines. */
+const wood = '#d6a154', woodDark = '#ab7a45', bark = '#b98a50', grain = '#885c38';
+const rust = '#bb6651', rustDark = '#93503f';
+const steel = '#8b9da7', steelDark = '#6f818b', steelLine = '#5c6b74';
+const sage = '#9da66b', sageDark = '#747b4d';
+const cream = '#f4e4c9', tyre = '#5b5145', grey = '#70665c', bolt = '#4f4038', INK_LINE = '#433027';
 const polygon = (...points: CargoPoint[]): CargoPolygon => points;
 const rect = (x: number, y: number, w: number, h: number): CargoPolygon => [[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
 const disk = (x: number, y: number, r: number, n = 16): CargoPolygon => Array.from({ length: n }, (_, i) => [x + Math.cos(i * Math.PI * 2 / n) * r, y + Math.sin(i * Math.PI * 2 / n) * r] as const);
+const ellipse = (x: number, y: number, rx: number, ry: number, n = 16): CargoPolygon => Array.from({ length: n }, (_, i) => [x + Math.cos(i * Math.PI * 2 / n) * rx, y + Math.sin(i * Math.PI * 2 / n) * ry] as const);
+/** Points along an ellipse from `from` to `to` degrees, clockwise on screen: 200 to 340 bulges up, 20 to 160 down. */
+const curve = (x: number, y: number, rx: number, ry: number, from: number, to: number, n = 8): CargoPolygon =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const a = ((from + ((to - from) * i) / n) * Math.PI) / 180;
+    return [x + Math.cos(a) * rx, y + Math.sin(a) * ry] as const;
+  });
+/** A box with its corners cut by `c`, which reads as rounded at the size the pieces are drawn. */
+const rbox = (x: number, y: number, w: number, h: number, c: number): CargoPolygon =>
+  [[x+c,y],[x+w-c,y],[x+w,y+c],[x+w,y+h-c],[x+w-c,y+h],[x+c,y+h],[x,y+h-c],[x,y+c]];
 const rail = (a: CargoPoint, b: CargoPoint, width: number): CargoPolygon => {
   const dx = b[0]-a[0], dy = b[1]-a[1], length = Math.hypot(dx,dy);
   const x = -dy / length * width / 2, y = dx / length * width / 2;
@@ -22,84 +53,131 @@ const arc = (cx: number, cy: number, outer: number, inner: number, from: number,
     const a = from + (to-from)*i/n, b = from + (to-from)*(i+1)/n;
     return [[cx+Math.cos(a)*outer,cy+Math.sin(a)*outer],[cx+Math.cos(b)*outer,cy+Math.sin(b)*outer],[cx+Math.cos(b)*inner,cy+Math.sin(b)*inner],[cx+Math.cos(a)*inner,cy+Math.sin(a)*inner]] as CargoPolygon;
   });
-const dot = (x: number, y: number, r = 2.5, fill = '#604531'): CargoMark => ({ x, y, r, fill });
-const mark = (points: CargoPolygon, fill: string): CargoMark => ({ points, fill });
-const line = (points: CargoPolygon, color = '#876039', width = 1.8): CargoMark => ({ points, color, width });
-const piece = (id: string, name: string, single: string, mass: number, scale: number, material: ExtraCargo['material'], fill: string, polygons: CargoPolygon[], marks: CargoMark[] = []): ExtraCargo =>
-  ({ id, name, single, mass, scale, material, fill, polygons, marks });
+const part = (fill: string, z: number, ...polygons: (CargoPolygon | CargoPolygon[])[]): CargoPart =>
+  ({ fill, z, polygons: polygons.flatMap((p) => (Array.isArray(p[0]?.[0]) ? (p as CargoPolygon[]) : [p as CargoPolygon])) });
+const dot = (x: number, y: number, r = 2.2, fill = bolt, edge?: number): CargoMark => ({ x, y, r, fill, ...(edge ? { edge } : {}) });
+const mark = (points: CargoPolygon, fill: string, edge = 1.6): CargoMark => ({ points, fill, edge });
+const line = (points: CargoPolygon, color = grain, width = 1.6): CargoMark => ({ points, color, width });
+const piece = (id: string, name: string, single: string, mass: number, scale: number, material: ExtraCargo['material'], fill: string, parts: CargoPart[], marks: CargoMark[] = []): ExtraCargo =>
+  ({ id, name, single, mass, scale, material, fill, polygons: parts.flatMap((p) => p.polygons), parts, marks });
 
-/** Dimensions use the game's existing 50 units per metre. No item has a special effect. */
+/**
+ * Dimensions use the game's existing 50 units per metre. No item has a special effect. They are
+ * drawn the way the game's own pieces are: chunky parts seen from the front, two or three colours
+ * of the palette, cream for tape, caps and labels, and a few darker lines.
+ */
 export const EXTRA_CARGO: readonly ExtraCargo[] = [
   piece('wheelbarrow', 'Wheelbarrows', 'wheelbarrow', 0.3, 0.65, 'metal', rust, [
-    polygon([-70,-45],[32,-45],[18,1],[-45,1]),
-    rail([18,-23],[87,-43],10), rail([-47,-1],[-58,24],9), disk(-58,25,19),
-    rail([9,-2],[28,43],9),
-  ], [mark(rail([28,-27],[82,-42],6),wood), dot(-58,25,12,cream), dot(-58,25,5,steel), line([[-65,-38],[26,-38]],'#e4ae83',2)]),
+    part(rust, 3, polygon([-64,-42],[40,-42],[28,2],[-50,2])),
+    part(rustDark, 4, rbox(-68,-51,112,11,3)),
+    part(woodDark, 2, rail([30,-22],[84,-40],12)),
+    part(woodDark, 0, rail([-42,0],[-52,26],11)),
+    part(tyre, 1, disk(-52,27,21,20)),
+    part(woodDark, 0, rect(12,0,12,44)),
+  ], [line([[-44,-28],[28,-28]],rustDark,1.8), line([[-38,-13],[24,-13]],rustDark,1.8),
+    dot(-58,-45.5,2.2), dot(34,-45.5,2.2), mark(rail([70,-35.5],[89,-41.8],14),cream,2),
+    dot(-52,27,12,cream,2), dot(-52,27,4.5,steel,1.6), mark(rect(10,40,16,6),grey,1.6)]),
   piece('trafficcone', 'Traffic cones', 'traffic cone', 0.1, 0.65, 'rubber', rust, [
-    polygon([-38,55],[38,55],[38,43],[26,43],[10,-57],[-10,-57],[-26,43],[-38,43]),
-  ], [mark(polygon([-14,-32],[14,-32],[17,-14],[-17,-14]),cream), mark(polygon([-20,4],[20,4],[23,22],[-23,22]),cream)]),
+    part(grey, 0, rbox(-44,42,88,15,3)),
+    part(rust, 1, polygon([-29,42],[29,42],[13,-54],[-13,-54])),
+    part(rust, 1, rbox(-15,-64,30,12,4)),
+  ], [mark(polygon([-16,-30],[16,-30],[18.7,-14],[-18.7,-14]),cream,2), mark(polygon([-21.7,4],[21.7,4],[24.7,22],[-24.7,22]),cream,2),
+    line([[-34,50],[34,50]],'#5d544b',1.6)]),
   piece('anchor', 'Ship anchors', 'ship anchor', 1.2, 0.75, 'metal', steel, [
-    ...arc(0,-62,17,9,0,Math.PI*2,16), rect(-5,-48,10,89), rect(-27,-39,54,9),
-    ...path([[-48,8],[-39,25],[-25,39],[0,49],[25,39],[39,25],[48,8]],11),
-    polygon([-57,13],[-47,-9],[-33,12]), polygon([57,13],[47,-9],[33,12]),
-  ]),
+    part(steelDark, 0, arc(0,-64,21,10,0,Math.PI*2,16)),
+    part(steel, 1, rect(-7,-46,14,86)),
+    part(woodDark, 3, rbox(-36,-44,72,13,3)),
+    part(steel, 1, path([[-50,4],[-43,23],[-27,38],[0,46],[27,38],[43,23],[50,4]],15)),
+    part(steel, 1, polygon([-64,12],[-50,-16],[-35,10]), polygon([64,12],[50,-16],[35,10])),
+  ], [mark(rect(-40,-44,8,13),cream,1.6), mark(rect(32,-44,8,13),cream,1.6), line([[0,-24],[0,32]],steelLine,1.8),
+    line([[-41,21],[-26,33],[0,40],[26,33],[41,21]],steelLine,1.6), dot(0,46,5,steelDark,1.6)]),
   piece('wrench', 'Large wrenches', 'large wrench', 0.24, 0.75, 'metal', steel, [
-    rail([-34,39],[32,-27],14),
-    ...arc(-45,50,18,9,0,Math.PI*2,16),
-    polygon([18,-28],[18,-49],[31,-62],[48,-65],[35,-43],[43,-31],[57,-31],[65,-45],[69,-25],[61,-9],[45,-4],[29,-10]),
-  ]),
+    part(steel, 0, rail([-36,38],[30,-28],18)),
+    part(steel, 0, arc(-45,50,23,10,0,Math.PI*2,18)),
+    part(steel, 0, polygon([14,-24],[12,-50],[28,-67],[50,-72],[38,-48],[46,-36],[60,-36],[70,-50],[76,-27],[66,-8],[46,-1],[26,-7])),
+  ], [mark(rail([-22,24],[16,-14],7),steelDark,1.6), dot(40,-20,4,steelDark,1.6)]),
   piece('umbrella', 'Open umbrellas', 'open umbrella', 0.05, 0.8, 'fabric', rust, [
-    polygon([-70,-25],[-58,-48],[-35,-68],[0,-78],[35,-68],[58,-48],[70,-25],[48,-31],[35,-23],[15,-30],[0,-23],[-15,-30],[-35,-23],[-48,-31]),
-    rect(-3,-25,6,91), ...arc(-12,64,15,9,0,Math.PI,12), rect(-27,57,6,7), rect(-3,-84,6,7),
-  ], [mark(polygon([0,-76],[-35,-65],[-47,-31],[-35,-25],[-15,-31]),cream), mark(polygon([0,-76],[35,-65],[47,-31],[35,-25],[15,-31]),cream), mark(rect(-2,-24,4,79),wood)]),
+    part(rust, 1, polygon([-74,-26],[-64,-50],[-40,-70],[0,-80],[40,-70],[64,-50],[74,-26],[50,-33],[25,-26],[0,-33],[-25,-26],[-50,-33])),
+    part(woodDark, 0, rect(-4,-30,8,94)),
+    part(woodDark, 0, arc(-14,64,17,8,0,Math.PI,12)),
+    part(woodDark, 0, rect(-35,58,13,8)),
+    part(woodDark, 0, rbox(-5,-90,10,12,3)),
+  ], [mark(polygon([0,-79],[-40,-69],[-50,-33],[-25,-27]),cream,2), mark(polygon([0,-79],[40,-69],[50,-33],[25,-27]),cream,2),
+    line([[0,-78],[0,-34]],INK_LINE,1.6), mark(rect(-6,30,12,22),cream,1.8)]),
   piece('coatrack', 'Coat racks', 'coat rack', 0.12, 0.8, 'wood', wood, [
-    rect(-5,-77,10,137), disk(0,-78,7,8),
-    ...path([[-3,-47],[-23,-47],[-34,-57],[-34,-68]],8),
-    ...path([[3,-28],[24,-28],[34,-38],[34,-48]],8),
-    ...path([[-3,-6],[-25,-6],[-34,-14],[-34,-24]],8),
-    rail([0,47],[-37,74],10), rail([0,47],[37,74],10), rect(-5,47,10,31),
-  ]),
+    part(wood, 2, rect(-9,-74,18,124)),
+    part(woodDark, 3, disk(0,-80,12,14)),
+    part(woodDark, 0, rail([-6,-56],[-32,-68],13), rail([6,-56],[32,-68],13), rail([-6,-30],[-32,-42],13), rail([6,-30],[32,-42],13)),
+    part(cream, 1, disk(-33,-69,7.5,12), disk(33,-69,7.5,12), disk(-33,-43,7.5,12), disk(33,-43,7.5,12)),
+    part(woodDark, 3, rbox(-15,44,30,14,3), rbox(-40,56,80,16,6)),
+  ], [mark(rect(-10,-12,20,6),woodDark,1.6), mark(rect(-10,18,20,6),woodDark,1.6), line([[0,-68],[0,-16]],grain,1.6), line([[0,28],[0,40]],grain,1.6),
+    line([[-32,64],[32,64]],'#7d5530',1.6), dot(0,-80,4,cream,1.4)]),
   piece('elbowpipe', 'Elbow pipes', 'elbow pipe', 0.4, 0.8, 'metal', steel, [
-    polygon([-45,-65],[-22,-65],[-22,12],[-15,22],[52,22],[52,48],[-13,48],[-34,40],[-45,22]),
-    rect(-56,-70,46,15), rect(44,13,16,45),
-  ], [dot(-46,-62),dot(-19,-62),dot(52,23),dot(52,48)]),
+    part(steel, 0, polygon([-50,-60],[-16,-60],[-16,6],[-13,11],[-8,14],[48,14],[48,48],[-12,48],[-26.5,45.1],[-38.9,36.9],[-47.1,24.5],[-50,10])),
+    part(steelDark, 1, rbox(-60,-72,54,16,3)), part(steelDark, 1, rbox(42,6,16,50,3)),
+  ], [mark(rect(-51,-30,36,13),cream,1.8), line([[-44,-23.5],[-22,-23.5]],rust,2.4), line([[-42,-52],[-42,-36]],steelLine,1.6), line([[-42,-16],[-42,12]],steelLine,1.6),
+    line([[0,22],[36,22]],steelLine,1.6), dot(-52,-64,2.4), dot(-33,-64,2.4), dot(-14,-64,2.4), dot(50,14,2.4), dot(50,31,2.4), dot(50,48,2.4)]),
   piece('scrappanel', 'Scrap metal panels', 'scrap metal panel', 0.5, 0.8, 'metal', rust, [
-    polygon([-63,-74],[70,-74],[70,-29],[22,-29],[22,-2],[54,2],[54,29],[-8,29],[-20,65],[-74,74],[-76,36],[-48,18],[-18,-9],[-67,-32]),
-  ], [mark(polygon([-49,-70],[-33,-70],[-63,-46],[-64,-57]),cream),dot(60,-64),dot(-55,-64),dot(-62,58),line([[-69,64],[-25,56],[-12,23],[49,23]],'#8f4b38',2)]),
-  piece('fallenbranch', 'Fallen branches', 'fallen branch', 0.08, 0.85, 'wood', wood, [
-    ...path([[-76,61],[-65,32],[-35,6],[1,-10],[34,-43],[60,-63]],9),
-    ...path([[-34,7],[-43,-19],[-62,-23],[-78,-33]],7),
-    ...path([[-29,3],[-25,-36],[-17,-54]],6),
-    ...path([[32,-41],[30,-78]],8),
-    ...path([[-1,-10],[25,15],[57,8],[77,-4]],7),
-    ...path([[23,14],[25,32],[17,48]],6),
-  ], [line([[-62,30],[-31,5],[2,-10],[35,-43]],'#92633b',1.5),dot(-75,60,3,cream),dot(30,-77,3,cream),dot(60,-63,3,cream)]),
+    part(rust, 0, polygon([-64,-60],[38,-60],[64,-34],[64,60],[-10,60],[-18,48],[-28,58],[-40,46],[-50,58],[-64,52])),
+  ], [line([[-46,-54],[-46,48]],rustDark,2.4), line([[-26,-54],[-26,50]],rustDark,2.4), line([[-6,-54],[-6,54]],rustDark,2.4), line([[14,-54],[14,54]],rustDark,2.4), line([[34,-54],[34,54]],rustDark,2.4), line([[54,-30],[54,54]],rustDark,2.4),
+    mark(polygon([38,-60],[46,-38],[64,-34]),rustDark,1.6), mark(rbox(-40,-44,32,24,3),cream,1.8), mark(polygon([-24,-40],[-16,-25],[-32,-25]),rust,1.2),
+    dot(-56,-53,2.4), dot(-20,-53,2.4), dot(16,-53,2.4), dot(57,-20,2.4), dot(57,20,2.4)]),
+  piece('fallenbranch', 'Fallen branches', 'fallen branch', 0.08, 0.85, 'wood', bark, [
+    part(bark, 1, rbox(-66,-12,132,30,6)),
+    part(bark, 0, rail([18,-6],[40,-44],16)),
+    part(bark, 0, rail([-22,12],[-40,42],14)),
+    part(sage, 2, polygon([-14,-11],[-10,-24],[0,-30],[-1,-18]), polygon([-6,-11],[4,-20],[14,-20],[8,-10])),
+  ], [mark(ellipse(-66,3,7,15,16),cream,1.8), mark(ellipse(66,3,7,15,16),cream,1.8),
+    line([...ellipse(-66,3,3.4,8,12),[-62.6,3]],woodDark,1.3), line([...ellipse(66,3,3.4,8,12),[69.4,3]],woodDark,1.3),
+    dot(40,-44,8,cream,1.8), dot(40,-44,3,woodDark), dot(-40,42,7,cream,1.8), dot(-40,42,2.6,woodDark),
+    line([[-52,-2],[-12,-4],[28,-1],[52,-3]],grain,1.8), line([[-48,9],[-4,8],[46,10]],grain,1.8), line([[-6,-10],[-2,-22]],sageDark,1.2), line([[2,-12],[10,-17]],sageDark,1.2)]),
   piece('crescent', 'Crescent ornaments', 'crescent ornament', 0.15, 0.85, 'wood', wood, [
-    polygon([64,-76],[32,-69],[2,-55],[-17,-34],[-24,-8],[-17,16],[2,31],[32,36],[50,36],[50,62],[12,62],[-25,53],[-54,35],[-70,9],[-74,-17],[-65,-43],[-45,-64],[-12,-78],[25,-84]),
-  ], [dot(-47,-38),dot(3,49),mark(polygon([35,38],[45,38],[27,59],[17,59]),cream)]),
+    part(wood, 0, polygon([63.3,25.9],[53.3,41.4],[39.6,53.7],[23.1,62.1],[5.1,65.8],[-13.3,64.7],[-30.8,58.8],[-46.2,48.6],[-58.3,34.7],[-66.4,18.1],[-69.9,0],[-68.5,-18.4],[-62.4,-35.8],[-51.9,-51],[-37.8,-62.9],[-21.1,-70.7],[-3,-73.9],[15.4,-72.3],[32.7,-65.9],[17.9,-62.6],[4.8,-55],[-5.5,-43.9],[-12,-30.2],[-14,-15.1],[-11.4,-0.2],[-4.5,13.3],[6.1,24.1],[19.5,31.2],[34.4,34],[49.5,32.1])),
+  ], [line([[24,-70],[0,-68],[-22,-60],[-44,-46],[-58,-24],[-62,0],[-58,24],[-44,44],[-22,56],[2,60],[30,56],[52,40]],grain,1.8),
+    line(curve(-34,-20,6,5,200,340),grain,2.6), dot(-48,-4,5.5,'#ffb08a'), line(curve(-32,6,8,6,20,160),grain,2.6),
+    mark(polygon([-50,-46],[-47,-40],[-41,-38],[-47,-36],[-50,-30],[-53,-36],[-59,-38],[-53,-40]),cream,1.4),
+    mark(polygon([-30,44],[-27.6,48.4],[-23,50],[-27.6,51.6],[-30,56],[-32.4,51.6],[-37,50],[-32.4,48.4]),cream,1.4)]),
   piece('cardoor', 'Old car doors', 'old car door', 0.45, 0.8, 'metal', sage, [
     // Four panels meet exactly around the open window.
-    polygon([-70,-76],[27,-56],[17,-43],[-60,-61]),
-    polygon([-70,-76],[-60,-61],[-57,12],[-73,27]),
-    polygon([27,-56],[17,-43],[7,2],[-57,12],[-73,27],[27,18],[42,0]),
-    polygon([-73,27],[27,18],[42,0],[55,32],[75,35],[75,72],[10,72],[7,60],[-76,43]),
-  ], [mark(rail([-58,13],[8,3],4),steel), mark(rail([8,3],[18,-43],4),steel),mark(rect(20,29,25,6),rust),dot(47,32,4,wood),line([[-68,39],[6,55],[69,55]],'#626c46',2),mark(polygon([-61,29],[-48,31],[-53,36],[-64,33]),cream)]),
+    part(sage, 0, polygon([-66,-70],[22,-70],[16,-58],[-54,-58]),
+      polygon([22,-70],[56,-22],[42,-20],[16,-58]),
+      polygon([-66,-70],[-54,-58],[-54,-20],[-66,-14]),
+      polygon([-66,-14],[-54,-20],[42,-20],[56,-22],[66,-22],[66,62],[60,68],[-60,68],[-66,62])),
+  ], [mark(rail([-54,-20],[42,-20],5),steel,1.6), mark(rail([42,-20],[16,-58],5),steel,1.6), mark(rail([16,-58],[-54,-58],5),steel,1.6), mark(rail([-54,-58],[-54,-20],5),steel,1.6),
+    mark(polygon([-60,28],[60,28],[60,62],[-60,62]),sageDark,1.6), mark(rbox(22,2,30,10,3),cream,1.8), dot(58,7,3.5,steelDark,1.6),
+    mark(rect(-68,-6,7,12),grey,1.4), mark(rect(-68,40,7,12),grey,1.4), mark(polygon([-44,40],[-32,38],[-30,48],[-42,50]),rust,1.4), mark(polygon([36,54],[48,52],[50,58],[38,59]),rust,1.4)]),
   piece('aerial', 'Bent TV aerials', 'bent TV aerial', 0.05, 0.9, 'metal', steel, [
-    ...path([[-74,78],[-44,32],[-7,12],[-19,-10],[12,-34],[46,-55],[66,-78]],7),
-    rail([12,-34],[26,-79],7), ...path([[-7,12],[-45,3],[-66,0]],6),
-  ], [dot(12,-34,4,cream),dot(12,-34,2,steel),mark(rail([-39,28],[-32,24],10),cream)]),
-  piece('stump', 'Tree stumps', 'tree stump', 0.8, 0.85, 'wood', wood, [
-    polygon([-67,-58],[-43,-64],[-38,-39],[-14,-35],[11,-76],[41,-77],[62,-47],[27,-18],[21,3],[39,12],[69,5],[83,35],[75,68],[41,75],[5,65],[3,40],[-20,27],[-50,50],[-69,26],[-39,4],[-44,-17],[-64,-28]),
-  ], [mark(polygon([13,-73],[39,-74],[56,-47],[42,-38]),cream),mark(polygon([66,10],[79,36],[72,64],[59,51]),cream),mark(polygon([-66,-55],[-46,-60],[-44,-52],[-63,-47]),cream),line([[-35,-26],[-13,-8],[0,12],[29,34]],'#956438',2),line([[-43,28],[-22,12],[-5,23]],'#956438',2),line([[7,-49],[-3,-21]],'#956438',2)]),
+    part(steel, 1, path([[-30,72],[-24,20],[-10,-14]],12)),
+    part(steel, 1, rail([-60,-16],[62,-38],10)),
+    part(steel, 0, rail([-46,-46],[-43,10],8), rail([-18,-52],[-15,4],8), rail([10,-56],[13,-2],8), rail([38,-60],[41,-8],8)),
+    part(steelDark, 2, disk(-46,-48,5.5,10), disk(-43,12,5.5,10), disk(-18,-54,5.5,10), disk(-15,6,5.5,10), disk(10,-58,5.5,10), disk(13,0,5.5,10), disk(38,-62,5.5,10), disk(41,-6,5.5,10), disk(-10,-24,9,12)),
+    part(grey, 2, rbox(-44,62,28,16,4)),
+  ], [dot(-10,-24,3.5,cream), line([[-40,70],[-20,70]],'#5d544b',1.6), line([[-25,40],[-22,20]],steelLine,1.4)]),
+  piece('stump', 'Tree stumps', 'tree stump', 0.8, 0.85, 'wood', bark, [
+    part(bark, 0, polygon([-42,-46],[42,-46],[44,34],[66,56],[66,64],[28,64],[14,56],[-14,56],[-30,64],[-66,64],[-66,56],[-44,34])),
+    part(cream, 1, ellipse(0,-46,42,11,20)),
+    part(cream, 2, rect(-58,42,8,14)),
+    part(rust, 3, polygon([-67,43],[-65,36],[-60,32],[-54,31],[-48,32],[-43,36],[-41,43])),
+  ], [dot(0,-46,4,woodDark), line([...ellipse(0,-46,28,7.2,16),[28,-46]],woodDark,1.4), line([...ellipse(0,-46,14,3.6,12),[14,-46]],woodDark,1.2),
+    line([[-26,-30],[-28,40]],grain,1.8), line([[0,-32],[0,48]],grain,1.8), line([[26,-30],[28,40]],grain,1.8),
+    dot(-60,38,2,cream), dot(-51,35,2.4,cream), dot(-46,40,1.6,cream), dot(14,4,5,woodDark,1.4), dot(14,4,2,bark)]),
   piece('trestle', 'Damaged trestles', 'damaged trestle', 0.35, 0.9, 'metal', steel, [
-    polygon([-67,-46],[-8,-72],[21,-51],[55,-51],[58,-26],[17,-34],[-25,-29],[-41,60],[-73,60]),
-    polygon([17,-34],[58,-26],[70,65],[56,78],[49,72],[53,44],[44,-11]),
-  ], [mark(polygon([-39,-56],[-28,-61],[-43,-36],[-54,-34]),cream),mark(polygon([-18,-65],[-9,-68],[-22,-36],[-34,-35]),cream),dot(-58,-26),dot(51,-19),mark(polygon([-71,43],[-55,42],[-57,57],[-71,57]),rust)]),
+    part(steel, 0, rail([-46,-40],[-64,62],15)),
+    part(steel, 0, path([[46,-40],[56,8],[46,60]],15)),
+    part(steel, 1, rect(-52,-28,104,9)),
+    part(cream, 2, rbox(-70,-62,140,24,4)),
+    part(grey, 1, rbox(-76,56,24,11,3), rbox(34,54,24,11,3)),
+  ], [mark(polygon([-58,-62],[-42,-62],[-58,-38],[-70,-38],[-70,-46]),rust,1.6), mark(polygon([-26,-62],[-10,-62],[-26,-38],[-42,-38]),rust,1.6),
+    mark(polygon([6,-62],[22,-62],[6,-38],[-10,-38]),rust,1.6), mark(polygon([38,-62],[54,-62],[38,-38],[22,-38]),rust,1.6),
+    mark(rail([51,-6],[57,18],17),cream,1.6), dot(-46,-24,2.4), dot(46,-24,2.4)]),
   piece('trident', 'Tridents', 'trident', 0.16, 0.85, 'metal', steel, [
-    rect(-3,-20,6,108), ...path([[-27,-57],[-27,-28],[-20,-20],[0,-18],[20,-20],[27,-28],[27,-57]],7),
-    rect(-3,-68,6,50),
-    polygon([-34,-55],[-27,-77],[-20,-55]),polygon([-7,-66],[0,-89],[7,-66]),polygon([20,-55],[27,-77],[34,-55]),
-  ], [mark(rect(-4,65,8,7),wood),mark(rect(-4,76,8,7),wood)]),
+    part(woodDark, 0, rect(-7,-24,14,110)),
+    part(steelDark, 1, rbox(-9,82,18,12,3)),
+    part(steel, 1, path([[-24,-58],[-24,-30],[-16,-22],[0,-20],[16,-22],[24,-30],[24,-58]],12)),
+    part(steel, 1, rect(-6,-72,12,54)),
+    part(steel, 1, polygon([-34,-56],[-24,-90],[-14,-56]), polygon([-12,-70],[0,-104],[12,-70]), polygon([14,-56],[24,-90],[34,-56])),
+  ], [mark(rbox(-11,-30,22,10,3),steelDark,1.6), mark(rect(-8,40,16,7),cream,1.6), mark(rect(-8,52,16,7),cream,1.6), mark(rect(-8,64,16,7),cream,1.6),
+    line([[0,-66],[0,-30]],steelLine,1.6), line([[-24,-52],[-24,-34]],steelLine,1.4), line([[24,-52],[24,-34]],steelLine,1.4)]),
 ];
 export const EXTRA_CARGO_BY_ID = new Map(EXTRA_CARGO.map(d => [d.id, d]));
 

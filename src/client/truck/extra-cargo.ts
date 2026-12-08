@@ -39,15 +39,24 @@ export function makeExtraCargo(kind: string, x: number, y: number, scale: number
 }
 
 function drawPiece(P: Painter, def: ExtraCargo): void {
-  // Ink first and all fills second join compound parts without black seams across the body. The
-  // ink is the game's own pieces' ink, as wide outside the fill as theirs (cargo-art.ts).
-  const polygons = def.polygons.map(poly => poly.map(([x,y]) => ({ x,y })));
-  for (const points of polygons) P.poly(points, null, INK, 5.4);
-  for (const points of polygons) P.poly(points, def.fill);
+  // Part by part from the back, as the game's own pieces are drawn (cargo-art.ts): each colour
+  // gets the ink line round it, as wide outside the fill as theirs. Parts of one colour that
+  // follow each other are inked together first, so a bent pipe or a branch has no seams.
+  const order = def.parts.map((part, i) => ({ part, i })).sort((a, b) => a.part.z - b.part.z || a.i - b.i);
+  for (let i = 0; i < order.length; ) {
+    const fill = order[i]!.part.fill;
+    const group: { x: number; y: number }[][] = [];
+    for (; i < order.length && order[i]!.part.fill === fill; i++) group.push(...order[i]!.part.polygons.map((poly) => poly.map(([x, y]) => ({ x, y }))));
+    for (const points of group) P.poly(points, null, INK, 5.4);
+    for (const points of group) P.poly(points, fill);
+  }
   for (const mark of def.marks) {
-    if ('r' in mark) P.circle(mark.x,mark.y,mark.r,mark.fill);
-    else if ('color' in mark) P.polyline(mark.points.map(([x,y]) => ({ x,y })),mark.width,mark.color);
-    else P.poly(mark.points.map(([x,y]) => ({ x,y })),mark.fill);
+    if ('r' in mark) {
+      if (mark.edge) P.circle(mark.x, mark.y, mark.r, mark.fill, INK, mark.edge);
+      else P.circle(mark.x, mark.y, mark.r, mark.fill);
+    } else if ('color' in mark) P.polyline(mark.points.map(([x, y]) => ({ x, y })), mark.width, mark.color);
+    else if (mark.edge) P.poly(mark.points.map(([x, y]) => ({ x, y })), mark.fill, INK, mark.edge);
+    else P.poly(mark.points.map(([x, y]) => ({ x, y })), mark.fill);
   }
 }
 
