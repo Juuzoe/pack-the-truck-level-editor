@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ITEM_CATALOG, defaultItemSettings, originalItemSettings, itemBasePoints } from './items.ts';
-import { CLASSIC_COUNT, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, totalPieces } from './levels.ts';
+import { CLASSIC_COUNT, JOBS, ORIGINAL_JOBS, piecesOf, totalPieces } from './levels.ts';
 import { maxPoints, parseResult, pieceValues } from './score.ts';
 
 void test('larger cartons score more', () => {
@@ -25,31 +25,31 @@ void test('every current cargo and passenger has finite settings and scores', ()
     // The committed balance (team-balance.json) sets the values the server checks against.
     const points = pieces.reduce((sum, d) => sum + d.limit * itemBasePoints(d, defaultItemSettings(d.id)), 0);
     assert.equal(points, maxPoints(level));
-    assert.equal(parseResult({ level, delivered: totalPieces(job), lost: 0, broken: 0, points, bonus: itemBasePoints(bonusOf(job)) }).ok, true, job.name);
+    assert.equal(parseResult({ level, delivered: totalPieces(job), lost: 0, broken: 0, points }).ok, true, job.name);
   }
 });
 
 void test('a lost high-value piece cannot still contribute to a reported score', () => {
   const level = 5;
-  const piece = piecesOf(JOBS[level]!).find(d => !d.bonus)!;
+  const piece = piecesOf(JOBS[level]!)[0]!;
   const losses = [{ id: piece.id, lost: 1, broken: 0 }];
   const cap = pieceValues(level, losses).reduce((a, b) => a + b, 0);
-  const result = { level, delivered: totalPieces(JOBS[level]!) - 1, lost: 1, broken: 0, points: cap, bonus: 0, losses };
+  const result = { level, delivered: totalPieces(JOBS[level]!) - 1, lost: 1, broken: 0, points: cap, losses };
   assert.equal(parseResult(result).ok, true);
   assert.equal(parseResult({ ...result, points: cap + 1 }).ok, false);
 });
 
-void test('black holes award no default points, including the optional bonus', () => {
+void test('black holes award no default points', () => {
   for (const d of ITEM_CATALOG.values()) if (d.shape === 'gravityorb') {
     assert.equal(originalItemSettings(d.id).score, 0);
     assert.equal(itemBasePoints(d), 0);
     assert.equal(itemBasePoints(d, { ...originalItemSettings(d.id), size: 4 }), 0);
   }
-  const level = ORIGINAL_JOBS.findIndex(job => bonusOf(job).shape === 'gravityorb');
+  const level = ORIGINAL_JOBS.findIndex(job => job.cargo.some(d => d.shape === 'gravityorb'));
   assert.ok(level >= 0);
-  const result = { level, delivered: totalPieces(JOBS[level]!), lost: 0, broken: 0, points: maxPoints(level), bonus: itemBasePoints(bonusOf(JOBS[level]!)) };
+  const result = { level, delivered: totalPieces(JOBS[level]!), lost: 0, broken: 0, points: maxPoints(level) };
   assert.equal(parseResult(result).ok, true);
-  assert.equal(parseResult({ ...result, points: result.points + 1, bonus: result.bonus + 1 }).ok, false);
+  assert.equal(parseResult({ ...result, points: result.points + 1 }).ok, false);
 });
 
 void test('later deliveries carry denser loads without changing the opening levels', () => {

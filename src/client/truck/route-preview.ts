@@ -4,7 +4,7 @@ import { hintText } from './hud';
 import { ROUTE, type Road } from './road';
 
 /** The same road profile used by the simulation, fitted in a complete start-to-depot view. */
-export function openRoutePreview(job: Job, road: Road, f: number, bonus: string): () => void {
+export function openRoutePreview(job: Job, road: Road, f: number): () => void {
   const dialog = document.createElement('dialog');
   dialog.className = 'route-preview';
   dialog.setAttribute('aria-labelledby', 'route-title');
@@ -100,12 +100,9 @@ export function openRoutePreview(job: Job, road: Road, f: number, bonus: string)
   tips.className = 'route-tips';
   tips.textContent = missionGoal && tipsText.startsWith(missionGoal) ? tipsText.slice(missionGoal.length).trim() : tipsText;
   const note = document.createElement('p');
-  // A truck with no bonus piece (the tutorial's) says nothing about one.
-  const extra = job.noBonus
-    ? ''
-    : job.glue
-      ? 'Bonus glue is optional and scores no points. Pick it in the cargo list, then tap a piece or the truck floor to make it grip. With the keyboard, select a piece, press G, then Enter.'
-      : `${bonus} is optional. You can drive without it.`;
+  const extra = job.glue
+    ? 'Glue is optional and scores no points. Pick it in the cargo list, then tap a piece or the truck floor to make it grip. With the keyboard, select a piece, press G, then Enter.'
+    : '';
   // The tips already name the mission and the traffic light; without them the note does.
   const light = !tipsText && job.light ? 'The traffic light makes the truck brake hard and pull away fast. ' : '';
   const mission = !tipsText && job.mission ? `${job.mission.goal} ` : '';

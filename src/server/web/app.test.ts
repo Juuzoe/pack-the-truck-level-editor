@@ -21,7 +21,7 @@ const RUN = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const OTHER_RUN = '9b2d4c10-3f5e-4a6b-8c7d-1e2f3a4b5c6d';
 
 /** A run of the first delivery with everything delivered, for `points` points. */
-const run = (points: number, runId?: string, level = 0) => ({ level, delivered: totalPieces(jobAt(level)), broken: 0, lost: 0, points, bonus: 0, losses: [], ...(runId ? { runId } : {}) });
+const run = (points: number, runId?: string, level = 0) => ({ level, delivered: totalPieces(jobAt(level)), broken: 0, lost: 0, points, losses: [], ...(runId ? { runId } : {}) });
 
 function client(app: ReturnType<typeof createWebApp>, name = 'Maks') {
   return async (body: unknown) => {

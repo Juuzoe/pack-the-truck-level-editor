@@ -110,7 +110,7 @@ void test('large creative loads persist, group repeated passengers and score wit
 });
 
 void test('every catalogue object and passenger is available, without manually maintained allowlists', () => {
-  for (const d of ITEM_CATALOG.values()) if (!d.bonus) {
+  for (const d of ITEM_CATALOG.values()) {
     assert.ok(CARGO_KINDS.includes(d.id) || ANIMAL_KINDS.includes(d.id),d.id);
     const animal = ANIMAL_KINDS.includes(d.id);
     assert.ok(parseCustomSpec({ ...base,cargo: animal ? [] : [{ id: d.id,count: 2 }],animals: animal ? [d.id,d.id] : [] }).ok,d.id);

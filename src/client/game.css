@@ -269,6 +269,46 @@ button.icon svg {
   flex: none;
 }
 
+/* The game's logo in the corner: back to the home screen. */
+.home-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border-radius: 12px;
+  transition: transform 160ms ease-out;
+}
+
+.home-logo img {
+  display: block;
+  width: auto;
+  height: 40px;
+}
+
+.home-logo:hover {
+  transform: rotate(-3deg) scale(1.04);
+}
+
+.home-logo:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 430px) {
+  .home-logo img {
+    height: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-logo,
+  .home-logo:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
 /* The menu: a paper sticker that pops out of its button. */
 .menu-wrap {
   position: relative;
@@ -419,6 +459,59 @@ button.icon svg {
 
 .stat.tag {
   background: var(--sun);
+}
+
+/* The tries on a delivery: gold while there is another to come, coral on the last, dim with none. */
+.stat.tries,
+.tries-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--sun);
+}
+
+.stat.tries.last,
+.tries-pill.none {
+  background: var(--coral);
+}
+
+.stat.tries.none {
+  background: var(--paper-dim);
+}
+
+/* One dot a try: filled for each still to come, empty for each used. */
+.pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pips i {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.pips i.on {
+  background: var(--ink);
+}
+
+/* On the result card, under the title. */
+.tries-pill {
+  align-self: center;
+  padding: 5px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 99px;
+  box-shadow: 0 2px 0 var(--ink);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tries-pill[hidden] {
+  display: none;
 }
 
 /* Paused shows on the scene; this chip only lights up the Resume button (see below). */
@@ -581,6 +674,26 @@ button.stat.mission:active {
   line-height: 17px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* A piece with an ability of its own: a star in the corner says to tap it and find out. */
+.part .ability {
+  position: absolute;
+  top: -7px;
+  left: -5px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--coral);
+}
+
+.part .ability svg {
+  width: 13px;
+  height: 13px;
+  fill: var(--paper);
 }
 
 /* The chosen piece lifts off the shelf and says what it is. */
@@ -2587,10 +2700,18 @@ button.icon[hidden] {
 }
 
 .levels-list .best {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
   font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* A delivery with both tries used is still there to open for its board, set back a little. */
+.levels-list button.no-tries:not([aria-current='true']) {
+  background: var(--paper-dim);
 }
 
 /* A player level has no number: its name and author, then how many trucks it wrecked. */

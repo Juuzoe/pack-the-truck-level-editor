@@ -2,6 +2,8 @@
 
 import { extendStreak, formatStreak, parseStreak, type Streak } from '../../shared/daily';
 import { cleanName } from '../../shared/player';
+import { BOARD_SEASON } from '../../shared/team-balance';
+import { TRIES, parseTries } from '../../shared/tries';
 import { settingsProfile } from './item-settings';
 
 export type Best = { points: number; delivered: number };
@@ -53,6 +55,34 @@ function readAll(): Record<string, Best> {
 
 export function localBest(level: number): Best | null {
   return readAll()[level] ?? null;
+}
+
+/**
+ * The tries used on each delivery (shared/tries.ts), kept with the boards' season so a fresh
+ * start of the boards gives everyone their tries back.
+ */
+const TRIES_KEY = 'pack-the-truck:tries:v1:' + BOARD_SEASON;
+
+function readTries(): Record<string, number> {
+  try {
+    return parseTries(localStorage.getItem(TRIES_KEY));
+  } catch {
+    return {};
+  }
+}
+
+/** How many tries are used in `slot`, from 0 to TRIES. */
+export const triesUsed = (slot: string): number => readTries()[slot] ?? 0;
+
+/** Uses one try in `slot`. Where storage is blocked it is not kept, and the next run starts afresh. */
+export function useTry(slot: string): void {
+  const all = readTries();
+  all[slot] = Math.min(TRIES, (all[slot] ?? 0) + 1);
+  try {
+    localStorage.setItem(TRIES_KEY, JSON.stringify(all));
+  } catch {
+    // Not kept.
+  }
 }
 
 /** Set once the tutorial has been finished in this browser. It keeps no best of its own. */

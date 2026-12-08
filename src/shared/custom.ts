@@ -1,6 +1,6 @@
 import { ANIMALS, ITEM_CATALOG, RETIRED_ANIMALS, itemBasePoints, type ItemSettings } from './items.ts';
 import { clockWorth, loadPoints, roadPedals } from './clock.ts';
-import { bonusOf, piecesOf, totalPieces, type CargoDef, type Fixture, type FixtureKind, type Job, type Passenger, type Stop } from './levels.ts';
+import { piecesOf, totalPieces, type CargoDef, type Fixture, type FixtureKind, type Job, type Passenger, type Stop } from './levels.ts';
 import { OBSTACLES, isObstacleKind, type ObstacleKind } from './obstacles.ts';
 import { isSceneName, type SceneName } from './scenes.ts';
 
@@ -39,10 +39,10 @@ export const PLACES: Readonly<Record<string, { name: string; sign: string }>> = 
  * Reading the catalogue keeps new objects available without a second allowlist.
  */
 export const CARGO_KINDS: readonly string[] = [...ITEM_CATALOG.values()]
-  .filter(d => !d.bonus && !ANIMALS.has(d.shape)).map(d => d.id);
+  .filter(d => !ANIMALS.has(d.shape)).map(d => d.id);
 /** Passenger ids come from the same catalogue as the cargo and their icons. */
 export const ANIMAL_KINDS: readonly string[] = [...ITEM_CATALOG.values()]
-  .filter(d => !d.bonus && ANIMALS.has(d.shape)).map(d => d.id);
+  .filter(d => ANIMALS.has(d.shape)).map(d => d.id);
 
 /**
  * The fixtures a player can put in the bed, and each one's size in bed units. `y` is how high
@@ -566,11 +566,8 @@ export function parseCustomRun(input: unknown, job: Job): { ok: true; run: Custo
   return { ok: true, run: { delivered, broken, lost, missed, points, mission, ...(time ? { time } : {}), ...(stars === undefined ? {} : { stars }) } };
 }
 
-/** Everything a level's load is worth, the bonus piece included. */
+/** Everything a level's load is worth: what the stars count against. */
 export const customMaximum = (job: Job): number => piecesOf(job).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0);
-
-/** The same without the bonus: what the stars count against. */
-export const customRequired = (job: Job): number => customMaximum(job) - itemBasePoints(bonusOf(job));
 
 /** A run that lost, broke or missed something, or failed its mission: one more wreck for the author. */
 export const isWreck = (run: CustomRun): boolean => run.broken + run.lost + run.missed > 0 || !run.mission;
@@ -579,7 +576,7 @@ export const isWreck = (run: CustomRun): boolean => run.broken + run.lost + run.
  * Whether a run proves the level can be done, which publishing asks of its author: the
  * mission complete, and two stars' worth of the load delivered, whatever the clock said.
  */
-export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[1] * customRequired(job);
+export const provesLevel = (run: CustomRun, job: Job): boolean => run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[1] * customMaximum(job);
 
 /**
  * A switch for the team while levels are being made, to be scrapped after the hackathon. On, every
@@ -612,7 +609,7 @@ export const draftPublishable = (spec: unknown, proven: boolean, withoutProof = 
 /**
  * Whether a run got three stars. The game says how many it showed, and the score has to allow
  * three: the mission complete and the load worth the third star, so a run can't claim them. A
- * game that sent no stars is judged by its score alone, which counts a bonus piece in.
+ * game that sent no stars is judged by its score alone.
  */
 export const threeStars = (run: CustomRun, job: Job): boolean =>
-  (run.stars === undefined || run.stars === 3) && run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[2] * customRequired(job);
+  (run.stars === undefined || run.stars === 3) && run.mission && loadPoints(run.points, run.time ?? 0) >= STAR_SHARES[2] * customMaximum(job);

@@ -1,6 +1,7 @@
 import { animalPoster } from './truck/animal-posters';
 import { showTrip } from './truck/hud';
 import * as Phaser from 'phaser';
+import { exitExpandedMode } from '@devvit/web/client';
 import { showAnimalTip } from './truck/animal-tips';
 import { HAT_AT, rerollAnimalLooks } from './truck/garage';
 import { sharePhoto } from './truck/share-photo';
@@ -12,6 +13,18 @@ import { bindSound } from './truck/sound';
 import { TruckScene, type View } from './truck/TruckScene';
 
 bindSound(document.getElementById('sound'));
+
+// The logo in the corner goes back to the home screen. On Reddit that is the post the game
+// opened over; on the web the link itself goes there.
+document.getElementById('home-logo')?.addEventListener('click', (e) => {
+  if (!('devvit' in globalThis)) return;
+  e.preventDefault();
+  try {
+    exitExpandedMode(e);
+  } catch {
+    // Already in the post.
+  }
+});
 
 /** The prototype's two layouts: a wide desktop scene and a tall phone scene. */
 function pickView(): View {

@@ -1,31 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { originalItemSettings as defaultItemSettings, itemBasePoints } from './items.ts';
-import { BONUS_POINTS, ORIGINAL_JOBS as JOBS, bonusOf, piecesOf } from './levels.ts';
+import { ITEM_CATALOG, originalItemSettings as defaultItemSettings } from './items.ts';
+import { ORIGINAL_JOBS as JOBS, piecesOf, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { DEFAULT_GRIP, ICE_FRICTION, gravityPull, parseGripSettings } from './specials.ts';
 
-void test('every route offers a special bonus that differs from its required load', () => {
-  const ordinary = new Set(['box', 'bonus', 'suitcase', 'longcrate']);
+void test('no delivery carries an optional bonus piece: every piece in the truck counts', () => {
   for (const job of JOBS) {
-    const bonus = bonusOf(job);
-    assert.equal(bonus.bonus, true);
-    assert.equal(bonus.limit, 1);
-    assert.equal(ordinary.has(bonus.shape), false, job.name);
-    assert.ok(!piecesOf(job).some(d => !d.bonus && d.shape === bonus.shape), job.name);
-    assert.equal(itemBasePoints(bonus, defaultItemSettings(bonus.id)), ['gravityorb', 'glue'].includes(bonus.shape) ? 0 : BONUS_POINTS);
+    assert.equal(piecesOf(job).reduce((n, d) => n + d.limit, 0), totalPieces(job), job.name);
+    // Glue is a tool the player picks, never a piece of the load.
+    assert.ok(!piecesOf(job).some(d => d.shape === 'glue'), job.name);
   }
+  assert.ok(![...ITEM_CATALOG.keys()].some(id => id.startsWith('bonus_')));
 });
 
-void test('special behaviours and testing values are defined for ordinary and bonus versions', () => {
+void test('special behaviours and testing values are defined', () => {
   assert.equal(defaultItemSettings('ice').friction, ICE_FRICTION);
   assert.ok(defaultItemSettings('ice').friction < defaultItemSettings('oil').friction);
   assert.equal(defaultItemSettings('glass').shatterOnImpact, false);
   assert.equal(defaultItemSettings('statue').anchored, false);
   assert.equal(defaultItemSettings('gravityorb').pullRadius, 145);
-  assert.equal(defaultItemSettings('bonus_ice').friction, ICE_FRICTION);
-  assert.equal(defaultItemSettings('bonus_glass').shatterOnImpact, false);
-  assert.equal(defaultItemSettings('bonus_statue').anchored, false);
 });
 
 void test('the gravity field is weak, directional and finite, without pulling distant cargo', () => {
@@ -53,8 +47,8 @@ void test('replays preserve valid grip coatings and reject unsafe indices and fl
 });
 
 void test('default black hole pull is one quarter of the previous strength', () => {
-  for (const id of ['gravityorb', 'bonus_gravityorb']) {
-    const settings = defaultItemSettings(id);
+  {
+    const settings = defaultItemSettings('gravityorb');
     const pull = gravityPull(60, 0, settings.pullRadius, settings.pullStrength);
     const previous = gravityPull(60, 0, settings.pullRadius, 0.00012);
     assert.ok(Math.abs(pull.x - previous.x * 0.25) < 1e-12);
@@ -63,23 +57,12 @@ void test('default black hole pull is one quarter of the previous strength', () 
   }
 });
 
-void test('glue occupies the optional bonus slot only on supplied routes', () => {
-  for (const job of JOBS) {
-    const bonus = bonusOf(job);
-    assert.equal(bonus.shape === 'glue', !!job.glue);
-    if (!job.glue) continue;
-    assert.equal(bonus.bonus, true);
-    assert.equal(itemBasePoints(bonus, defaultItemSettings(bonus.id)), 0);
-    assert.ok(!job.cargo.some(d => d.shape === 'glue'));
-  }
-});
-
 void test('statues stay compact and heavy while remaining movable', () => {
   for (const job of JOBS) for (const d of piecesOf(job).filter(d => d.shape === 'statue')) {
     const settings = defaultItemSettings(d.id);
     assert.equal(settings.weight, 12);
     assert.equal(settings.anchored, false);
-    assert.ok(d.scale <= (d.bonus ? 0.36 : 0.58));
+    assert.ok(d.scale <= 0.58);
     assert.ok(settings.weight > defaultItemSettings('carton').weight * 10);
   }
 });

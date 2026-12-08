@@ -4,6 +4,7 @@ import confetti from 'canvas-confetti';
 import { bellAt, topShare, type Spread } from '../../shared/spread';
 import { TIME_SCORES } from '../../shared/clock';
 import { openGarage } from './garage';
+import { TRIES } from '../../shared/tries';
 
 const el = (id: string): HTMLElement => {
   const found = document.getElementById(id);
@@ -31,8 +32,28 @@ export function say(s: string): void {
 
 const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12l-3 4 3 4H6" /></svg>';
 
+/** "Try 1 of 2" leaves both tries to come, "Last try" one, "No tries left" none. */
+const TRIES_CHIP = /^(?:Try (\d+) of (\d+)|Last try|No tries left)$/;
+
+/**
+ * The tries a player has on a delivery as dots: a filled one for each try still to come, the
+ * one being packed for included, and an empty one for each used.
+ */
+export function triesPips(left: number): HTMLElement {
+  const pips = document.createElement('span');
+  pips.className = 'pips';
+  pips.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < TRIES; i++) {
+    const pip = document.createElement('i');
+    if (i < left) pip.className = 'on';
+    pips.append(pip);
+  }
+  return pips;
+}
+
 /** A colour for each status chip, read from its text: losses red, a full load green. */
 function statKind(s: string): string {
+  if (TRIES_CHIP.test(s)) return 'tries';
   if (/^(Lost|Broken) [1-9]/.test(s)) return 'bad';
   const full = /^(?:Loaded|Arrived) (\d+) of (\d+)$/.exec(s);
   if (full && full[1] === full[2]) return 'good';
@@ -44,7 +65,7 @@ function statKind(s: string): string {
 }
 
 /** What the picture already says, or nobody needs while playing, gets no chip. */
-const chipShown = (s: string) => !/^Route /.test(s) && !/^(Lost|Broken) 0$/.test(s) && s !== 'Today’s delivery' && s !== 'Bonus on board';
+const chipShown = (s: string) => !/^Route /.test(s) && !/^(Lost|Broken) 0$/.test(s) && s !== 'Today’s delivery';
 
 /** One chip. A mission is a flag that says what it is when tapped; "Loaded 3 of 9" reads "3 of 9". */
 function chip(s: string, before: Map<string, string>): HTMLElement {
@@ -64,6 +85,16 @@ function chip(s: string, before: Map<string, string>): HTMLElement {
   item.className = kind ? `stat ${kind}` : 'stat';
   item.dataset.word = word;
   item.dataset.text = s;
+  if (kind === 'tries') {
+    const count = TRIES_CHIP.exec(s);
+    const left = count?.[1] ? Number(count[2]) - Number(count[1]) + 1 : s === 'Last try' ? 1 : 0;
+    item.classList.toggle('last', left === 1);
+    item.classList.toggle('none', left === 0);
+    const text = document.createElement('span');
+    text.textContent = s;
+    item.append(triesPips(left), text);
+    return item;
+  }
   const loaded = /^Loaded (.+)$/.exec(s);
   item.textContent = loaded?.[1] ?? s;
   if (loaded) item.setAttribute('aria-label', s);
@@ -455,6 +486,9 @@ export function bindNav(handlers: NavHandlers): void {
   bindMenu();
 }
 
+/** The star on the card of a piece with an ability. */
+const STAR_BADGE = '<i class="ability" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" /></svg></i>';
+
 /** A note with its full stop. Some notes are whole sentences and bring their own. */
 const ended = (note: string): string => (/[.!?]$/.test(note) ? note : `${note}.`);
 
@@ -467,6 +501,8 @@ export type InventoryItem = {
   emptyLabel?: string;
   /** Adds behaviour of its own to the card once it is built, such as an animal's tip. */
   decorate?: (b: HTMLButtonElement) => void;
+  /** A piece with an ability of its own: a star on its card says to tap it and find out. */
+  special?: boolean;
 };
 /** `select` marks a card as the active one without picking it (after a tool is put away). */
 export type Inventory = { update: () => void; select: (id: string) => void };
@@ -477,8 +513,8 @@ export function inventory(items: InventoryItem[], onPick: (id: string) => void):
   const rows = items.map((it) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'part';
-    b.innerHTML = `${it.icon}<b class="count" aria-hidden="true"></b><span class="part-text"><span class="part-name">${it.name}</span></span>`;
+    b.className = it.special ? 'part special' : 'part';
+    b.innerHTML = `${it.icon}<b class="count" aria-hidden="true"></b>${it.special ? STAR_BADGE : ''}<span class="part-text"><span class="part-name">${it.name}</span></span>`;
     b.onclick = () => {
       active = it.id;
       onPick(it.id);
@@ -542,6 +578,8 @@ export type ResultView = {
   time?: { seconds: number; points: number };
   /** What this run earned for the garage: "New paint for your truck: Sky blue." */
   unlock?: string;
+  /** Tries still to come on this delivery, for a delivery that has a limit. */
+  triesLeft?: number;
 };
 
 /**
@@ -575,6 +613,15 @@ let moreOpen = false;
 
 export function showResult(view: ResultView): void {
   el('result-title').textContent = view.title;
+  const tries = el('result-tries');
+  tries.hidden = view.triesLeft === undefined;
+  if (view.triesLeft !== undefined) {
+    const left = view.triesLeft;
+    const text = document.createElement('span');
+    text.textContent = left === 0 ? 'No tries left' : left === 1 ? '1 try left' : `${left} tries left`;
+    tries.replaceChildren(triesPips(left), text);
+    tries.classList.toggle('none', left === 0);
+  }
   const lead = el('result-lead');
   lead.textContent = view.lead ?? '';
   lead.hidden = !view.lead;
@@ -1142,10 +1189,10 @@ export function hideNameForm(): void {
 }
 
 /** A plain card for the end of a replay: title, one line and actions, no scores. */
-export function showMessageCard(title: string, detail: string, actions: Control[]): void {
+export function showMessageCard(title: string, detail: string, actions: Control[], triesLeft?: number): void {
   // A message is not a delivery: no fact under it.
   factExtras = [];
-  showResult({ title, lead: detail, detail: '', points: '', best: '', note: '', stats: [], reviews: [], actions });
+  showResult({ title, lead: detail, detail: '', points: '', best: '', note: '', stats: [], reviews: [], actions, ...(triesLeft === undefined ? {} : { triesLeft }) });
   el('result-scores').hidden = true;
   el('result-more').hidden = true;
 }

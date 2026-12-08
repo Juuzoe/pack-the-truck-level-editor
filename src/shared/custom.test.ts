@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, PUBLISH_WITHOUT_PROOF, TEAM_LEVELS_IN_NEW, draftPublishable, publishProof, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customRequired, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
+import { CUSTOM_LIMITS, DRAFTS_KEPT, LEVEL_NAME_MAX, PUBLISH_WITHOUT_PROOF, TEAM_LEVELS_IN_NEW, draftPublishable, publishProof, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -158,7 +158,7 @@ void test('the clock counts in a run but never proves a level on its own', { ski
   assert.equal(fast.run.time, worth);
   assert.equal(parseCustomRun({ ...clean, points: customMaximum(job) + worth + 1, time: worth }, job).ok, false);
   assert.equal(parseCustomRun({ ...clean, points: 100, time: worth + 1 }, job).ok, false);
-  const need = Math.ceil(0.65 * customRequired(job));
+  const need = Math.ceil(0.65 * customMaximum(job));
   assert.equal(provesLevel({ ...clean, points: need - 1 + worth, time: worth }, job), false, 'speed points are not load');
   assert.equal(provesLevel({ ...clean, points: need - worth, time: -worth }, job), true, 'a slow careful run still proves it');
   assert.equal(provesLevel({ ...clean, points: 0, time: -worth }, job), false);
@@ -177,7 +177,7 @@ void test('the player level has a slot of its own among the levels', () => {
 
 void test('a run is checked against the level, and counts as a wreck or as proof by what happened', () => {
   const { job } = customLevel(SPEC);
-  const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, points: customRequired(job), mission: true };
+  const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, points: customMaximum(job), mission: true };
   const parsed = parseCustomRun(clean, job);
   assert.ok(parsed.ok);
   assert.equal(isWreck(parsed.run), false);
@@ -194,7 +194,7 @@ void test('a run is checked against the level, and counts as a wreck or as proof
 
 void test('a run counts as three stars when the game showed three and the score allows them', () => {
   const { job } = customLevel(SPEC);
-  const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, points: customRequired(job), mission: true };
+  const clean = { delivered: 9, broken: 0, lost: 0, missed: 0, points: customMaximum(job), mission: true };
   const three = parseCustomRun({ ...clean, stars: 3 }, job);
   assert.ok(three.ok);
   assert.equal(three.run.stars, 3);

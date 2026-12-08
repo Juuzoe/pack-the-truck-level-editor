@@ -1,6 +1,6 @@
 import { clockWorth, loadPoints } from './clock.ts';
 import { itemBasePoints } from './items.ts';
-import { JOBS, bonusOf, jobAt, piecesOf, totalPieces } from './levels.ts';
+import { JOBS, jobAt, piecesOf, totalPieces } from './levels.ts';
 
 /** How many of one kind of piece were lost or broken on a run. */
 export type Loss = { id: string; lost: number; broken: number };
@@ -11,12 +11,10 @@ export type DeliveryResult = {
   delivered: number;
   broken: number;
   lost: number;
-  /** Sum of the delivered pieces' size-based values, plus the bonus and the clock. Pieces have no condition. */
+  /** Sum of the delivered pieces' size-based values, plus the clock. Pieces have no condition. */
   points: number;
   /** What the clock added or took away. Older games leave it out. */
   time?: number;
-  /** Points from the optional bonus crate, 0 when it was not delivered. */
-  bonus: number;
   /** Losses by kind of piece, for the "how many lost the same thing" stats. */
   losses: Loss[];
   /**
@@ -29,13 +27,13 @@ export type DeliveryResult = {
 export const POINTS_PER_PIECE = 100;
 
 export function pieceValues(level: number, losses: Loss[] = []): number[] {
-  return piecesOf(jobAt(level)).filter(d => !d.bonus).flatMap(d => {
+  return piecesOf(jobAt(level)).flatMap(d => {
     const loss = losses.find(l => l.id === d.id);
     return Array.from({ length: d.limit - (loss?.lost ?? 0) - (loss?.broken ?? 0) }, () => itemBasePoints(d));
   }).sort((a, b) => b - a);
 }
-export const maxPoints = (level: number) => pieceValues(level).reduce((sum, value) => sum + value, 0) + itemBasePoints(bonusOf(jobAt(level)));
-/** The most a run can score: the whole load, the bonus and the clock's full speed points. */
+export const maxPoints = (level: number) => pieceValues(level).reduce((sum, value) => sum + value, 0);
+/** The most a run can score: the whole load and the clock's full speed points. */
 export const bestPoints = (level: number) => maxPoints(level) + clockWorth(jobAt(level));
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -43,7 +41,7 @@ const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isI
 function parseLosses(input: unknown, level: number, lost: number, broken: number): Loss[] | null {
   if (input === undefined) return [];
   if (!Array.isArray(input) || input.length > 40) return null;
-  const limits = new Map(piecesOf(jobAt(level)).filter((d) => !d.bonus).map((d) => [d.id, d.limit]));
+  const limits = new Map(piecesOf(jobAt(level)).map((d) => [d.id, d.limit]));
   const out: Loss[] = [];
   for (const row of input) {
     if (typeof row !== 'object' || row === null) return null;
@@ -68,11 +66,10 @@ export function parseResult(input: unknown): { ok: true; value: DeliveryResult }
   if (typeof input !== 'object' || input === null) return { ok: false, error: 'The game sent no result.' };
   const fields: Record<string, unknown> = Object.fromEntries(Object.entries(input));
   const { level, delivered, broken, lost, points } = fields;
-  const bonus = fields.bonus ?? 0;
   const missed = fields.missed ?? 0;
   const time = fields.time ?? 0;
   if (!isCount(level) || level >= JOBS.length) return { ok: false, error: 'There is no delivery with that number.' };
-  if (!isCount(delivered) || !isCount(broken) || !isCount(lost) || !isCount(points) || !isCount(bonus) || !isCount(missed)) {
+  if (!isCount(delivered) || !isCount(broken) || !isCount(lost) || !isCount(points) || !isCount(missed)) {
     return { ok: false, error: 'The counts in the result are not whole numbers.' };
   }
   const job = jobAt(level);
@@ -85,11 +82,10 @@ export function parseResult(input: unknown): { ok: true; value: DeliveryResult }
   if (missed > 0 && !job.par && !job.stops?.length) return { ok: false, error: 'This delivery has nothing to leave behind.' };
   const total = totalPieces(job);
   if (delivered + broken + lost + missed !== total) return { ok: false, error: `The result does not add up to this delivery's ${total} pieces.` };
-  if (bonus > itemBasePoints(bonusOf(jobAt(level))) || (!cutOff && bonus > load)) return { ok: false, error: 'The bonus in the result is worth more than the bonus piece.' };
   const losses = parseLosses(fields.losses, level, lost, broken);
   if (!losses) return { ok: false, error: 'The pieces listed as lost or broken do not match the result.' };
-  if (!cutOff && load - bonus > pieceValues(level, losses).slice(0, delivered).reduce((sum, value) => sum + value, 0)) return { ok: false, error: 'The score is higher than the delivered pieces are worth.' };
-  return { ok: true, value: { level, delivered, broken, lost, points, bonus, losses, ...(missed ? { missed } : {}), ...(time ? { time } : {}) } };
+  if (!cutOff && load > pieceValues(level, losses).slice(0, delivered).reduce((sum, value) => sum + value, 0)) return { ok: false, error: 'The score is higher than the delivered pieces are worth.' };
+  return { ok: true, value: { level, delivered, broken, lost, points, losses, ...(missed ? { missed } : {}), ...(time ? { time } : {}) } };
 }
 
 /**

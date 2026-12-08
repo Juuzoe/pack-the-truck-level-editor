@@ -27,7 +27,6 @@ export async function readRunStats(store: Store, level: number): Promise<RunStat
   const all = await store.hGetAll(statsKey(level));
   const n = (field: string) => Number(all[field] ?? 0) || 0;
   const pieces = piecesOf(jobAt(level))
-    .filter((d) => !d.bonus)
     .map((d) => ({ id: d.id, lost: n(`lost:${d.id}`), broken: n(`broken:${d.id}`) }));
   return { runs: n('runs'), pieces };
 }

@@ -1,6 +1,5 @@
 import { SvgArt, glueArtIcon } from './svg-art';
 import { compoundInertia } from '../../shared/compound-inertia';
-import { BONUS_POINTS } from '../../shared/levels';
 import { drawAnimal } from './animals';
 import { ANIMAL_BODIES } from './animal-bodies';
 import { animalLook } from './garage';
@@ -10,7 +9,7 @@ import { C, M, clamp, meta, partsOf, type Body, type Meta } from './core';
 import type { Painter } from './painter';
 import { ANIMALS } from '../../shared/items';
 
-const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'bonus']);
+const EVERYDAY = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil']);
 const FURNITURE = new Set([
   'barrel',
   'longcrate',
@@ -78,9 +77,6 @@ function everyday(kind: string, x: number, y: number, s: number): Body {
     R(0, -22, 14, 16);
     R(0, -32, 18, 6);
     color = '#d6a740';
-  } else if (kind === 'bonus') {
-    R(0, 0, 56, 56);
-    color = '#e9c45a';
   } else {
     R(0, 0, 63, 63);
     color = '#ba9b73';
@@ -470,22 +466,6 @@ export function drawCargo(P: Painter, b: Body, tick: number): void {
     P.rect(-15, -1, 30, 15, '#2c2a1e', 2);
     P.text('OIL', 0, 11, 14, C.gold, 'center');
     P.rect(-14, -16, 4, 13, '#f0d68a', 2);
-    P.restore();
-    return;
-  }
-  if (k === 'bonus') {
-    P.save();
-    P.translate(b.position.x, b.position.y);
-    P.rotate(b.angle);
-    P.scale(m.visualScale ?? 1);
-    P.strokeRect(-24, -24, 48, 48, '#a9832c', 3);
-    const star = Array.from({ length: 10 }, (_, i) => {
-      const r = i % 2 ? 7 : 17;
-      const a = (i * Math.PI) / 5 - Math.PI / 2;
-      return { x: Math.cos(a) * r, y: Math.sin(a) * r - 3 };
-    });
-    P.poly(star, '#fff2c2', '#a9832c', 1.5);
-    P.text(`+${BONUS_POINTS}`, 0, 21, 12, '#5b4314', 'center');
     P.restore();
     return;
   }

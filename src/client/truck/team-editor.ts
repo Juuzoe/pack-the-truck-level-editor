@@ -42,7 +42,7 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
     const index = currentIndex(), base = ORIGINAL_JOBS[index];
     if (!base) return;
     const patch = levels[index];
-    const job = applyLevelBalance(base, patch, index);
+    const job = applyLevelBalance(base, patch);
     const name = document.createElement('input'); name.type = 'text'; name.required = true; name.maxLength = 80; name.value = job.name;
     name.oninput = () => { draftLevel().name = name.value; };
     body.append(label('Delivery name', name), number('Truck bed length', job.w, 100, 800, '1', v => { draftLevel().w = v; }), number('Truck bed height', job.h, 80, 450, '1', v => { draftLevel().h = v; }), number('Glue applications', job.glue ?? 0, 0, 10, '1', v => { draftLevel().glue = v; }), number('Seconds of Faster', job.faster ?? 0, 0, 60, '1', v => { draftLevel().faster = v; }), number('Seconds of Slower', job.slower ?? 0, 0, 60, '1', v => { draftLevel().slower = v; }));
@@ -56,8 +56,8 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
     world.value = patch?.scene ?? '';
     world.onchange = () => { const target = draftLevel(); if (isSceneName(world.value)) target.scene = world.value; else delete target.scene; };
     body.append(label('World', world));
-    const hint = document.createElement('p'); hint.textContent = 'Cargo sizes below affect only this delivery. Item physics above apply to every delivery. A quantity of zero removes a piece. The optional bonus is selected automatically.'; body.append(hint);
-    const originals = piecesOf(ORIGINAL_JOBS[index]!).filter(d => !d.bonus);
+    const hint = document.createElement('p'); hint.textContent = 'Cargo sizes below affect only this delivery. Item physics above apply to every delivery. A quantity of zero removes a piece.'; body.append(hint);
+    const originals = piecesOf(ORIGINAL_JOBS[index]!);
     const effective = new Map(piecesOf(job).map(d => [d.id, d]));
     for (const original of originals) {
       const d = effective.get(original.id);
@@ -82,16 +82,15 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
   function snapshot(): TeamBalance {
     const all: TeamBalance = { version: 1, items: clone(TEAM_BALANCE.items), levels: clone(levels), physics: { ...physics }, glue: balanceFingerprint(glue) === balanceFingerprint(DEFAULT_GRIP) ? clone(TEAM_BALANCE.glue) : { ...glue } };
     for (const [id, config] of Object.entries(items)) {
-      if (ITEM_CATALOG.get(id)?.shape === 'glue') continue;
       if (balanceFingerprint(config) !== balanceFingerprint(defaultItemSettings(id))) all.items[id] = { ...config };
     }
     const parsed = parseTeamBalance(all);
     for (const [index, patch] of Object.entries(parsed.levels)) {
       const base = ORIGINAL_JOBS[Number(index)];
       if (!base) throw new Error('A saved delivery no longer exists.');
-      const allowed = new Set(piecesOf(ORIGINAL_JOBS[Number(index)]!).filter(d => !d.bonus).map(d => d.id));
+      const allowed = new Set(piecesOf(ORIGINAL_JOBS[Number(index)]!).map(d => d.id));
       if (Object.keys(patch.pieces ?? {}).some(id => !allowed.has(id))) throw new Error('A saved delivery contains an unknown cargo piece.');
-      const count = totalPieces(applyLevelBalance(base, patch, Number(index)));
+      const count = totalPieces(applyLevelBalance(base, patch));
       if (count < 1 || count > 150) throw new Error('Keep between 1 and 150 required pieces in each delivery.');
     }
     return parsed;
@@ -129,7 +128,7 @@ export function createTeamControls(items: Record<string, ItemSettings>, glue: Gr
       for (const [id, patch] of Object.entries(data.levels)) {
         const base = ORIGINAL_JOBS[Number(id)];
         if (!base) throw new Error('This draft contains an unknown delivery.');
-        applyLevelBalance(base, patch, Number(id));
+        applyLevelBalance(base, patch);
       }
       if (Object.keys(data.items).some(id => !ITEM_CATALOG.has(id))) throw new Error('This draft contains an unknown item.');
       for (const id of Object.keys(items)) items[id] = { ...defaultItemSettings(id), ...(data.items[id] ?? {}) };

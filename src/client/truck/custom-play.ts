@@ -39,6 +39,8 @@ const TUTORIAL_SPEC: CustomSpec = {
     { id: 'carton', count: 1 },
     { id: 'suitcase', count: 1 },
     { id: 'bench', count: 1 },
+    // A piece with an ability of its own, so the tips can show how to find out what one does.
+    { id: 'ice', count: 1 },
   ],
   animals: [],
   stops: [],
@@ -59,12 +61,12 @@ function load(play: CustomPlay): void {
 }
 
 /**
- * Puts the tutorial in the slot: nobody's level, with no bonus piece. The caller then starts
+ * Puts the tutorial in the slot: nobody's level. The caller then starts
  * the game on `CUSTOM_LEVEL`.
  */
 export function playTutorial(): void {
   const { job, route } = customLevel(TUTORIAL_SPEC, 'Your first truck');
-  setCustomJob({ ...job, noBonus: true, tutorial: true, brief: 'Your first truck: put the three pieces in, then press Drive.' });
+  setCustomJob({ ...job, tutorial: true, brief: 'Your first truck: put the four pieces in, then press Drive.' });
   setCustomRoute(route);
   playing = null;
 }

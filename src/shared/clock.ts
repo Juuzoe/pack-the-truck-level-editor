@@ -37,7 +37,7 @@ export const TIME_SCORES = false;
 /** What the clock is worth on a delivery: a quarter of its required load, in fives. */
 export function clockWorth(job: Job): number {
   if (!TIME_SCORES) return 0;
-  const load = job.par ?? piecesOf(job).filter((d) => !d.bonus).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0);
+  const load = job.par ?? piecesOf(job).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0);
   return Math.round(load / 20) * 5;
 }
 

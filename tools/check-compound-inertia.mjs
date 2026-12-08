@@ -10,7 +10,7 @@ const cache = {};
 const stubs = {
   './core': { M,meta: b=>b.plugin,C: { gold:'#ffcb47',red:'#ee8c7a' } },
   './svg-art': {}, './animals': {}, './animal-bodies': { ANIMAL_BODIES: {} },
-  './garage': {}, './cargo-art': {}, '../../shared/levels': { BONUS_POINTS:150 },
+  './garage': {}, './cargo-art': {},
   '../../shared/items': { ANIMALS: new Set(['tortoise','sheep','crocodile','sloth']) },
 };
 function load(file) {
@@ -30,7 +30,7 @@ function load(file) {
 }
 const { makeShape }=load('src/client/truck/shapes.ts');
 const { EXTRA_CARGO }=load('src/shared/extra-cargo.ts');
-const kinds=['box','suitcase','lamp','plant','oil','bonus','barrel','longcrate','ladder','bench','bicycle','armchair','wardrobe','basket','rug','cake','aquarium','ice','glass','statue','gravityorb','bomb',...EXTRA_CARGO.map(d=>d.id)];
+const kinds=['box','suitcase','lamp','plant','oil','barrel','longcrate','ladder','bench','bicycle','armchair','wardrobe','basket','rug','cake','aquarium','ice','glass','statue','gravityorb','bomb',...EXTRA_CARGO.map(d=>d.id)];
 for (const kind of kinds) for (const scale of [.35,1,1.8]) {
   const b=makeShape(kind,120,160,scale);
   assert.ok(Number.isFinite(b.inertia)&&b.inertia>0,kind);

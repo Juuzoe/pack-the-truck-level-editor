@@ -16,6 +16,9 @@
   <body>
     <main id="app">
       <header class="bar">
+        <a id="home-logo" class="home-logo" href="splash.html" aria-label="Home screen">
+          <img src="./art/truck-logo-small.webp" width="240" height="116" alt="" />
+        </a>
         <button id="prev" type="button" class="icon" aria-label="Previous delivery">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
@@ -71,6 +74,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" /></svg>
           </div>
           <h2 id="result-title"></h2>
+          <p id="result-tries" class="tries-pill" hidden></p>
           <p id="result-lead" class="lead" hidden></p>
           <dl id="result-scores" class="scores">
             <div><dt>Score</dt><dd id="result-points"></dd></div>
@@ -157,8 +161,7 @@
       </div>
       <div id="board-body" class="board-body" aria-live="polite"></div>
       <p class="muted">
-        Every piece that arrives whole scores its full points, bigger pieces more. Most deliveries also have an optional bonus piece worth
-        up to 150 points. Ties go to whoever got there first.
+        Every piece that arrives whole scores its full points, bigger pieces more. Ties go to whoever got there first.
       </p>
     </dialog>
 

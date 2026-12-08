@@ -2,7 +2,7 @@ import { itemBasePoints } from './items.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isLeaderboard } from './api.ts';
-import { BUILT_IN_COUNT, CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, bonusOf, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
+import { BUILT_IN_COUNT, CLASSIC_COUNT, LEVEL_SETS, JOBS, ORIGINAL_JOBS, piecesOf, called, calledCap, describeJob, jobAt, levelIndex, passengersOf, setOf, stepLevel, totalPieces } from './levels.ts';
 import { isReplay } from './replay.ts';
 import { clockWorth } from './clock.ts';
 import { bestPoints, maxPoints, parseResult, pointsFromRankScore, rankScore } from './score.ts';
@@ -45,7 +45,7 @@ void test('piece totals include the passenger', () => {
   assert.equal(totalPieces(baseJobAt(8)), 12); // low-clearance van: cargo only
   assert.equal(totalPieces(baseJobAt(1)), 8); // petting zoo: 4 cargo + 4 animals
   assert.equal(totalPieces(baseJobAt(12)), 13); // sleepy sloth: 12 cargo + sloth
-  assert.equal(maxPoints(0), piecesOf(jobAt(0)).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0)); // Required cargo and its actual bonus.
+  assert.equal(maxPoints(0), piecesOf(jobAt(0)).reduce((sum, d) => sum + d.limit * itemBasePoints(d), 0)); // The whole load, the passenger included.
 });
 
 void test('the original twelve levels keep their place', () => {
@@ -77,9 +77,9 @@ void test('pieces left behind or carried past a stop count only where a delivery
   const plain = 0;
   const job = JOBS[choose]!;
   const total = totalPieces(job);
-  assert.equal(parseResult({ level: choose, delivered: 5, broken: 0, lost: 0, points: 0, bonus: 0, missed: total - 5 }).ok, true);
-  assert.equal(parseResult({ level: choose, delivered: 5, broken: 0, lost: 0, points: 0, bonus: 0 }).ok, false);
-  assert.equal(parseResult({ level: plain, delivered: totalPieces(JOBS[plain]!) - 1, broken: 0, lost: 0, points: 0, bonus: 0, missed: 1 }).ok, false);
+  assert.equal(parseResult({ level: choose, delivered: 5, broken: 0, lost: 0, points: 0, missed: total - 5 }).ok, true);
+  assert.equal(parseResult({ level: choose, delivered: 5, broken: 0, lost: 0, points: 0 }).ok, false);
+  assert.equal(parseResult({ level: plain, delivered: totalPieces(JOBS[plain]!) - 1, broken: 0, lost: 0, points: 0, missed: 1 }).ok, false);
 });
 
 void test('a family of animals counts every member', () => {
@@ -118,25 +118,25 @@ void test('jobs are described in plain words', () => {
 });
 
 void test('valid results pass under the currently committed balance', () => {
-  const job = jobAt(0), piece = piecesOf(job).find(d => !d.bonus)!;
-  const result = { level: 0, delivered: totalPieces(job) - 1, broken: 0, lost: 1, points: 0, bonus: 0, losses: [{ id: piece.id, lost: 1, broken: 0 }] };
+  const job = jobAt(0), piece = piecesOf(job)[0]!;
+  const result = { level: 0, delivered: totalPieces(job) - 1, broken: 0, lost: 1, points: 0, losses: [{ id: piece.id, lost: 1, broken: 0 }] };
   assert.deepEqual(parseResult(result), { ok: true, value: result });
   const old = { level: 0, delivered: result.delivered, broken: 0, lost: 1, points: 0 };
-  assert.deepEqual(parseResult(old), { ok: true, value: { ...old, bonus: 0, losses: [] } });
-  const bonus = itemBasePoints(bonusOf(job));
-  assert.equal(parseResult({ ...old, points: bonus, bonus }).ok, true);
+  assert.deepEqual(parseResult(old), { ok: true, value: { ...old, losses: [] } });
+  // A game from before the bonus piece went still sends its points for it: they are left out.
+  assert.deepEqual(parseResult({ ...result, bonus: 0 }), { ok: true, value: result });
 });
 
 void test('losses must match the result', () => {
-  const base = { level: 0, delivered: totalPieces(jobAt(0)) - 1, broken: 0, lost: 1, points: 0, bonus: 0 };
+  const base = { level: 0, delivered: totalPieces(jobAt(0)) - 1, broken: 0, lost: 1, points: 0 };
   assert.equal(parseResult({ ...base, losses: [{ id: 'carton', lost: 2, broken: 0 }] }).ok, false); // sum is not 1
   assert.equal(parseResult({ ...base, losses: [{ id: 'piano', lost: 1, broken: 0 }] }).ok, false); // not in this level
-  assert.equal(parseResult({ ...base, losses: [{ id: 'bonus', lost: 1, broken: 0 }] }).ok, false); // bonus is not counted
+  assert.equal(parseResult({ ...base, losses: [{ id: 'bonus_ice', lost: 1, broken: 0 }] }).ok, false); // there is no bonus piece
 });
 
 void test('replays are checked before use', () => {
   const frame = [0, 0, 0, 0, 0, 10, 20, 0, 1];
-  const piece = piecesOf(jobAt(0)).find(d => !d.bonus)!.id;
+  const piece = piecesOf(jobAt(0))[0]!.id;
   assert.ok(isReplay({ v: 1, level: 0, step: 3, pieces: [piece], frames: [frame] }));
   assert.equal(isReplay({ v: 1, level: 0, step: 3, pieces: ['carton', 'sheep'], frames: [frame] }), false);
   assert.equal(isReplay({ v: 1, level: 0, step: 0, pieces: [], frames: [] }), false);
@@ -144,7 +144,7 @@ void test('replays are checked before use', () => {
 });
 
 void test('impossible results are rejected under the currently committed balance', () => {
-  const total = totalPieces(jobAt(0)), bonus = itemBasePoints(bonusOf(jobAt(0)));
+  const total = totalPieces(jobAt(0));
   const bad = [null, 'score',
     { level: 999, delivered: total, broken: 0, lost: 0, points: 0 },
     { level: 0, delivered: total, broken: 1, lost: 0, points: 0 },
@@ -152,8 +152,8 @@ void test('impossible results are rejected under the currently committed balance
     { level: 0, delivered: total - 0.5, broken: 0, lost: 0.5, points: 0 },
     { level: 0, delivered: -1, broken: total + 1, lost: 0, points: 0 },
     { level: 0, delivered: total, broken: 0, lost: 0 },
-    { level: 0, delivered: total, broken: 0, lost: 0, points: bonus + 1, bonus: bonus + 1 },
-    { level: 0, delivered: total, broken: 0, lost: 0, points: 0, bonus: 1 },
+    // Points for the bonus piece the game used to have are more than the load is worth now.
+    { level: 0, delivered: total, broken: 0, lost: 0, points: maxPoints(0) + 150, bonus: 150 },
   ];
   for (const input of bad) assert.equal(parseResult(input).ok, false, JSON.stringify(input));
 });
@@ -161,8 +161,8 @@ void test('impossible results are rejected under the currently committed balance
 void test('the clock can add to a score or take from it, within what it is worth', () => {
   const job = jobAt(0);
   const worth = clockWorth(job);
-  const whole = { level: 0, delivered: totalPieces(job), broken: 0, lost: 0, bonus: 0 };
-  const load = maxPoints(0) - itemBasePoints(bonusOf(job));
+  const whole = { level: 0, delivered: totalPieces(job), broken: 0, lost: 0 };
+  const load = maxPoints(0);
   assert.equal(bestPoints(0), maxPoints(0) + worth);
   assert.equal(parseResult({ ...whole, points: load + worth, time: worth }).ok, true);
   assert.equal(parseResult({ ...whole, points: load - worth, time: -worth }).ok, true);
@@ -172,7 +172,7 @@ void test('the clock can add to a score or take from it, within what it is worth
   assert.equal(parseResult({ ...whole, points: 10, time: '5' }).ok, false);
   assert.equal(parseResult({ ...whole, points: 5, time: 10 }).ok, false, 'the clock gave more than the total');
   // A penalty bigger than what the load earned stops the score at zero.
-  const wreck = { level: 0, delivered: 0, broken: 0, lost: totalPieces(job), bonus: 0 };
+  const wreck = { level: 0, delivered: 0, broken: 0, lost: totalPieces(job) };
   assert.equal(parseResult({ ...wreck, points: 0, time: -worth }).ok, true);
 });
 

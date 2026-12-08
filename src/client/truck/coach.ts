@@ -15,7 +15,7 @@ import { coachStep, playedBefore, saveCoachStep } from './storage';
 export type CoachView = {
   phase: Phase;
   watching: boolean;
-  /** Pieces in the truck, the bonus included. */
+  /** Pieces in the truck. */
   placed: number;
   /** Required pieces loaded, out of `total`. */
   loaded: number;
@@ -26,12 +26,16 @@ export type CoachView = {
   wentWell: boolean;
   /** Whether this is the tutorial's own truck, rather than a first real delivery. */
   tutorial: boolean;
+  /** Whether the player has turned a piece yet, by any of the ways there are. */
+  turned: boolean;
+  /** The first piece with an ability of its own, in a sentence: "the ice cube". Null without one. */
+  special: string | null;
 };
 
 /** A box on the page, in CSS pixels. */
 export type ClientBox = { x: number; y: number; width: number; height: number };
 
-type StepId = 'place' | 'pick' | 'more' | 'start' | 'drive' | 'finish';
+type StepId = 'place' | 'pick' | 'more' | 'special' | 'start' | 'drive' | 'finish';
 
 type Step = {
   id: StepId;
@@ -58,6 +62,8 @@ let target: (() => ClientBox | null) | null = null;
 let step: number | null = null;
 let view: CoachView | null = null;
 let picked = false;
+/** Whether the player tapped the card of a piece with an ability while the tip about them was up. */
+let checked = false;
 let finishShown = false;
 let runSince = 0;
 let keyboard = false;
@@ -117,14 +123,28 @@ const STEPS: Step[] = [
         : 'Drag any piece to move it, or drag its ring to turn it. A long piece often fits better turned.',
     // After a few more pieces the player has the hang of it, and the tip steps aside.
     shows: (v) => v.phase === 'plan' && v.placed < 5,
-    over: (v) => v.loaded >= v.total,
+    // Done the moment a piece turns, however it was turned.
+    over: (v) => v.turned || v.loaded >= v.total,
   },
   {
+    // A star marks the card of a piece with an ability of its own; tapping the card says what it is.
+    id: 'special',
+    anchor: () => document.querySelector('#inventory .part.special') ?? byId('inventory'),
+    side: 'bottom',
+    say: (v) =>
+      `Some pieces have an ability of their own, and a star on their card. ${keyboard ? 'Pick' : 'Tap'} ${v.special ?? 'one'} in your cargo to see what it does.`,
+    shows: (v) => v.phase === 'plan' && !!v.special,
+    // A delivery without such a piece passes over this tip.
+    over: (v) => checked || !v.special || v.phase !== 'plan',
+  },
+  {
+    // Points at the cargo while there is some to load, then at Drive.
     id: 'start',
-    anchor: () => control('start'),
+    anchor: () => (view && view.loaded < view.total ? byId('inventory') : control('start')),
     side: 'top',
-    say: () => 'Everything is aboard. Press Drive and watch the bumps.',
-    shows: (v) => v.phase === 'plan' && v.loaded >= v.total,
+    say: (v) =>
+      v.loaded < v.total ? 'Load the rest of your cargo, then press Drive.' : 'Everything is aboard. Press Drive and watch the bumps.',
+    shows: (v) => v.phase === 'plan',
     over: (v) => v.phase !== 'plan',
   },
   {
@@ -322,6 +342,7 @@ function refresh(): void {
   for (let s = STEPS[step]; s && s.over(v); s = STEPS[step]) {
     step++;
     picked = false;
+    checked = false;
     saveCoachStep(step);
   }
   const s = STEPS[step];
@@ -409,7 +430,9 @@ export function coachUpdate(next: CoachView): void {
     was.placed === next.placed &&
     was.loaded === next.loaded &&
     was.total === next.total &&
-    was.piece === next.piece
+    was.piece === next.piece &&
+    was.turned === next.turned &&
+    was.special === next.special
   )
     return;
   if (next.phase === 'run' && was?.phase !== 'run') {
@@ -420,10 +443,12 @@ export function coachUpdate(next: CoachView): void {
   schedule();
 }
 
-/** The player picked a card in the cargo list. */
-export function coachPicked(): void {
-  if (step === null || STEPS[step]?.id !== 'pick') return;
-  picked = true;
+/** The player picked a card in the cargo list: `special` when its piece has an ability. */
+export function coachPicked(special: boolean): void {
+  const id = step === null ? null : STEPS[step]?.id;
+  if (id === 'pick') picked = true;
+  else if (id === 'special' && special) checked = true;
+  else return;
   schedule();
 }
 
@@ -440,6 +465,7 @@ export function startTipsAgain(): void {
   if (!started) return;
   step = 0;
   picked = false;
+  checked = false;
   finishShown = false;
   saveCoachStep(0);
   schedule();

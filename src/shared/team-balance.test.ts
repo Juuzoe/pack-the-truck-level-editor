@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { balanceFingerprint, parseTeamBalance } from './team-balance.ts';
-import { JOBS, ORIGINAL_JOBS, applyLevelBalance, bonusOf, getPreviewLevels, jobAt, piecesOf, setPreviewLevels, totalPieces } from './levels.ts';
+import { JOBS, ORIGINAL_JOBS, applyLevelBalance, getPreviewLevels, jobAt, piecesOf, setPreviewLevels, totalPieces } from './levels.ts';
 
 const empty = () => ({ version: 1, items: {}, levels: {}, glue: {} });
 void test('balance downloads reject invalid numbers, switches, unknown fields and fractional cargo counts', () => {
@@ -11,22 +11,21 @@ void test('valid item, truck and glue changes round-trip as JSON data', () => {
   const input = { ...empty(), items: { carton: { weight: 2, invulnerable: true } }, levels: { 0: { w: 260, faster: 9, slower: 0, pieces: { carton: { limit: 4, scale: 0.6 } } } }, glue: { applications: 2 } };
   assert.deepEqual(parseTeamBalance(JSON.parse(JSON.stringify(input))), input);
 });
-void test('a level edit changes cargo and passengers without mutating the original or its bonus index', () => {
+void test('a level edit changes cargo and passengers without mutating the original', () => {
   const base = ORIGINAL_JOBS[6]!;
   const before = JSON.stringify(base);
-  const edited = applyLevelBalance(base, { w: 500, name: 'Test convoy', pieces: { carton: { limit: 2, scale: 0.7 }, crocodile: { limit: 2, scale: 1.2 } } }, 6);
+  const edited = applyLevelBalance(base, { w: 500, name: 'Test convoy', pieces: { carton: { limit: 2, scale: 0.7 }, crocodile: { limit: 2, scale: 1.2 } } });
   assert.equal(edited.w, 500);
   assert.equal(piecesOf(edited).find(d => d.id === 'carton')?.limit, 2);
   assert.equal(piecesOf(edited).find(d => d.id === 'crocodile')?.limit, 2);
-  assert.equal(bonusOf(edited).id, bonusOf(base).id);
   assert.equal(JSON.stringify(base), before);
 });
 void test('zero quantities remove ordinary cargo and a mission always keeps a target', () => {
   const base = ORIGINAL_JOBS[0]!;
-  const changed = applyLevelBalance(base, { pieces: { carton: { limit: 0, scale: 0.5 } } }, 0);
+  const changed = applyLevelBalance(base, { pieces: { carton: { limit: 0, scale: 0.5 } } });
   assert.equal(changed.cargo.some(d => d.id === 'carton'), false);
   assert.equal(totalPieces(changed), totalPieces(base) - 3);
-  assert.throws(() => applyLevelBalance(ORIGINAL_JOBS[13]!, { pieces: { cake: { limit: 0, scale: 0.7 } } }, 13));
+  assert.throws(() => applyLevelBalance(ORIGINAL_JOBS[13]!, { pieces: { cake: { limit: 0, scale: 0.7 } } }));
 });
 void test('preview settings survive scene restarts and callers cannot mutate the saved draft', t => {
   const previous = getPreviewLevels(); t.after(() => setPreviewLevels(previous));

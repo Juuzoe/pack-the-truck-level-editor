@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { customLevel, customRequired, type CustomDraft, type CustomSpec } from '../../shared/custom.ts';
+import { customLevel, customMaximum, type CustomDraft, type CustomSpec } from '../../shared/custom.ts';
 import { memoryStore } from '../web/memory.ts';
 import { MAX_PER_AUTHOR, deleteCustom, isCustomId, listCustom, listMine, moveCustom, publishCustom, readCustom, recordCustomRun, renameCustom, syncDrafts, updateCustom } from './custom.ts';
 
@@ -57,7 +57,7 @@ void test('every run by another player counts, not every player, and so does eve
   const made = await publishCustom(store, 'ann', SPEC, 1_000_000);
   assert.ok(made.ok);
   const { job } = customLevel(SPEC);
-  const full = { ...clean, points: customRequired(job), stars: 3 };
+  const full = { ...clean, points: customMaximum(job), stars: 3 };
   // The author's own run counts for nothing.
   await recordCustomRun(store, made.id, 'ann', full, 1_000_000);
   // Bob drives it three times: twice with three stars, once with two.

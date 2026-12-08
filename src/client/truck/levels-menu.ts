@@ -3,7 +3,9 @@ import { customPieces, customTitle } from '../../shared/custom';
 import { CUSTOM_LEVEL, LEVEL_SETS, describeJob, jobAt, levelsOf, setOf, type LevelSet } from '../../shared/levels';
 import { currentCustom, playDraft, playingTutorial } from './custom-play';
 import { TRASH, showPlayerLevels } from './player-levels';
-import { localBest } from './storage';
+import { triesPips } from './hud';
+import { localBest, triesUsed } from './storage';
+import { TRIES, triesSlot } from '../../shared/tries';
 import { listTeamLevels, removeTeamLevel, teamLevelsOn } from './team-levels';
 
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
@@ -179,11 +181,18 @@ export function openLevelsMenu(current: number, go: (level: number) => void, tab
     const details = document.createElement('small');
     details.textContent = `${before}${cap(describeJob(job))}.`;
     what.append(name, details);
+    // Its tries as dots beside the best, today's delivery counting the day's own two.
+    const today = dayOf(Date.now());
+    const left = TRIES - triesUsed(triesSlot(level, level === dailyLevel(today) ? today : null));
     const score = document.createElement('span');
     score.className = 'best';
-    score.textContent = best ? `Best ${best.points}` : 'New';
+    const points = document.createElement('span');
+    points.textContent = best ? `Best ${best.points}` : 'New';
+    score.append(points, triesPips(left));
+    pick.classList.toggle('no-tries', left === 0);
     pick.append(number, what, score);
-    pick.setAttribute('aria-label', `${i + 1}. ${job.name}. ${before}${cap(describeJob(job))}. ${best ? `Your best is ${best.points}.` : 'Not played yet.'}`);
+    const tries = left === 0 ? 'No tries left.' : left === 1 ? 'One try left.' : `${left} tries left.`;
+    pick.setAttribute('aria-label', `${i + 1}. ${job.name}. ${before}${cap(describeJob(job))}. ${best ? `Your best is ${best.points}.` : 'Not played yet.'} ${tries}`);
     if (level === current) {
       pick.setAttribute('aria-current', 'true');
       playing = pick;

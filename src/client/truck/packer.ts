@@ -11,8 +11,6 @@ type PackInput = {
   editor: Editor;
   cargo: CargoDef[];
   passengers: CargoDef[];
-  /** Packed last, and left out when there is no room (the bonus crate). */
-  optional: CargoDef[];
   /** A mission piece: packed first, as close to the cab as it fits. */
   precious?: string;
   /**
@@ -37,7 +35,7 @@ type PackInput = {
  * (see below). Returns how many pieces found a supported spot inside the bed.
  */
 export function autoPack(
-  { world, editor, cargo, passengers, optional, walls, bed, precious, stops = [], choose }: PackInput,
+  { world, editor, cargo, passengers, walls, bed, precious, stops = [], choose }: PackInput,
   seed = 1,
   careful = true,
   /** Adds to what is already loaded instead of starting from an empty truck. */
@@ -138,13 +136,6 @@ export function autoPack(
   // Before it, the pieces for the stops, so they get the strip by the open back: the last
   // stop's first, so the pieces that leave first are placed last and end up on top.
   if (stops.length) pending.sort((a, b) => stopIndex(meta(b).kind) - stopIndex(meta(a).kind));
-  const extras = new Set<Body>();
-  for (const d of optional) {
-    const b = editor.add(d.id, { x: ox, y: oy - ch * 0.5 });
-    if (!b) continue;
-    extras.add(b);
-    pending.push(b);
-  }
   for (const b of pending) {
     M.Body.setStatic(b, true);
     for (const p of b.parts) p.isSensor = true;
@@ -188,7 +179,7 @@ export function autoPack(
       M.Body.translate(b, { x: x - b.bounds.min.x, y: oy - row - f - b.bounds.max.y });
       if (hitsParts(b, solid)) continue;
       M.Body.translate(b, { x: 0, y: 5 * f });
-      // Something very heavy (the statue, a big bonus animal) only goes on the floor: on top
+      // Something very heavy (the statue) only goes on the floor: on top
       // of light cargo it crushes the stack and drives it into the roof.
       // (Its weight from the item settings: a piece held still while packing has infinite mass.)
       const heavy = (meta(b).tuning?.weight ?? 0) >= 1;
@@ -247,13 +238,12 @@ export function autoPack(
   let packed = riders.length;
   for (const b of pending) {
     const found = place(b);
-    if (found && !extras.has(b)) packed++;
-    else if (!found && (extras.has(b) || choose)) {
-      // No room for an optional piece, or for one more where not everything fits: leave it in
-      // the cargo list.
+    if (found) packed++;
+    else if (choose) {
+      // No room for one more where not everything fits: leave it in the cargo list.
       editor.returnItem(b);
       continue;
-    } else if (!found) {
+    } else {
       // No room: park it above the open rear so the player can see it and rearrange.
       M.Body.setAngle(b, 0);
       M.Body.translate(b, {

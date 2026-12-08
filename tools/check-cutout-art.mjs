@@ -30,7 +30,7 @@ const { drawIllustratedCargo } = load('src/client/truck/cargo-art.ts');
 const { drawAnimal } = load('src/client/truck/animals.ts');
 const { CUTOUTS } = modules['./art/animal-cutouts.ts'];
 const { SvgArt, glueArtIcon } = load('src/client/truck/svg-art.ts');
-const kinds = ['box', 'suitcase', 'barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug', 'lamp', 'plant', 'oil', 'ice', 'glass', 'statue', 'gravityorb', 'bomb', 'cake', 'aquarium', 'bonus'];
+const kinds = ['box', 'suitcase', 'barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug', 'lamp', 'plant', 'oil', 'ice', 'glass', 'statue', 'gravityorb', 'bomb', 'cake', 'aquarium'];
 function body(shape) {
   return { id: 2, position: { x: 0, y: 0 }, angle: 0, bounds: { min: { x: -100, y: -80 }, max: { x: 100, y: 80 } },
     plugin: { shape, visualScale: 1, visualOffset: { x: 0, y: 0 }, color: '#ab9870', animalTime: 120, brain: { state: 'look', progress: 0.5, started: 115, dir: 1, look: 0 } } };

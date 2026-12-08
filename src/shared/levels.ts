@@ -16,8 +16,6 @@ export type CargoDef = {
   special?: boolean;
   /** An animal's own name: "Snap". */
   pet?: string;
-  /** The optional bonus crate, worth BONUS_POINTS and not part of the required load. */
-  bonus?: boolean;
   /** Points for one piece on this delivery, in place of the value its size gives (an antique). */
   worth?: number;
 };
@@ -84,12 +82,10 @@ export type Job = {
   /** The first sentence on the packing screen, in place of the usual one. */
   brief?: string;
   /**
-   * A level that started as a draft in the level editor. It keeps the bonus piece and the bed
-   * fixtures its draft had, in place of the ones its number would give it.
+   * A level that started as a draft in the level editor. It keeps the bed fixtures its draft had,
+   * in place of the ones its number would give it.
    */
   fromDraft?: boolean;
-  /** No optional bonus piece: the tutorial's truck carries only what it teaches with. */
-  noBonus?: true;
   /** The tutorial's own truck, played in the player level's slot but nobody's level. */
   tutorial?: true;
   /**
@@ -170,9 +166,6 @@ export const PET_NAMES: Readonly<Record<string, string>> = {
   crocodile: 'Snap',
   sloth: 'Mo',
 };
-
-/** Extra points for delivering the optional bonus crate in one piece. */
-export const BONUS_POINTS = 150;
 
 const BASE_JOBS: readonly Job[] = [
   {
@@ -843,7 +836,6 @@ const run = (first: number, count: number): number[] => Array.from({ length: cou
 /** The numbers of a set's levels, in the order they are played. */
 export const levelsOf = (set: LevelSet): number[] => [...run(set.first, set.count), ...(set.more ?? [])];
 
-const jobNumbers = new WeakMap<Job, number>();
 let previewLevels: Record<string, LevelBalance> = {};
 export const getPreviewLevels = (): Record<string, LevelBalance> => structuredClone(previewLevels);
 export const hasPreviewLevels = (): boolean => Object.keys(previewLevels).length > 0;
@@ -851,14 +843,14 @@ export function setPreviewLevels(levels: Record<string, LevelBalance>): void {
   for (const [id, patch] of Object.entries(levels)) {
     const base = ORIGINAL_JOBS[Number(id)];
     if (!base) throw new Error('This delivery no longer exists.');
-    applyLevelBalance(base, { ...(TEAM_BALANCE.levels[id] ?? {}), ...patch, pieces: { ...(TEAM_BALANCE.levels[id]?.pieces ?? {}), ...(patch.pieces ?? {}) } }, Number(id));
+    applyLevelBalance(base, { ...(TEAM_BALANCE.levels[id] ?? {}), ...patch, pieces: { ...(TEAM_BALANCE.levels[id]?.pieces ?? {}), ...(patch.pieces ?? {}) } });
   }
   previewLevels = structuredClone(levels);
 }
 
 /** Produces a new job; neither the original delivery nor another editor's draft is mutated. */
-export function applyLevelBalance(base: Job, patch: LevelBalance | undefined, index: number): Job {
-  if (!patch) { jobNumbers.set(base, index); return base; }
+export function applyLevelBalance(base: Job, patch: LevelBalance | undefined): Job {
+  if (!patch) return base;
   const { pieces = {}, ...truck } = patch;
   const allowed = new Set([...base.cargo, ...passengersOf(base)].map(d => d.id));
   if (Object.keys(pieces).some(id => !allowed.has(id))) throw new Error('This delivery contains an unknown cargo piece.');
@@ -883,11 +875,10 @@ export function applyLevelBalance(base: Job, patch: LevelBalance | undefined, in
   }
   const count = totalPieces(job);
   if (count < 1 || count > 150) throw new Error('Keep between 1 and 150 required pieces in each delivery.');
-  jobNumbers.set(job, index);
   return job;
 }
 
-export const JOBS: readonly Job[] = ORIGINAL_JOBS.map((job, index) => applyLevelBalance(job, TEAM_BALANCE.levels[index], index));
+export const JOBS: readonly Job[] = ORIGINAL_JOBS.map((job, index) => applyLevelBalance(job, TEAM_BALANCE.levels[index]));
 
 /** Wraps any integer onto a valid level index, so "next" after the last level is the first. */
 export function levelIndex(index: number): number {
@@ -916,7 +907,7 @@ export function jobAt(index: number): Job {
   const job = JOBS[levelIndex(index)];
   if (!job) throw new Error(`No job at ${index}`);
   const at = levelIndex(index), preview = previewLevels[at];
-  return preview ? applyLevelBalance(ORIGINAL_JOBS[at]!, { ...(TEAM_BALANCE.levels[at] ?? {}), ...preview, pieces: { ...(TEAM_BALANCE.levels[at]?.pieces ?? {}), ...(preview.pieces ?? {}) } }, at) : job;
+  return preview ? applyLevelBalance(ORIGINAL_JOBS[at]!, { ...(TEAM_BALANCE.levels[at] ?? {}), ...preview, pieces: { ...(TEAM_BALANCE.levels[at]?.pieces ?? {}), ...(preview.pieces ?? {}) } }) : job;
 }
 
 /** The passengers (animals or the bomb) as loadable pieces. Empty for cargo-only jobs. */
@@ -935,30 +926,8 @@ export function passengersOf(job: Job): CargoDef[] {
   }));
 }
 
-/** Special bonus cargo, selected per route and never an ordinary carton. */
-export const BONUS_CARGO: readonly [string, string, number, number][] = [
-  ['ice', 'Ice cube', 0.62, 0.18], ['glass', 'Glass panel', 0.52, 0.09],
-  ['statue', 'Heavy statue', 0.36, 60], ['gravityorb', 'Gravity orb', 0.7, 0.28],
-  ['tortoise', 'Tortoise', 0.5, 0.5], ['sheep', 'Sheep', 0.5, 0.65],
-  ['crocodile', 'Crocodile', 0.48, 0.8], ['sloth', 'Sloth', 0.5, 0.18],
-  ['bomb', 'Impact bomb', 0.5, 0.25],
-  ['cake', 'Wedding cake', 0.5, 0.1], ['aquarium', 'Aquarium', 0.5, 0.35],
-];
-/** Each route gets one recognisable optional passenger or special object. */
-export function bonusOf(job: Job = JOBS[0]!): CargoDef {
-  if (job.glue) return { id: 'bonus_glue', shape: 'glue', name: 'Bonus glue', single: 'glue', limit: 1, scale: 1, mass: 0, bonus: true };
-  const occupied = new Set([...job.cargo, ...passengersOf(job)].map(d => d.shape));
-  const index = job.fromDraft ? 0 : (jobNumbers.get(job) ?? Math.max(0, JOBS.indexOf(job), ORIGINAL_JOBS.indexOf(job)));
-  const candidates = [...BONUS_CARGO.slice(index % BONUS_CARGO.length), ...BONUS_CARGO.slice(0, index % BONUS_CARGO.length)];
-  const choice = candidates.find(([shape]) => !occupied.has(shape)) ?? BONUS_CARGO[0]!;
-  const [shape, label, scale, mass] = choice;
-  // Messages say "The bonus glass panel broke.", so nobody looks for it in the Broken count,
-  // which is about the required load.
-  return { id: 'bonus_' + shape, shape, name: 'Bonus ' + label.toLowerCase(), single: 'bonus ' + label.toLowerCase(), limit: 1, scale, mass, bonus: true, ...(PET_NAMES[shape] ? { pet: PET_NAMES[shape] } : {}) };
-}
-
-/** Cargo, passengers and that route's unique bonus. */
-export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job), ...(job.noBonus ? [] : [bonusOf(job)])];
+/** Cargo and passengers: everything the truck takes. */
+export const piecesOf = (job: Job): CargoDef[] => [...job.cargo, ...passengersOf(job)];
 
 /** How a piece is named in a sentence: "Snap the crocodile" or "the small carton". */
 export const called = (d: Pick<CargoDef, 'single' | 'pet'>): string => (d.pet ? `${d.pet} the ${d.single}` : `the ${d.single}`);

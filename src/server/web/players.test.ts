@@ -26,7 +26,7 @@ let lastRun = 0;
 /** A fresh run id, as the browser makes one for each delivery. */
 const newRunId = () => `00000000-0000-4000-8000-${String(++lastRun).padStart(12, '0')}`;
 
-/** The most a run of `level` scores with every piece delivered whole and no bonus. */
+/** The most a run of `level` scores with every piece delivered whole. */
 const fullLoad = (level: number) => pieceValues(level).reduce((sum, value) => sum + value, 0);
 
 type App = ReturnType<typeof createWebApp>;
@@ -36,7 +36,7 @@ async function send(app: App, who: Player, level: number, points: number, runId:
   const res = await app.request('/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Balance-Revision': BALANCE_REVISION, 'X-Player-Name': name, 'X-Player-Key': key },
-    body: JSON.stringify({ level, delivered: totalPieces(jobAt(level)), broken: 0, lost: 0, points, bonus: 0, losses: [], runId, ...(day === undefined ? {} : { day }) }),
+    body: JSON.stringify({ level, delivered: totalPieces(jobAt(level)), broken: 0, lost: 0, points, losses: [], runId, ...(day === undefined ? {} : { day }) }),
   });
   const body: unknown = await res.json();
   assert.equal(res.status, 200, JSON.stringify(body));

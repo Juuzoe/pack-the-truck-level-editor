@@ -156,7 +156,7 @@ export const MATERIALS = {
 
 export type MaterialName = keyof typeof MATERIALS;
 
-/** By piece id first, then by shape, so the special bonus versions match their originals. */
+/** By piece id first, then by shape, so a piece with an id of its own matches its everyday kin. */
 const BY_KIND: Record<string, MaterialName> = {
   carton: 'cardboard',
   medium: 'sturdyCardboard',

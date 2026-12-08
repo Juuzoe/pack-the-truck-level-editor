@@ -19,7 +19,6 @@ const run = (points: number, level = LEVEL): DeliveryResult => ({
   broken: 0,
   lost: 0,
   points,
-  bonus: 0,
   losses: [],
 });
 

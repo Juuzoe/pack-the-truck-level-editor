@@ -42,7 +42,7 @@ try {
       const config = defaultItemSettings(id);
       for (const [key, , min, max] of FIELDS) {
         const value = values[key];
-        // A default outside a field's range (the bonus glue weighs nothing) stays as it is, or
+        // A default outside a field's range stays as it is, or
         // reloading the page would turn unchanged settings into custom ones.
         if (typeof value === 'number' && Number.isFinite(value) && value !== config[key]) config[key] = Math.max(min, Math.min(max, value));
       }
@@ -51,11 +51,11 @@ try {
       }
       if (current === null && ITEM_CATALOG.get(id)?.shape === 'gravityorb') {
         if (config.pullStrength === 0.00012) config.pullStrength = defaultItemSettings(id).pullStrength;
-        if (config.score === (ITEM_CATALOG.get(id)?.bonus ? 150 : 260)) config.score = 0;
+        if (config.score === 260) config.score = 0;
       }
       if (current === null && ITEM_CATALOG.get(id)?.shape === 'statue') {
         if (config.weight === 1.2) config.weight = 60;
-        if (!ITEM_CATALOG.get(id)?.bonus && config.score === 620) config.score = defaultItemSettings(id).score;
+        if (config.score === 620) config.score = defaultItemSettings(id).score;
         config.anchored = false;
       }
       overrides[id] = config;
@@ -115,7 +115,7 @@ export function openItemSettings(onApply: (level?: number) => void, level = 0): 
     }
     render();
   };
-  for (const [id, d] of ITEM_CATALOG) if (d.shape !== 'glue') select.add(new Option(d.name, id));
+  for (const [id, d] of ITEM_CATALOG) select.add(new Option(d.name, id));
   select.add(new Option('Physics settings', '__physics'));
   select.add(new Option('Glue (placement tool)', '__gel'));
   select.add(new Option('Delivery settings', '__levels'));

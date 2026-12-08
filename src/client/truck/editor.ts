@@ -15,8 +15,8 @@ export type PartDef = {
   limit: number;
   /** An animal's own name: "Snap". */
   pet?: string;
-  /** Not needed to start the delivery (the bonus crate). */
-  optional?: boolean;
+  /** A piece with an ability of its own (ice, an animal): its card is marked with a star. */
+  special?: boolean;
   /** Builds the body (not yet in the world). */
   make: (x: number, y: number) => Body;
 };
@@ -25,7 +25,9 @@ type EditorOptions = {
   world: Phaser.Physics.Matter.World;
   definitions: PartDef[];
   tools?: (InventoryItem & { onPick: () => void })[];
-  onChooseCargo?: () => void;
+  onChooseCargo?: (id: string) => void;
+  /** A piece in the truck was turned, by its ring, R and the mouse, or Q and E. */
+  onTurn?: () => void;
   /** Where new pieces may be dropped: [minX, minY, maxX, maxY]. */
   bounds: readonly [number, number, number, number];
   /** Where a piece placed from the keyboard appears. */
@@ -93,6 +95,7 @@ export class Editor {
         note: d.note,
         icon: shapeIcon(d.shape),
         count: () => d.limit - this.count(d.id),
+        ...(d.special ? { special: true } : {}),
         // An animal with a trick of its own shows its card again after a second's rest on it.
         ...(hasAnimalTip(d.shape) ? { decorate: (b: HTMLButtonElement) => peekOnRest(b, d.shape, () => tipTitle(d)) } : {}),
       })), ...(o.tools ?? [])],
@@ -102,7 +105,7 @@ export class Editor {
         if (this.held) this.release();
         this.chosen = id;
         this.selected = null;
-        o.onChooseCargo?.();
+        o.onChooseCargo?.(id);
         const d = this.def(id);
         if (d) say(`Tap inside the truck to place ${oneOf(d)}.`);
         // The first time an animal with a trick is picked, its card says what the trick is.
@@ -354,6 +357,7 @@ export class Editor {
 
   setRotation(angle: number): void {
     if (!this.rotating || !this.held || !Number.isFinite(angle)) return;
+    if (Math.abs(angle - this.held.angle) > 0.01) this.o.onTurn?.();
     M.Body.setAngle(this.held, angle);
   }
 
@@ -380,6 +384,7 @@ export class Editor {
       return;
     }
     playTurn();
+    this.o.onTurn?.();
     if (this.held) {
       M.Body.rotate(b, delta);
       return;
@@ -572,10 +577,5 @@ export class Editor {
   pluralName(b: Body): string {
     const d = this.def(meta(b).kind);
     return d ? pluralOf(d) : 'pieces';
-  }
-
-  /** Whether a piece is optional, like the bonus crate. */
-  isOptional(b: Body): boolean {
-    return !!this.def(meta(b).kind)?.optional;
   }
 }

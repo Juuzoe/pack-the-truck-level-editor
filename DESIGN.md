@@ -59,9 +59,10 @@ applies to: feedback on action, things arriving (cards, dialogs, the dock, messa
 prefers-reduced-motion: honored
 
 ## Layout
-one row of chrome: the delivery's name opens the levels, the leaderboard and a menu sit beside it
+one row of chrome: the game's logo in the corner goes back to the home screen, the delivery's name opens the levels, the leaderboard and a menu sit beside it
 the scene gets everything else; status and messages sit on it and only while they matter
-cargo: icon tiles with a count, and only the chosen one shows its name
+tries: each built-in delivery has two, shown as two ink dots on a sun chip while packing ("Try 1 of 2"), a coral chip on the last, and the same dots under the result card's title and beside a level's best in the list
+cargo: icon tiles with a count, and only the chosen one shows its name; a piece with an ability of its own has a coral star in the tile's other corner, and tapping the tile says what it does
 dock: tools for the chosen piece on the left, Auto-pack and Drive under the right thumb
 a sentence that isn't needed right now goes in a fold, a menu, an aria-label or nowhere
 

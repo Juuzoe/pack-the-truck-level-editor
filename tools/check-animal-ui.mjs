@@ -28,7 +28,8 @@ try {
     for (const shape of ['sheep', 'tortoise', 'sloth', 'crocodile']) {
       const level = ORIGINAL_JOBS.findIndex(job => passengersOf(job).some(p => p.shape === shape));
       assert.ok(level >= 0, `A playable level must contain ${shape}`);
-      await page.evaluate(level => { window.__scene.scene.restart({ level, quiet: true }); }, level);
+      // Some animals share a delivery, driven more often than its two tries allow.
+      await page.evaluate(level => { for (const k of Object.keys(localStorage)) if (k.startsWith('pack-the-truck:tries:')) localStorage.removeItem(k); window.__scene.scene.restart({ level, quiet: true }); }, level);
       await page.waitForFunction(level => window.__scene.level === level && window.__scene.state.phase === 'plan', level);
       // Exercise the actual packing controls; coach cards can overlap them on first launch.
       await page.getByRole('button', { name: 'Auto-pack', exact: true }).evaluate(button => button.click());

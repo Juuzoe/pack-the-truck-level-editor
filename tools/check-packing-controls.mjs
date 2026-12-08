@@ -24,6 +24,8 @@ try {
   const restart = async (level = 0, blueprint) => {
     await page.evaluate(({ level, blueprint }) => {
       window.__oldDelivery = window.__scene.delivery;
+      // The check drives a delivery more often than its two tries allow.
+      for (const k of Object.keys(localStorage)) if (k.startsWith('pack-the-truck:tries:')) localStorage.removeItem(k);
       window.__scene.scene.restart({ level, blueprint, quiet: true });
     }, { level, blueprint });
     await page.waitForFunction(() => window.__scene.delivery !== window.__oldDelivery && window.__scene.state.phase === 'plan');

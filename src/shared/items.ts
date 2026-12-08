@@ -1,7 +1,7 @@
 import { EXTRA_CARGO } from './extra-cargo.ts';
 import { TEAM_BALANCE } from './team-balance.ts';
 import { GLASS_IMPACT, ICE_FRICTION } from './specials.ts';
-import { BONUS_POINTS, BONUS_CARGO, PET_NAMES, ORIGINAL_JOBS, piecesOf, type CargoDef } from './levels.ts';
+import { ORIGINAL_JOBS, piecesOf, type CargoDef } from './levels.ts';
 import { materialOf } from './materials.ts';
 
 export const ANIMALS = new Set(['tortoise', 'sheep', 'crocodile', 'sloth']);
@@ -16,7 +16,7 @@ export const RETIRED_ANIMALS: Readonly<Record<string, string>> = {
 /** Nominal bounding footprints at scale 1. A standard small carton is worth 100. */
 const FOOTPRINT: Record<string, number> = {
   ice: 58 * 58, glass: 16 * 126, statue: 76 * 112, gravityorb: 64 * 64,
-  oil: 36 * 76, bonus: 56 * 56, cake: 100 * 105, aquarium: 115 * 80, sloth: 100 * 100,
+  oil: 36 * 76, cake: 100 * 105, aquarium: 115 * 80, sloth: 100 * 100,
   box: 63 * 63, suitcase: 76 * 75, lamp: 76 * 137, plant: 83 * 117,
   barrel: 48 * 84, longcrate: 120 * 34, ladder: 45 * 146, bench: 112 * 64,
   bicycle: 142 * 92, armchair: 80 * 121, wardrobe: 70 * 154, basket: 78 * 66,
@@ -30,11 +30,6 @@ for (const job of ORIGINAL_JOBS) {
     const { worth: _worth, ...plain } = d;
     ITEM_CATALOG.set(d.id, plain);
   }
-}
-// Keep every automatic bonus available even if a delivery's required cargo changes.
-for (const [shape, label, scale, mass] of BONUS_CARGO) {
-  const id = 'bonus_' + shape;
-  if (!ITEM_CATALOG.has(id)) ITEM_CATALOG.set(id, { id, shape, name: 'Bonus ' + label.toLowerCase(), single: 'bonus ' + label.toLowerCase(), limit: 1, scale, mass, bonus: true, ...(PET_NAMES[shape] ? { pet: PET_NAMES[shape] } : {}) });
 }
 // Editor-only cargo has no dependency on a built-in delivery containing it.
 for (const d of EXTRA_CARGO) {
@@ -66,7 +61,7 @@ export function originalItemSettings(id: string): ItemSettings {
   const animal = ANIMALS.has(d.shape);
   const material = materialOf(id, d.shape);
   return {
-    weight: d.shape === 'statue' ? 12 : d.mass, score: ['gravityorb', 'glue'].includes(d.shape) ? 0 : d.bonus ? BONUS_POINTS : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
+    weight: d.shape === 'statue' ? 12 : d.mass, score: d.shape === 'gravityorb' ? 0 : Math.max(50, Math.round((FOOTPRINT[d.shape] ?? 3969) * d.scale ** 2 / 31.5 ** 2 * 10) * 10),
     size: 1,
     safeImpact: d.shape === 'glass' ? GLASS_IMPACT : fragile ? 2.8 : 3.5,
     friction: d.shape === 'ice' ? ICE_FRICTION : animal ? 0.55 : material.friction,
@@ -85,8 +80,6 @@ export function originalItemSettings(id: string): ItemSettings {
 export function defaultItemSettings(id: string): ItemSettings { return { ...originalItemSettings(id), ...(TEAM_BALANCE.items[id] ?? {}) }; }
 /** Value grows with the footprint of this level's item, including custom size. */
 export function itemBasePoints(d: CargoDef, settings = defaultItemSettings(d.id)): number {
-  if (d.shape === 'glue') return 0;
-  if (d.bonus) return Math.round(settings.score * settings.size ** 2);
   // A priced piece (an antique) is worth its price, whatever its size.
   if (d.worth !== undefined) return d.worth;
   const standard = ITEM_CATALOG.get(d.id);

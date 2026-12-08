@@ -2,7 +2,7 @@ import { meta, type Body } from './core';
 import type { Painter } from './painter';
 import { INK } from './ink-art';
 
-const KINDS = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'bonus', 'barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug', 'cake', 'aquarium', 'ice', 'glass', 'statue', 'gravityorb', 'bomb']);
+const KINDS = new Set(['box', 'suitcase', 'lamp', 'plant', 'oil', 'barrel', 'longcrate', 'ladder', 'bench', 'bicycle', 'armchair', 'wardrobe', 'basket', 'rug', 'cake', 'aquarium', 'ice', 'glass', 'statue', 'gravityorb', 'bomb']);
 
 /** Orthographic cutout skins in body coordinates; open frames stay open. */
 export function drawIllustratedCargo(P: Painter, b: Body, tick: number): boolean {
@@ -146,9 +146,6 @@ export function drawIllustratedCargo(P: Painter, b: Body, tick: number): boolean
       break;
     case 'aquarium':
       aquarium(P, m.slosh ?? 0, tick);
-      break;
-    case 'bonus':
-      bonus(P);
       break;
   }
   P.restore();
@@ -330,18 +327,3 @@ function oil(P: Painter): void {
   P.poly(ring([[0, 3.5], [0, 19.6], [-3.6, 18], [-5.6, 13]]), '#77603f');
 }
 
-/** A wooden crate with a star cut in facets on its front. */
-function bonus(P: Painter): void {
-  const e = 27.2;
-  part(P, [[-e, -e], [e, -e], [e, e], [-e, e]], TIMBER, [
-    ['#e6bd74', [[-e, -e], [e, -e], [e - 7, -e + 7], [-e + 7, -e + 7], [-e + 7, e - 7], [-e, e]]],
-    [TIMBER_SHADE, [[e, -e], [e, e], [-e, e], [-e + 7, e - 7], [e - 7, e - 7], [e - 7, -e + 7]]],
-  ]);
-  const point = (i: number): Pt => {
-    const a = (i * Math.PI) / 5 - Math.PI / 2;
-    const r = i % 2 ? 6.6 : 16;
-    return [Math.cos(a) * r, 1 + Math.sin(a) * r];
-  };
-  const star = Array.from({ length: 10 }, (_, i) => point(i));
-  part(P, star, CREAM, Array.from({ length: 5 }, (_, i): Facet => [CREAM_SHADE, [[0, 1], point(i * 2), point(i * 2 + 1)]]), 2);
-}
