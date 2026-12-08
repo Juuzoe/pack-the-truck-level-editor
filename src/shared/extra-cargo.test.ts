@@ -31,7 +31,7 @@ void test('all 15 approved objects have ordinary settings and usable convex coll
 
 // A level is built around its pieces' outlines, and the outline is the collision shape, so each
 // one is pinned here: parts, area and bounds. A new drawing goes inside it; a new shape is a choice
-// to make on purpose. The published level "Draku OFF level" is built on the fallen branch.
+// to make on purpose. The published level "Draku OFF level", in the game as Garden clearout, is built on the fallen branch.
 const SHAPES: Record<string, [number, number, [number, number, number, number]]> = {
   wheelbarrow: [6, 8098.2, [-73, -51, 85.9, 48]],
   trafficcone: [1, 4512, [-38, -57, 38, 55]],

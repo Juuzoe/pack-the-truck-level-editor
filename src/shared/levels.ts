@@ -827,7 +827,17 @@ export function setCustomJob(job: Job | null): void {
  * kept from the level editor, in the order they were added. The sets after it are the older
  * levels, kept only so their numbers stay put.
  */
-export const LEVELS: LevelSet = { id: 'levels', first: BUILT_IN_COUNT, count: HOUSE_LEVELS.length };
+export const LEVELS: LevelSet = { id: 'levels', first: 0, count: 0, more: levelOrder() };
+
+/**
+ * The order of the game's levels, by their place in `HOUSE_LEVELS`, easy to hard. A level added
+ * later goes on the end until it is given a place here.
+ */
+function levelOrder(): number[] {
+  const order = [0, 9, 1, 2, 3, 4, 5, 6, 7, 10, 8];
+  const rest = HOUSE_LEVELS.map((_, i) => i).filter((i) => !order.includes(i));
+  return [...order.filter((i) => i < HOUSE_LEVELS.length), ...rest].map((i) => BUILT_IN_COUNT + i);
+}
 export const LEVEL_SETS: readonly LevelSet[] = [
   LEVELS,
   { id: 'classic', first: 0, count: CLASSIC_COUNT },

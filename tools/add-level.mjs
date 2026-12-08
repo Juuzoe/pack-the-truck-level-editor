@@ -29,4 +29,4 @@ const at = source.indexOf(START);
 if (at < 0) throw new Error('house-levels.ts is not in the shape this tool writes.');
 const row = (level) => `  {\n    job: ${JSON.stringify(level.job)},\n    route: ${JSON.stringify(level.route)},\n  },\n`;
 writeFileSync(FILE, `${source.slice(0, at)}${START}\n${levels.map(row).join('')}];\n`);
-console.log(`${name} is level ${levels.length} on the Levels tab.`);
+console.log(`${name} is kept level ${levels.length}. It goes on the end of the Levels tab, or where levelOrder in src/shared/levels.ts puts it.`);

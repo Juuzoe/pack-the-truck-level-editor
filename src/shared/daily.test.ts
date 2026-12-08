@@ -87,7 +87,7 @@ void test('the daily answer is checked, and a score without one still passes', (
 void test('the judging days of the hackathon bring every level, every animal and every world', () => {
   // The deadline is 8 December 2026 at 18:00 PT, already 9 December in UTC.
   const days = Array.from({ length: 12 }, (_, i) => dailyLevel(dayOf(Date.UTC(2026, 11, 9)) + i));
-  assert.deepEqual([...new Set(days)].sort((a, b) => a - b), levelsOf(LEVELS));
+  assert.deepEqual([...new Set(days)].sort((a, b) => a - b), [...levelsOf(LEVELS)].sort((a, b) => a - b));
   const jobs = days.map((level) => ({ level, job: JOBS[level]! }));
   assert.deepEqual([...new Set(jobs.flatMap(({ job }) => animalsOf(job).map((a) => a.shape)))].sort(), [...ANIMALS].sort());
   assert.deepEqual([...new Set(jobs.map(({ level, job }) => sceneFor(level, job)))].sort(), [...SCENES].sort());

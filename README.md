@@ -2,7 +2,7 @@
 
 A physics packing game for Reddit, built with Devvit Web for Reddit's Game of the Day hackathon.
 
-Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. The game has nine levels: three Draku built in the level editor, and six in the same short, bumpy style that bring the four animals and the other worlds. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Today's truck button. Tutorial beside it opens a short truck of its own, with Sam's tips from the start: four different pieces, a carton, a suitcase, a bench and an ice cube, and a short road with one gentle hill, to learn putting pieces in, moving them and turning them, and that a piece with a star on its card has an ability of its own that tapping the card explains, before the first real delivery. Levels opens the list of levels. The truck logo in the game's top corner goes back to the home screen: in the Reddit post it closes the full-screen game.
+Load a moving-day haul into a side-on truck with an open back, then drive it over a bumpy road and see what arrives. The game has eleven levels: five Draku built in the level editor, and six in the same short, bumpy style that bring the four animals and the other worlds. In the Reddit feed the post shows a home screen with today's load, and the game opens full screen from its Today's truck button. Tutorial beside it opens a short truck of its own, with Sam's tips from the start: four different pieces, a carton, a suitcase, a bench and an ice cube, and a short road with one gentle hill, to learn putting pieces in, moving them and turning them, and that a piece with a star on its card has an ability of its own that tapping the card explains, before the first real delivery. Levels opens the list of levels. The truck logo in the game's top corner goes back to the home screen: in the Reddit post it closes the full-screen game.
 
 ## The delivery of the day
 
@@ -13,16 +13,18 @@ Every day at midnight UTC one of the levels becomes the delivery of the day. The
 The Levels tab, in order, and the delivery of the day in the same order:
 
 1. **Shelly's first ride** (town): a tortoise and five pieces, two obstacles.
-2. **Draku OFF level** (green hills): Draku's. Two wardrobes, a bust and two fallen branches made heavy and tough.
-3. **Wool and glass** (seaside): a sheep beside a glass panel, books and a barrel.
-4. **Official level 3** (green hills): Draku's. Baskets, rolled rugs, bicycles and a ramp.
-5. **Snap's scrapyard** (canyon): a crocodile with barrels, a long crate and a wrench on a washboard road.
-6. **Official level 2** (pine hills at dusk): Draku's. Two bombs, an ice cube and two crescents over ice and mud.
-7. **Mo's mountain pass** (mountains): a sloth under a low branch, with ice on the climb.
-8. **Hot sand duo** (pyramids): a tortoise and a sheep with ice, oil and traffic cones through mud and cattle.
-9. **Night zoo convoy** (pine hills at dusk): all four animals and a low bridge.
+2. **Moving in** (green hills): Draku's. Benches, armchairs, a wardrobe and parcels through two patches of mud.
+3. **Garden clearout** (green hills): Draku's. Two wardrobes, a bust and two fallen branches made heavy and tough.
+4. **Wool and glass** (seaside): a sheep beside a glass panel, books and a barrel.
+5. **Picnic run** (green hills): Draku's. Baskets, rolled rugs, bicycles and a ramp.
+6. **Snap's scrapyard** (canyon): a crocodile with barrels, a long crate and a wrench on a washboard road.
+7. **Bombs on ice** (pine hills at dusk): Draku's. Two bombs, an ice cube and two crescents over ice and mud.
+8. **Mo's mountain pass** (mountains): a sloth under a low branch, with ice on the climb.
+9. **Hot sand duo** (pyramids): a tortoise and a sheep with ice, oil and traffic cones through mud and cattle.
+10. **Rattle road** (green hills): Draku's. A sloth under ladders, lamps, a coat rack and a scrap panel over four stretches of bumps.
+11. **Night zoo convoy** (pine hills at dusk): all four animals and a low bridge.
 
-They are kept in `src/shared/house-levels.ts`. `node tools/add-level.mjs level.json` adds a level copied from the editor to the end of the list, and so to the round of the delivery of the day. The levels written by hand before them (the 23 classic deliveries, the new, normal and Maksym's levels below) are no longer listed or played as the delivery of the day. They keep their numbers, which their old scores are kept under.
+They are kept in `src/shared/house-levels.ts`, and `levelOrder` in `src/shared/levels.ts` sets their order. `node tools/add-level.mjs level.json` adds a level copied from the editor; it goes on the end of the list, and so of the round of the delivery of the day, until `levelOrder` gives it a place. The levels written by hand before them (the 23 classic deliveries, the new, normal and Maksym's levels below) are no longer listed or played as the delivery of the day. They keep their numbers, which their old scores are kept under.
 
 ## The deliveries
 
