@@ -40,6 +40,12 @@ export const PLACES: Readonly<Record<string, { name: string; sign: string }>> = 
  */
 export const CARGO_KINDS: readonly string[] = [...ITEM_CATALOG.values()]
   .filter(d => !ANIMALS.has(d.shape)).map(d => d.id);
+/**
+ * The cargo the level editor offers: one kind for each picture. Kinds that look and ride the same
+ * as one listed (a parcel, a rare orchid, a marble bust) are left out, though a level that has
+ * them still loads and the editor still shows them in it.
+ */
+export const EDITOR_KINDS: readonly string[] = CARGO_KINDS.filter((id, i) => CARGO_KINDS.findIndex((other) => ITEM_CATALOG.get(other)?.shape === ITEM_CATALOG.get(id)?.shape) === i);
 /** Passenger ids come from the same catalogue as the cargo and their icons. */
 export const ANIMAL_KINDS: readonly string[] = [...ITEM_CATALOG.values()]
   .filter(d => ANIMALS.has(d.shape)).map(d => d.id);

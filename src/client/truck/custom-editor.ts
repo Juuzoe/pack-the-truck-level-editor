@@ -1,4 +1,4 @@
-import { ANIMAL_KINDS, BALANCE_SIDES, CARGO_KINDS, CUSTOM_LIMITS, FIXTURE_HIGH, FIXTURE_KINDS, PLACES, ROAD_PARTS, customLayout, customLevel, customMaximum, customTitle, isUsual, parseCustomSpec, type CustomFixture, type CustomSpec, type RoadPart } from '../../shared/custom';
+import { ANIMAL_KINDS, BALANCE_SIDES, CARGO_KINDS, CUSTOM_LIMITS, EDITOR_KINDS, FIXTURE_HIGH, FIXTURE_KINDS, PLACES, ROAD_PARTS, customLayout, customLevel, customMaximum, customTitle, isUsual, parseCustomSpec, type CustomFixture, type CustomSpec, type RoadPart } from '../../shared/custom';
 import { ITEM_CATALOG } from '../../shared/items';
 import { STEPS_PER_SECOND } from '../../shared/clock';
 import { CUSTOM_LEVEL, describeJob } from '../../shared/levels';
@@ -357,9 +357,10 @@ export function openCustomEditor(go: (level: number) => void, options: { draft?:
       )
     );
 
-    // Cargo and passengers both have editable quantities, with no gameplay count cap.
+    // Cargo and passengers both have editable quantities, with no gameplay count cap. Each
+    // picture is offered once; a kind left out of the list shows while the level has some.
     const cargo = make('div', '', 'custom-cargo');
-    for (const id of CARGO_KINDS) {
+    for (const id of [...EDITOR_KINDS, ...CARGO_KINDS.filter((k) => !EDITOR_KINDS.includes(k) && draft.cargo.some((c) => c.id === k))]) {
       const count = draft.cargo.find(c => c.id === id)?.count ?? 0;
       cargo.append(countRow(id,count,next => {
         draft.cargo = draft.cargo.filter(c => c.id !== id);

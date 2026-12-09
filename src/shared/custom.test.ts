@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TIME_SCORES, clockWorth, roadPedals } from './clock.ts';
-import { CUSTOM_LIMITS, LEVEL_NAME_MAX, PUBLISH_WITHOUT_PROOF, TEAM_LEVELS_IN_NEW, draftPublishable, publishProof, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
+import { CARGO_KINDS, CUSTOM_LIMITS, EDITOR_KINDS, LEVEL_NAME_MAX, PUBLISH_WITHOUT_PROOF, TEAM_LEVELS_IN_NEW, draftPublishable, publishProof, afterDraftSync, cleanLevelName, unnamed, customLevel, customMaximum, customPieces, customTitle, isWreck, mergeDrafts, obstacleSpot, obstacleStart, parseCustomDraft, parseCustomDrafts, parseCustomRun, parseCustomSpec, provesLevel, threeStars, type CustomDraft, type CustomObstacle, type CustomSpec, balanceHints, balancedSettings } from './custom.ts';
 import { OBSTACLES, OBSTACLE_KINDS, obstacleHeight, obstacleSpeed } from './obstacles.ts';
 import { CUSTOM_LEVEL, jobAt, levelIndex, setCustomJob, setOf, stepLevel, totalPieces } from './levels.ts';
 
@@ -376,4 +376,13 @@ void test('PUBLISH_WITHOUT_PROOF off: publishing needs a run with two stars and 
 void test('players publish only a level a test drive proved: the team switch that skips the proof is off', () => {
   // On, it is on for every player, so anyone could publish a level that cannot be finished.
   assert.equal(PUBLISH_WITHOUT_PROOF, false);
+});
+
+void test('the editor offers each picture once, and a level with a left-out kind still loads', async () => {
+  const { ITEM_CATALOG } = await import('./items.ts');
+  const shapes = EDITOR_KINDS.map((id) => ITEM_CATALOG.get(id)?.shape);
+  assert.equal(new Set(shapes).size, shapes.length, 'no two kinds in the editor look the same');
+  for (const left of ['medium', 'parcel', 'books', 'orchid', 'clock', 'flour', 'antique_lamp', 'mirror', 'bust']) assert.ok(!EDITOR_KINDS.includes(left), left);
+  for (const kept of ['carton', 'plant', 'wardrobe', 'barrel', 'lamp', 'glass', 'statue', 'fallenbranch', 'trident']) assert.ok(EDITOR_KINDS.includes(kept), kept);
+  assert.ok(CARGO_KINDS.includes('parcel') && CARGO_KINDS.includes('bust'), 'old levels with them still load');
 });

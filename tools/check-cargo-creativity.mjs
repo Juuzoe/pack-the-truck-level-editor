@@ -88,6 +88,8 @@ try {
       const input=page.locator('[data-at="count-'+id+'"]');
       await input.fill(String(count));
       await input.dispatchEvent('change');
+      // A left-out kind set to none leaves the list.
+      if (count === 0 && !(await page.locator('[data-at="count-'+id+'"]').count())) return;
       assert.equal(await page.locator('[data-at="count-'+id+'"]').inputValue(),String(count));
     };
     await setCount('wheelbarrow',80); await setCount('statue',3); await setCount('aquarium',4);
@@ -115,7 +117,9 @@ try {
     console.log('Large quantities and repeated passengers survived reload at',width);
     // Drive all 15 approved objects in a roomy custom truck.
     const all=await page.locator('#custom-editor .custom-count input').evaluateAll(inputs=>inputs.map(input=>input.dataset.at.slice(6)));
-    for (const id of all) await setCount(id,ids.includes(id)?1:0);
+    // A kind the editor leaves out (a parcel, a medium carton) shows only while the level has some,
+    // so its row goes once it is set to none.
+    for (const id of all) if (await page.locator('[data-at="count-'+id+'"]').count()) await setCount(id,ids.includes(id)?1:0);
     await page.locator('[data-at="truck-length"]').fill('30');
     await page.locator('[data-at="truck-length"]').dispatchEvent('change');
     await page.locator('[data-at="truck-height"]').fill('12');
