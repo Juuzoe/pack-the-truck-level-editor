@@ -24,7 +24,7 @@ The Levels tab, in order, and the delivery of the day in the same order:
 10. **Rattle road** (green hills): Draku's. A sloth under ladders, lamps, a coat rack and a scrap panel over four stretches of bumps.
 11. **Night zoo convoy** (pine hills at dusk): all four animals and a low bridge.
 
-They are kept in `src/shared/house-levels.ts`, and `levelOrder` in `src/shared/levels.ts` sets their order. `node tools/add-level.mjs level.json` adds a level copied from the editor; it goes on the end of the list, and so of the round of the delivery of the day, until `levelOrder` gives it a place. The levels written by hand before them (the 23 classic deliveries, the new, normal and Maksym's levels below) are no longer listed or played as the delivery of the day. They keep their numbers, which their old scores are kept under.
+They are kept in `src/shared/house-levels.ts`, and `levelOrder` in `src/shared/levels.ts` sets their order. `node tools/add-level.mjs level.json` adds a level copied from the editor; it goes on the end of the list, and so of the round of the delivery of the day, until `levelOrder` gives it a place. The levels written by hand before them (the 23 classic deliveries and the new and normal levels below) are no longer listed or played as the delivery of the day. They keep their numbers, which their old scores are kept under.
 
 ## The deliveries
 
@@ -39,17 +39,6 @@ Pieces have no health. Only pieces tagged Fragile can break: the lamp, the potte
 Some deliveries supply glue, which is optional and scores nothing. Pick Glue in the cargo list and tap a piece or the floor to coat it, two or three times per delivery. The glue applications setting in Item settings scales that allowance. Coated pieces grip harder, and the coating stays visible, survives a repack and shows in replays. From the keyboard, select a piece, press G, then Enter; with nothing selected, Enter coats the middle of the floor. With some pieces already placed, Auto-pack fits the rest around them and keeps their glue. On an empty or full truck, or when the rest won't fit around them, it packs the whole truck afresh and refills the glue.
 
 Every delivery has its own road, and the first is almost flat. Later ones mix long climbs, high summits, valleys and runs of small hills, while bulky animal loads and fragile missions get smoother roads. A delivery opens with one sentence in the message line that says what it asks, so the first piece can go in straight away. View route shows the whole road: hills, bumps, slow zones, any traffic light or stop, and the depot at the end. On the road, a traffic light makes the truck brake hard and pull away fast, and an oil bottle that breaks leaves a slippery puddle.
-
-## Maksym's levels
-
-Six hard deliveries, each with a truck bed and a road built for its load. Auto-pack rarely gets through them, so where things go is up to you.
-
-- **The morning round.** Four stops on one truck, last in, first out.
-- **Glass house.** Rack the glass and keep the gravity orb clear of it.
-- **Hot potato.** Carry an impact bomb over a washboard road and hand it over.
-- **Zoo break.** Give each animal a bay of its own before they start on each other.
-- **Auction on the pass.** More lots than fit, on a mountain road. Save the mirrors and choose the rest.
-- **Melting point.** Built around the pedals, with far more Slower than any other level. Rush the crests and the load takes off, and a hard landing melts the ice. Climb a hill below `SLOW_CLIMB_SPEED` (`src/client/truck/climb.ts`) and the engine strains, shaking the load towards the open back, so keep your speed up the hills. The flat, the way down and the small crests never strain it.
 
 ## Pedals and the clock
 
